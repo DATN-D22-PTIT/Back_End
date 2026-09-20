@@ -1,0 +1,23 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: authen-service
+  datasource:
+    url: jdbc:sqlserver://localhost:1433;databaseName=weather_auth_db;encrypt=true;trustServerCertificate=true;
+    username: sa
+    password: password
+    driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+
+jwt:
+  secret: WEATHER_FORECAST_KEY
