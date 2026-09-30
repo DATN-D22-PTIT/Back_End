@@ -1,0 +1,54 @@
+spring:
+  application:
+    name: authen-service
+  config:
+    import: "optional:configserver:"
+  cloud:
+    config:
+      enabled: false
+  data:
+    mongodb:
+      # URI thật (database wf_test_auth_<random>) được đặt bởi @DynamicPropertySource trong test.
+      uri: mongodb://localhost:27017/wf_test_auth_default
+      auto-index-creation: false
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: test-google
+            client-secret: test
+            scope: openid,profile,email
+            redirect-uri: "{baseUrl}/api/v1/auth/login/oauth2/code/{registrationId}"
+          microsoft:
+            client-id: your-microsoft-client-id
+            client-secret: test
+            client-name: Microsoft
+            provider: microsoft
+            authorization-grant-type: authorization_code
+            scope: User.Read
+            redirect-uri: "{baseUrl}/api/v1/auth/login/oauth2/code/{registrationId}"
+        provider:
+          microsoft:
+            authorization-uri: https://login.microsoftonline.com/common/oauth2/v2.0/authorize
+            token-uri: https://login.microsoftonline.com/common/oauth2/v2.0/token
+            user-info-uri: https://graph.microsoft.com/v1.0/me
+            user-name-attribute: id
+
+eureka:
+  client:
+    enabled: false
+
+jwt:
+  secret: TEST_SECRET_KEY_FOR_UNIT_TESTS_AT_LEAST_32_BYTES_LONG
+
+app:
+  frontend-url: http://localhost:5173
+  auth:
+    refresh-rotation-grace: 1s
+  otp:
+    resend-interval-seconds: 60
+    max-attempts: 3
+  sms:
+    provider: console
+    expose-otp-in-response: true

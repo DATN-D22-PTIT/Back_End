@@ -4,13 +4,39 @@ server:
 spring:
   application:
     name: hazelcast-service
+
+# Embedded member của cụm "weather-twin" (xem hazelcast.yaml + HazelcastMemberConfig).
+weather:
   hazelcast:
-    config: classpath:hazelcast.yaml
+    cluster-name: ${HZ_CLUSTER_NAME:weather-twin}
+    instance-name: ${HZ_INSTANCE_NAME:weather-twin-member}
+    port: ${HZ_PORT:5701}
+    port-auto-increment: true
+    port-count: 3
+    # Nhiều member: HZ_MEMBERS=10.0.0.5,10.0.0.6
+    members: ${HZ_MEMBERS:127.0.0.1}
+    public-address: ${HZ_PUBLIC_ADDRESS:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+  health:
+    hazelcast:
+      enabled: true
 
 eureka:
   client:
     service-url:
       defaultZone: http://localhost:8761/eureka/
 
+logging:
+  level:
+    com.hazelcast: INFO
+
 jwt:
-  secret: WEATHER_FORECAST_KEY
+  secret: ${JWT_SECRET:WEATHER_FORECAST_SECRET_KEY_CHANGE_ME_2026_AT_LEAST_32_BYTES}

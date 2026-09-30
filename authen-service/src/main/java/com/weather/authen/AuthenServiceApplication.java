@@ -2,9 +2,11 @@ package com.weather.authen;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 
-@SpringBootApplication
+@SpringBootApplication(scanBasePackages = {"com.weather.authen", "com.weather.commons"})
+@ConfigurationPropertiesScan
 @EnableDiscoveryClient
 public class AuthenServiceApplication {
     public static void main(String[] args) {

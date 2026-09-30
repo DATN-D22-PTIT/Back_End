@@ -1,23 +1,89 @@
+# Cấu hình service1 (bản đồ / địa lý) do config-service phát. Giá trị mặc định đầy đủ nằm trong
+# service1/src/main/resources/application.yml (service chạy được cả khi không có config server).
 server:
   port: 8081
 
 spring:
   application:
     name: service1
-  datasource:
-    url: jdbc:sqlserver://localhost:1433;databaseName=weather_db;encrypt=true;trustServerCertificate=true;
-    username: sa
-    password: password
-    driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
-  jpa:
-    hibernate:
-      ddl-auto: update
-    show-sql: true
+  data:
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://localhost:27017/weather_db}
+      auto-index-creation: false
+  hazelcast:
+    config: classpath:hazelcast-client.yaml
+  task:
+    scheduling:
+      pool:
+        size: 2
 
 eureka:
   client:
     service-url:
-      defaultZone: http://localhost:8761/eureka/
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
 
-jwt:
-  secret: WEATHER_FORECAST_KEY
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  health:
+    hazelcast:
+      enabled: false
+
+app:
+  cache:
+    hazelcast-enabled: ${HAZELCAST_ENABLED:true}
+    retry-after: 30s
+  map:
+    commune-min-zoom: 9
+    basemap:
+      provider: openfreemap
+      light-style-url: https://tiles.openfreemap.org/styles/positron
+      dark-style-url: https://tiles.openfreemap.org/styles/dark
+      native-max-zoom: 14
+      style-cache-ttl: 24h
+      fetch-timeout: 10s
+    radar:
+      enabled: true
+      metadata-url: https://api.rainviewer.com/public/weather-maps.json
+      color-scheme: 2
+      max-native-zoom: 7
+      opacity: 0.6
+  geo:
+    user-agent: "${NOMINATIM_USER_AGENT:WeatherTwinAI/1.0 (student capstone; https://github.com/DATN-D22-PTIT/Back_End)}"
+    search-bbox: "102.1,6.8,117.9,23.4"
+    search-cache-ttl: 7d
+    suggest-cache-ttl: 1h
+    reverse-cache-ttl: 24h
+    photon:
+      enabled: ${PHOTON_ENABLED:true}
+      base-url: https://photon.komoot.io
+      requests-per-second: 2
+      timeout: 4s
+      # Photon qua TLS thường mất 1-2 s; đặt 3 s để không bị ngắt oan, lỗi liên tiếp thì circuit breaker lui về kết quả nội bộ.
+      connect-timeout: 3000ms
+    nominatim:
+      enabled: ${NOMINATIM_ENABLED:true}
+      base-url: https://nominatim.openstreetmap.org
+      requests-per-second: 1
+      timeout: 8s
+      connect-timeout: 3000ms
+      # Chờ tối đa để lấy lượt 1 req/s (Enter / reverse) thay vì bỏ qua ngay.
+      max-wait: 2s
+  weather:
+    open-meteo-url: https://api.open-meteo.com/v1/forecast
+    timezone: Asia/Ho_Chi_Minh
+    # Tắt job Open-Meteo: --app.weather.scheduler-enabled=false (chỉ tắt lượt khi khởi động: --app.weather.startup-fetch=false).
+    # Nhiều instance dùng chung khóa job_locks trong MongoDB nên mỗi lượt chỉ chạy ở một instance.
+    scheduler-enabled: ${WEATHER_SCHEDULER_ENABLED:true}
+    startup-fetch: true
+    province-cron: "0 */15 * * * *"
+    grid-cron: "0 5 * * * *"
+    grid-spacing: 0.45
+    max-locations-per-request: 100
+    timeout: 10s
+    retries: 2
+    stale-after: 45m

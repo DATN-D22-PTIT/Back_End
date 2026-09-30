@@ -1,5 +1,106 @@
+# Cấu hình embedded MEMBER của cụm "weather-twin".
+# Các giá trị phụ thuộc môi trường (cluster-name, port, member-list, instance-name, public-address)
+# được HazelcastMemberConfig ghi đè từ Spring properties "weather.hazelcast.*" (đọc env HZ_*),
+# vì YAML của Hazelcast chỉ thay ${} bằng system property, không đọc được biến môi trường.
+#
+# Ghi chú JVM / mạng:
+#  - JDK 17+: chạy kèm các cờ --add-opens (đã khai báo trong manifest jar và surefire, xem pom.xml).
+#  - Heap: dữ liệu cache nằm on-heap (BINARY). Dev: -Xms256m -Xmx512m là đủ; prod nên >= 1g và theo dõi
+#    "memoryCost" ở /api/v1/cache/maps.
+#  - Mở firewall TCP 5701-5703 giữa các member và từ client. Multicast bị tắt vì không ổn định trên Windows.
+#  - Máy có nhiều card mạng / VPN: đặt HZ_PUBLIC_ADDRESS để member quảng bá đúng địa chỉ cho client.
 hazelcast:
+  cluster-name: weather-twin
+  instance-name: weather-twin-member
+
+  properties:
+    hazelcast.logging.type: slf4j
+    hazelcast.phone.home.enabled: false
+    # Tắt member theo kiểu GRACEFUL: đợi chuyển giao partition trước khi rời cụm.
+    hazelcast.shutdownhook.enabled: true
+    hazelcast.shutdownhook.policy: GRACEFUL
+    hazelcast.graceful.shutdown.max.wait: 60
+    # Health monitor chỉ ghi log khi CPU/heap vượt ngưỡng.
+    hazelcast.health.monitoring.level: SILENT
+    hazelcast.health.monitoring.delay.seconds: 30
+    hazelcast.health.monitoring.threshold.memory.percentage: 80
+    hazelcast.health.monitoring.threshold.cpu.percentage: 80
+    hazelcast.prefer.ipv4.stack: true
+
+  jet:
+    enabled: false
+
+  metrics:
+    enabled: true
+
   network:
+    port:
+      port: 5701
+      auto-increment: true
+      port-count: 3
     join:
+      auto-detection:
+        enabled: false
       multicast:
+        enabled: false
+      tcp-ip:
         enabled: true
+        member-list:
+          - 127.0.0.1
+
+  map:
+    # Áp dụng cho mọi map không được khai báo riêng.
+    default:
+      backup-count: 1
+      time-to-live-seconds: 0
+      max-idle-seconds: 0
+      statistics-enabled: true
+      eviction:
+        eviction-policy: LRU
+        max-size-policy: PER_NODE
+        size: 50000
+
+    # Thời tiết hiện tại theo vùng (khóa: regionCode).
+    weather-current:
+      backup-count: 1
+      time-to-live-seconds: 900
+      statistics-enabled: true
+
+    # Dự báo theo giờ (khóa: regionCode hoặc regionCode:issuedAt).
+    forecast-hourly:
+      backup-count: 1
+      time-to-live-seconds: 1800
+      statistics-enabled: true
+
+    # Kết quả tìm kiếm địa điểm trên bản đồ (khóa: query đã chuẩn hóa).
+    map-search:
+      backup-count: 1
+      time-to-live-seconds: 3600
+      statistics-enabled: true
+      eviction:
+        eviction-policy: LFU
+        max-size-policy: PER_NODE
+        size: 10000
+
+    # Reverse geocode tọa độ -> xã/phường (khóa: "lat,lon" đã làm tròn).
+    geocode-reverse:
+      backup-count: 1
+      time-to-live-seconds: 86400
+      statistics-enabled: true
+      eviction:
+        eviction-policy: LFU
+        max-size-policy: PER_NODE
+        size: 20000
+
+    # Ranh giới hành chính: không hết hạn, chỉ bị loại khi không được đọc trong 1 ngày.
+    boundaries:
+      backup-count: 1
+      time-to-live-seconds: 0
+      max-idle-seconds: 86400
+      statistics-enabled: true
+
+    # Bộ đếm giới hạn tần suất theo cửa sổ 60 giây.
+    rate-limit:
+      backup-count: 1
+      time-to-live-seconds: 60
+      statistics-enabled: true

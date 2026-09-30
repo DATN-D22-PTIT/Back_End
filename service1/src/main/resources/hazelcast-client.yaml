@@ -1,0 +1,31 @@
+# Hazelcast CLIENT của service1 (theo hazelcast-service/src/main/resources/hazelcast-client-example.yaml).
+# Khởi động bất đồng bộ: service1 vẫn lên khi hazelcast-service đang tắt và tự kết nối lại khi cụm hoạt động.
+# Mọi thao tác cache đều có fallback bộ nhớ (GeoCache), lỗi cache không làm hỏng request.
+hazelcast-client:
+  cluster-name: weather-twin
+  instance-name: service1-client
+
+  properties:
+    hazelcast.logging.type: slf4j
+    hazelcast.phone.home.enabled: false
+    # Không để request chờ lâu khi cụm mất kết nối giữa chừng.
+    hazelcast.client.invocation.timeout.seconds: 3
+
+  network:
+    cluster-members:
+      - 127.0.0.1:5701
+      - 127.0.0.1:5702
+      - 127.0.0.1:5703
+    smart-routing: true
+    redo-operation: false
+    connection-timeout: 5000
+
+  connection-strategy:
+    async-start: true
+    reconnect-mode: ASYNC
+    connection-retry:
+      initial-backoff-millis: 1000
+      max-backoff-millis: 30000
+      multiplier: 2
+      jitter: 0.2
+      cluster-connect-timeout-millis: -1

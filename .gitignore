@@ -38,4 +38,6 @@ build/
 ### Others ###
 *.log
 *.sql
+# Script tạo database của dự án thì cần commit
+!database/**/*.sql
 *.sqlite

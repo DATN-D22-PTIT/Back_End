@@ -1,0 +1,118 @@
+# Database - Weather Forecast (MongoDB)
+
+MongoDB là nơi lưu dữ liệu chính của hệ thống (thay SQL Server). Yêu cầu MongoDB 6.3+ (đã chạy trên 8.0.8 standalone,
+không auth, không replica set nên **không dùng transaction nhiều document**).
+
+## Chạy script
+
+Chạy từ thư mục gốc repo backend, theo thứ tự:
+
+```bash
+mongosh "mongodb://localhost:27017" --file database/mongodb/01_init_weather_auth_db.js
+mongosh "mongodb://localhost:27017" --file database/mongodb/02_init_weather_db.js
+mongosh "mongodb://localhost:27017" --file database/mongodb/03_seed_weather_db.js
+```
+
+| # | File | Nội dung |
+|---|---|---|
+| 1 | `01_init_weather_auth_db.js` | DB `weather_auth_db` (authen-service): 5 collection, validator, index |
+| 2 | `02_init_weather_db.js` | DB `weather_db`: 25 collection nghiệp vụ (2 time-series), validator, index |
+| 3 | `03_seed_weather_db.js` | Nguồn dữ liệu (Open-Meteo, Open-Meteo Archive, RainViewer), 4 lớp bản đồ, 34 tỉnh/thành kèm ranh giới |
+
+- **Chạy lại bao nhiêu lần cũng được**: collection đã có thì chỉ cập nhật validator (`collMod`), index trùng tên
+  thì bỏ qua, seed upsert theo `_id`. Không script nào xóa dữ liệu.
+- Validator: `$jsonSchema`, `validationLevel: moderate`, `validationAction: error`. Chỉ kiểm tra trường bắt buộc,
+  kiểu, enum; **cho phép trường thêm** (vd. `_class` của Spring Data).
+- Chạy thử trên DB khác bằng biến môi trường, rồi xóa DB thử:
+  ```bash
+  WF_AUTH_DB=wf_test_auth WF_DB=wf_test_core mongosh --file database/mongodb/01_init_weather_auth_db.js   # tương tự 02, 03
+  mongosh --eval 'db.getSiblingDB("wf_test_auth").dropDatabase(); db.getSiblingDB("wf_test_core").dropDatabase()'
+  ```
+  `WF_PROVINCES_GEOJSON` đổi đường dẫn file ranh giới cho script 03.
+
+### Ranh giới 34 tỉnh
+
+`data/provinces-34.geojson` sinh từ `weather_forecast_frontend/public/geo/vn-34-provinces.geojson` bằng
+`tools/repair_provinces.py` (cần `pip install shapely`). File gốc có 2 tỉnh tự cắt (`51` Quảng Ngãi, `22` Quảng Ninh)
+làm 2dsphere báo `Can't extract geo keys`. Script sửa bằng `make_valid` + `orient`, giữ đảo: bbox `48` Đà Nẵng tới
+kinh độ 112.78 (Hoàng Sa), `56` Khánh Hòa tới 117.39 (Trường Sa). Cả 34 tỉnh đã chèn thử được vào index 2dsphere.
+
+Kiểm tra nhanh:
+
+```js
+use weather_db
+db.administrative_boundaries.find({ geometry: { $geoIntersects: { $geometry: { type: "Point", coordinates: [105.8522, 21.0287] } } } }, { name: 1 })
+// -> { _id: "01", name: "Hà Nội" }
+```
+
+## Lưu ý cho code Java (Spring Data MongoDB)
+
+- Spring Data **không ghi trường null** (bỏ trường). Validator vì vậy chỉ bắt buộc vài trường cốt lõi; trường
+  "có thể null" chấp nhận cả thiếu lẫn `null`.
+- `@Id String` có dạng hex 24 ký tự bị Spring tự đổi thành `ObjectId`. Với `user_credentials._id` và
+  `user_preferences._id` (= userId) nên dùng `@MongoId(FieldType.STRING)`; validator vẫn chấp nhận cả hai kiểu.
+- Các tham chiếu `userId`, `createdBy`, `runBy`, `requestedBy` là **chuỗi hex** của `weather_auth_db.users._id`.
+  Không join giữa 2 DB, kiểm tra ở tầng service.
+- Thời gian lưu kiểu `date` (UTC), khớp `java.time.Instant`. `daily_forecasts.forecastDate` là chuỗi `YYYY-MM-DD`.
+- GeoJSON theo thứ tự `[kinh độ, vĩ độ]`.
+
+## Collection
+
+### weather_auth_db
+
+| Collection | Nội dung | Index |
+|---|---|---|
+| `users` | Tài khoản; `roles` nhúng dạng mảng `{ role, assignedAt, assignedBy }` | `ux_users_email`, `ux_users_phone` (unique, partial: chỉ khi là string), `ix_users_status` |
+| `user_credentials` | Mật khẩu BCrypt, `_id` = userId | - |
+| `social_accounts` | Liên kết Google/Microsoft | `ux_social_provider_uid` (unique), `ix_social_user` |
+| `refresh_tokens` | SHA-256 của refresh token | `ux_refresh_token_hash` (unique), `ix_refresh_user`, `ttl_refresh_expires` (xóa khi hết hạn) |
+| `otp_codes` | OTP qua SMS (lưu hash) | `ix_otp_phone_created`, `ttl_otp_expires` (xóa 1 giờ sau khi hết hạn) |
+
+### weather_db
+
+| Nhóm | Collection | Ghi chú |
+|---|---|---|
+| Ranh giới | `administrative_boundaries` | Chỉ đơn vị **hiện hành** (sau 01/07/2025). `_id` = mã chính thức (`"01"`, mã xã 5 số). `searchName` không dấu. Index 2dsphere `geo_boundaries_geometry` |
+| | `legacy_boundaries` | Đơn vị trước 2025, `_id` = `"OLD-<mã>"`, `mergedIntoCode` trỏ đơn vị mới |
+| | `meteorological_zones` | Vùng khí tượng, `regionCodes` = danh sách tỉnh thuộc vùng |
+| Nguồn | `weather_data_sources` | `_id` = mã nguồn (`OPEN_METEO`...) |
+| | `ai_model_versions` | Phiên bản mô hình AI, unique `(name, version)` |
+| | `raw_weather_ingestions` | Dữ liệu thô thu về, trạng thái xử lý |
+| Bản đồ | `weather_layer_configs` | `_id` = `temp`/`cloud`/`wind`/`rain`; `stops` = `[[giá trị, "#màu"]]`, `ticks` cho chú giải |
+| | `region_weather_current` | Bản mới nhất của mỗi vùng, `_id` = regionCode |
+| | `grid_points` | Điểm lưới, `_id` = `"<lat>,<lon>"`, 2dsphere |
+| | `weather_grid_data` | **Time-series** (`observedAt`, `meta.gridId`), tự xóa sau 30 ngày |
+| Dự báo | `hourly_forecasts`, `daily_forecasts` | Unique theo (vùng, thời điểm, `issuedAt`, nguồn/mô hình). `AI_MODEL` bắt buộc `modelVersionId`, `EXTERNAL_API` bắt buộc `sourceCode` |
+| | `observed_weather_history` | **Time-series** (`meta.regionCode`, `meta.granularity`), giữ lâu dài |
+| Mô phỏng | `simulation_scenarios` | `customAreas` nhúng (polygon + tham số), index 2dsphere `geo_scenarios_areas` |
+| | `simulation_sessions`, `simulation_results`, `simulation_evaluations` | Lượt chạy, kết quả theo giờ/vùng, sai số so với thực đo |
+| | `export_jobs` | Xuất XLSX/CSV |
+| Người dùng | `user_preferences` | `_id` = userId, `watchedRegionCodes` nhúng |
+| | `user_location_contexts` | Vị trí gần nhất (user hoặc khách theo `sessionId`), tự xóa sau 30 ngày |
+| | `user_search_histories` | Lịch sử tìm kiếm, tự xóa sau 180 ngày |
+| Thông báo | `notification_settings`, `notification_events`, `user_notifications` | Sự kiện tự xóa khi quá `expiresAt` |
+| Hệ thống | `audit_logs` | Nhật ký thao tác |
+
+Time-series của MongoDB **không hỗ trợ validator**, nên `weather_grid_data` và `observed_weather_history` không có
+`$jsonSchema`; cấu trúc ghi trong comment của `02_init_weather_db.js`. MongoDB tự tạo thêm index `meta_1_observedAt_1`.
+
+## Ánh xạ từ SQL Server / ERD cũ
+
+Tên trường chuyển từ `snake_case` sang `camelCase` (`full_name → fullName`, `region_id → regionCode`...). Khóa số tự tăng
+bỏ, thay bằng `ObjectId` hoặc mã tự nhiên. Các bảng sau được gộp/đổi cách lưu:
+
+| SQL Server | MongoDB | Lý do |
+|---|---|---|
+| `user_roles` | `users.roles[]` | Mỗi user chỉ vài vai trò, luôn đọc cùng user khi tạo JWT. Không cần join |
+| `custom_drawn_areas` | `simulation_scenarios.customAreas[]` | Vùng vẽ chỉ thuộc 1 kịch bản, luôn đọc/ghi cùng nhau. Vẫn truy vấn không gian được nhờ 2dsphere trên `customAreas.polygon` |
+| `boundary_zone_mappings` | `meteorological_zones.regionCodes[]` | Quan hệ nhiều-nhiều nhỏ và ít đổi; index multikey `ix_zones_regions` tra được cả 2 chiều |
+| `user_watched_locations` | `user_preferences.watchedRegionCodes[]` | Danh sách ngắn, luôn đọc cùng tùy chọn |
+| `grid_points` + `weather_grid_data` | `grid_points` + time-series `weather_grid_data` | Giữ tách: điểm lưới cố định (có 2dsphere), số liệu theo thời gian lưu time-series (nén tốt, TTL 30 ngày) |
+| `observed_weather_history` | time-series | Dữ liệu theo thời gian, truy vấn theo vùng + khoảng thời gian |
+| `administrative_boundaries` (có `effective_from/to`) + `boundary_merge_mappings` | `administrative_boundaries` (chỉ hiện hành) + `legacy_boundaries` | Sáp nhập 2025 **dùng lại mã** (vd. `24`: Bắc Giang cũ, Bắc Ninh mới) nên không thể dùng mã làm `_id` cho cả cũ lẫn mới. Tách riêng: bản hiện hành có `_id` = mã, bản cũ `_id` = `OLD-<mã>` và `mergedIntoCode`. `mergedFrom` ghi tên các tỉnh cũ đã gộp |
+| `region_weather_current.data_source_id`, FK sang `weather_data_sources` | `sourceCode` (chuỗi) | Tham chiếu bằng mã nguồn cho dễ đọc; MongoDB không có FK |
+| Cột JSON `NVARCHAR(MAX)` + `ISJSON` | Object nhúng (`metrics`, `config`, `adjustedParams`...) | Lưu và truy vấn trực tiếp |
+| `GEOMETRY` SRID 4326 | GeoJSON + index `2dsphere` | |
+| Filtered unique index email/phone | Unique index với `partialFilterExpression: { $type: "string" }` | Cho phép nhiều user không có email/SĐT |
+| CHECK enum | `enum` trong `$jsonSchema` | |
+| `simulation_evaluations.error` (cột tính toán) | Trường `error` do service ghi | MongoDB không có cột tính toán |

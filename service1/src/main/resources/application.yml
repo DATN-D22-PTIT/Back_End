@@ -1,5 +1,114 @@
+# Cấu hình mặc định của service1 (bản đồ / địa lý). Config server (nếu chạy) ghi đè các giá trị này.
+# Chạy độc lập: --spring.cloud.config.enabled=false --eureka.client.enabled=false
+server:
+  port: ${SERVER_PORT:8081}
+
 spring:
   application:
     name: service1
   config:
     import: "optional:configserver:http://localhost:8888"
+  data:
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://localhost:27017/weather_db}
+      auto-index-creation: false
+  hazelcast:
+    config: classpath:hazelcast-client.yaml
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+  task:
+    scheduling:
+      pool:
+        size: 2
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  health:
+    # Hazelcast là cache tùy chọn: cụm tắt không được làm service bị coi là DOWN.
+    hazelcast:
+      enabled: false
+
+logging:
+  level:
+    com.hazelcast: WARN
+    org.mongodb.driver: WARN
+
+app:
+  cache:
+    # false: không dùng Hazelcast dù client có sẵn (chỉ cache trong bộ nhớ).
+    hazelcast-enabled: true
+    # Sau khi Hazelcast lỗi, bỏ qua cụm trong khoảng này rồi mới thử lại.
+    retry-after: 30s
+    local-max-entries: 20000
+
+  map:
+    commune-min-zoom: 9
+    basemap:
+      provider: openfreemap
+      light-style-url: https://tiles.openfreemap.org/styles/positron
+      dark-style-url: https://tiles.openfreemap.org/styles/dark
+      native-max-zoom: 14
+      style-cache-ttl: 24h
+      fetch-timeout: 10s
+      attribution: '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> Dữ liệu © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
+    radar:
+      enabled: true
+      metadata-url: https://api.rainviewer.com/public/weather-maps.json
+      color-scheme: 2
+      max-native-zoom: 7
+      opacity: 0.6
+      attribution: '<a href="https://www.rainviewer.com/api.html" target="_blank" rel="noopener">RainViewer</a>'
+
+  geo:
+    user-agent: "${NOMINATIM_USER_AGENT:WeatherTwinAI/1.0 (student capstone; https://github.com/DATN-D22-PTIT/Back_End)}"
+    # minLon,minLat,maxLon,maxLat
+    search-bbox: "102.1,6.8,117.9,23.4"
+    search-cache-ttl: 7d
+    suggest-cache-ttl: 1h
+    reverse-cache-ttl: 24h
+    photon:
+      enabled: true
+      base-url: https://photon.komoot.io
+      requests-per-second: 2
+      timeout: 4s
+      # Photon qua TLS thường mất 1-2 s; đặt 3 s để không bị ngắt oan, lỗi liên tiếp thì circuit breaker lui về kết quả nội bộ.
+      connect-timeout: 3000ms
+    nominatim:
+      enabled: true
+      base-url: https://nominatim.openstreetmap.org
+      requests-per-second: 1
+      timeout: 8s
+      connect-timeout: 3000ms
+      # Chờ tối đa để lấy lượt 1 req/s (Enter / reverse) thay vì bỏ qua ngay.
+      max-wait: 2s
+
+  weather:
+    open-meteo-url: https://api.open-meteo.com/v1/forecast
+    timezone: Asia/Ho_Chi_Minh
+    # Tắt job Open-Meteo: --app.weather.scheduler-enabled=false (chỉ tắt lượt khi khởi động: --app.weather.startup-fetch=false).
+    # Nhiều instance dùng chung khóa job_locks trong MongoDB nên mỗi lượt chỉ chạy ở một instance.
+    scheduler-enabled: true
+    startup-fetch: true
+    province-cron: "0 */15 * * * *"
+    grid-cron: "0 5 * * * *"
+    # Lưới ~0,45° trên đất liền (~137 điểm) + 2 điểm biển cho Hoàng Sa / Trường Sa (cell_selection=sea).
+    grid-spacing: 0.45
+    grid-min-lat: 8.0
+    grid-max-lat: 23.5
+    grid-min-lon: 102.0
+    grid-max-lon: 110.0
+    max-locations-per-request: 100
+    timeout: 10s
+    retries: 2
+    stale-after: 45m

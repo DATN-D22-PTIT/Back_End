@@ -1,18 +1,49 @@
 server:
   port: 8084
+  # Đọc X-Forwarded-* từ api-gateway để redirect_uri của OAuth2 dùng host của gateway (localhost:8080)
+  forward-headers-strategy: framework
 
 spring:
   application:
     name: authen-service
-  datasource:
-    url: jdbc:sqlserver://localhost:1433;databaseName=weather_auth_db;encrypt=true;trustServerCertificate=true;
-    username: sa
-    password: password
-    driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
-  jpa:
-    hibernate:
-      ddl-auto: update
-    show-sql: true
+  data:
+    mongodb:
+      # Database weather_auth_db (users, user_credentials, social_accounts, refresh_tokens, otp_codes).
+      uri: ${MONGODB_URI:mongodb://localhost:27017/weather_auth_db}
+      # Index do MongoIndexInitializer tạo (tên khớp script mongosh), không để Spring tự sinh.
+      auto-index-creation: false
+  security:
+    oauth2:
+      client:
+        registration:
+          # Google (Gmail) - tạo OAuth Client tại https://console.cloud.google.com/apis/credentials
+          # Authorized redirect URI: http://localhost:8080/api/v1/auth/login/oauth2/code/google
+          google:
+            client-id: ${GOOGLE_CLIENT_ID:your-google-client-id}
+            client-secret: ${GOOGLE_CLIENT_SECRET:your-google-client-secret}
+            client-name: Google
+            scope: openid,profile,email
+            redirect-uri: "{baseUrl}/api/v1/auth/login/oauth2/code/{registrationId}"
+          # Microsoft (Outlook / Hotmail / Office 365) - đăng ký app tại https://entra.microsoft.com
+          # Supported account types: "Accounts in any organizational directory and personal Microsoft accounts"
+          # Redirect URI (Web): http://localhost:8080/api/v1/auth/login/oauth2/code/microsoft
+          microsoft:
+            client-id: ${MICROSOFT_CLIENT_ID:your-microsoft-client-id}
+            client-secret: ${MICROSOFT_CLIENT_SECRET:your-microsoft-client-secret}
+            client-name: Microsoft
+            provider: microsoft
+            authorization-grant-type: authorization_code
+            client-authentication-method: client_secret_post
+            # Không dùng scope "openid" vì tenant "common" có issuer thay đổi theo từng tenant,
+            # thay vào đó lấy thông tin người dùng qua Microsoft Graph /me.
+            scope: User.Read
+            redirect-uri: "{baseUrl}/api/v1/auth/login/oauth2/code/{registrationId}"
+        provider:
+          microsoft:
+            authorization-uri: https://login.microsoftonline.com/common/oauth2/v2.0/authorize
+            token-uri: https://login.microsoftonline.com/common/oauth2/v2.0/token
+            user-info-uri: https://graph.microsoft.com/v1.0/me
+            user-name-attribute: id
 
 eureka:
   client:
@@ -20,4 +51,27 @@ eureka:
       defaultZone: http://localhost:8761/eureka/
 
 jwt:
-  secret: WEATHER_FORECAST_KEY
+  # HS256 yêu cầu tối thiểu 32 byte. Đổi giá trị này ở môi trường thật (biến môi trường JWT_SECRET).
+  secret: ${JWT_SECRET:WEATHER_FORECAST_SECRET_KEY_CHANGE_ME_2026_AT_LEAST_32_BYTES}
+  access-token-expiration: 900
+  refresh-token-expiration: 604800
+
+app:
+  auth:
+    # Nhiều tab cùng làm mới token: dùng lại token vừa xoay vòng trong khoảng này không bị coi là bị đánh cắp.
+    refresh-rotation-grace: 10s
+  frontend-url: ${FRONTEND_URL:http://localhost:5173}
+  oauth2-redirect-path: /oauth2/callback
+  otp:
+    length: 6
+    ttl-seconds: 300
+    resend-interval-seconds: 60
+    max-attempts: 5
+  sms:
+    # console: in OTP ra log (dev) | twilio: gửi SMS thật
+    provider: ${SMS_PROVIDER:console}
+    expose-otp-in-response: true
+    twilio:
+      account-sid: ${TWILIO_ACCOUNT_SID:}
+      auth-token: ${TWILIO_AUTH_TOKEN:}
+      from-number: ${TWILIO_FROM_NUMBER:}
