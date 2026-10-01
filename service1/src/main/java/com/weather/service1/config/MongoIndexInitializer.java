@@ -1,0 +1,92 @@
+package com.weather.service1.config;
+
+import com.mongodb.MongoCommandException;
+import com.mongodb.client.MongoCollection;
+import com.mongodb.client.MongoDatabase;
+import com.mongodb.client.model.CreateCollectionOptions;
+import com.mongodb.client.model.IndexOptions;
+import com.mongodb.client.model.TimeSeriesGranularity;
+import com.mongodb.client.model.TimeSeriesOptions;
+import com.weather.service1.constant.MongoCollections;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.bson.Document;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.stereotype.Component;
+
+import java.util.HashSet;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Tạo collection time-series weather_grid_data và index của weather_db mà service1 dùng (idempotent).
+ * Đây là nguồn chuẩn về index của service1 ({@code spring.data.mongodb.auto-index-creation=false}, model không khai báo
+ * {@code @Indexed}); tên index phải khớp với script mongosh database/mongodb/02_init_weather_db.js.
+ * <p>Không phải ApplicationRunner: GeoSeeder gọi ở bước "index" đầu tiên, tức là trước khi Tomcat nhận request và trước
+ * lần ghi time-series đầu tiên ($geoIntersects / $near cần index 2dsphere).
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class MongoIndexInitializer {
+
+    /** TTL của weather_grid_data và user_location_contexts. */
+    private static final long THIRTY_DAYS_SECONDS = 2_592_000L;
+    /** TTL của job_locks. */
+    private static final long TWO_DAYS_SECONDS = 172_800L;
+
+    private final MongoTemplate mongoTemplate;
+
+    public void ensureCollectionsAndIndexes() {
+        MongoDatabase db = mongoTemplate.getDb();
+        Set<String> names = db.listCollectionNames().into(new HashSet<>());
+        if (!names.contains(MongoCollections.WEATHER_GRID_DATA)) {
+            db.createCollection(MongoCollections.WEATHER_GRID_DATA, new CreateCollectionOptions()
+                    .timeSeriesOptions(new TimeSeriesOptions("observedAt").metaField("meta")
+                            .granularity(TimeSeriesGranularity.MINUTES))
+                    .expireAfter(THIRTY_DAYS_SECONDS, TimeUnit.SECONDS));
+            log.info("Đã tạo collection time-series {}", MongoCollections.WEATHER_GRID_DATA);
+        } else {
+            Document info = db.listCollections().filter(new Document("name", MongoCollections.WEATHER_GRID_DATA)).first();
+            if (info != null && !"timeseries".equals(info.getString("type"))) {
+                log.warn("{} đã tồn tại nhưng không phải time-series (type={})", MongoCollections.WEATHER_GRID_DATA, info.getString("type"));
+            }
+        }
+        ensureIndex(MongoCollections.ADMINISTRATIVE_BOUNDARIES, new Document("geometry", "2dsphere"), new IndexOptions().name("geo_boundaries_geometry"));
+        ensureIndex(MongoCollections.ADMINISTRATIVE_BOUNDARIES, new Document("parentCode", 1).append("level", 1), new IndexOptions().name("ix_boundaries_parent"));
+        ensureIndex(MongoCollections.ADMINISTRATIVE_BOUNDARIES, new Document("searchName", 1), new IndexOptions().name("ix_boundaries_search"));
+        ensureIndex(MongoCollections.ADMINISTRATIVE_BOUNDARIES, new Document("level", 1), new IndexOptions().name("ix_boundaries_level"));
+        ensureIndex(MongoCollections.GRID_POINTS, new Document("location", "2dsphere"), new IndexOptions().name("geo_grid_location"));
+        ensureIndex(MongoCollections.GRID_POINTS, new Document("regionCode", 1), new IndexOptions().name("ix_grid_region"));
+        ensureIndex(MongoCollections.WEATHER_GRID_DATA, new Document("meta.gridId", 1).append("observedAt", -1), new IndexOptions().name("ix_grid_data_point_time"));
+        ensureIndex(MongoCollections.USER_LOCATION_CONTEXTS, new Document("location", "2dsphere"), new IndexOptions().name("geo_location_ctx"));
+        ensureIndex(MongoCollections.USER_LOCATION_CONTEXTS, new Document("userId", 1).append("updatedAt", -1), new IndexOptions().name("ix_location_user"));
+        ensureIndex(MongoCollections.USER_LOCATION_CONTEXTS, new Document("sessionId", 1), new IndexOptions().name("ix_location_session").sparse(true));
+        ensureIndex(MongoCollections.USER_LOCATION_CONTEXTS, new Document("updatedAt", 1),
+                new IndexOptions().name("ttl_location_ctx").expireAfter(THIRTY_DAYS_SECONDS, TimeUnit.SECONDS));
+        ensureIndex(MongoCollections.LANDMARKS, new Document("location", "2dsphere"), new IndexOptions().name("geo_landmarks_location"));
+        ensureIndex(MongoCollections.LANDMARKS, new Document("searchName", 1), new IndexOptions().name("ix_landmarks_search"));
+        ensureIndex(MongoCollections.JOB_LOCKS, new Document("createdAt", 1),
+                new IndexOptions().name("ttl_job_locks").expireAfter(TWO_DAYS_SECONDS, TimeUnit.SECONDS));
+    }
+
+    /** Tạo index nếu chưa có index cùng tên; index trùng key khác tên hoặc khác option chỉ ghi cảnh báo. */
+    private void ensureIndex(String collection, Document keys, IndexOptions options) {
+        MongoCollection<Document> coll = mongoTemplate.getCollection(collection);
+        try {
+            for (Document idx : coll.listIndexes()) {
+                if (options.getName().equals(idx.getString("name"))) {
+                    return;
+                }
+            }
+            coll.createIndex(keys, options);
+            log.info("Đã tạo index {}.{}", collection, options.getName());
+        } catch (MongoCommandException e) {
+            if (e.getErrorCode() == 85 || e.getErrorCode() == 86) {
+                log.warn("Index {}.{} trùng định nghĩa đã có, giữ nguyên: {}", collection, options.getName(), e.getErrorMessage());
+            } else {
+                throw e;
+            }
+        }
+    }
+}

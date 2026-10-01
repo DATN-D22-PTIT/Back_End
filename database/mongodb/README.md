@@ -16,11 +16,13 @@ mongosh "mongodb://localhost:27017" --file database/mongodb/03_seed_weather_db.j
 | # | File | Nội dung |
 |---|---|---|
 | 1 | `01_init_weather_auth_db.js` | DB `weather_auth_db` (authen-service): 5 collection, validator, index |
-| 2 | `02_init_weather_db.js` | DB `weather_db`: 25 collection nghiệp vụ (2 time-series), validator, index |
+| 2 | `02_init_weather_db.js` | DB `weather_db`: 27 collection nghiệp vụ (2 time-series), validator, index |
 | 3 | `03_seed_weather_db.js` | Nguồn dữ liệu (Open-Meteo, Open-Meteo Archive, RainViewer), 4 lớp bản đồ, 34 tỉnh/thành kèm ranh giới |
 
 - **Chạy lại bao nhiêu lần cũng được**: collection đã có thì chỉ cập nhật validator (`collMod`), index trùng tên
   thì bỏ qua, seed upsert theo `_id`. Không script nào xóa dữ liệu.
+- authen-service và service1 cũng tự tạo index mình dùng khi khởi động (`config/MongoIndexInitializer`, **cùng tên index**
+  với script), nên chạy script trước hay sau service đều được. Validator chỉ do script tạo. Thêm / đổi index thì sửa cả hai nơi.
 - Validator: `$jsonSchema`, `validationLevel: moderate`, `validationAction: error`. Chỉ kiểm tra trường bắt buộc,
   kiểu, enum; **cho phép trường thêm** (vd. `_class` của Spring Data).
 - Chạy thử trên DB khác bằng biến môi trường, rồi xóa DB thử:
@@ -75,10 +77,11 @@ db.administrative_boundaries.find({ geometry: { $geoIntersects: { $geometry: { t
 | Ranh giới | `administrative_boundaries` | Chỉ đơn vị **hiện hành** (sau 01/07/2025). `_id` = mã chính thức (`"01"`, mã xã 5 số). `searchName` không dấu. Index 2dsphere `geo_boundaries_geometry` |
 | | `legacy_boundaries` | Đơn vị trước 2025, `_id` = `"OLD-<mã>"`, `mergedIntoCode` trỏ đơn vị mới |
 | | `meteorological_zones` | Vùng khí tượng, `regionCodes` = danh sách tỉnh thuộc vùng |
+| Địa danh | `landmarks` | Địa danh cho tìm kiếm trên bản đồ, service1 seed từ `geo/landmarks.json` (ghi đè mỗi lần khởi động). `_id` = slug (`"ho-hoan-kiem"`), `searchName` không dấu. Index 2dsphere `geo_landmarks_location`, `ix_landmarks_search` |
 | Nguồn | `weather_data_sources` | `_id` = mã nguồn (`OPEN_METEO`...) |
 | | `ai_model_versions` | Phiên bản mô hình AI, unique `(name, version)` |
 | | `raw_weather_ingestions` | Dữ liệu thô thu về, trạng thái xử lý |
-| Bản đồ | `weather_layer_configs` | `_id` = `temp`/`cloud`/`wind`/`rain`; `stops` = `[[giá trị, "#màu"]]`, `ticks` cho chú giải |
+| Bản đồ | `weather_layer_configs` | `_id` = `temp`/`cloud`/`wind`/`rain`; `stops` = `[[giá trị, "#màu"]]`, `ticks` cho chú giải; `active: false` ẩn lớp khỏi `/map/config` và `/map/weather` (400 `weather.layer.invalid`) |
 | | `region_weather_current` | Bản mới nhất của mỗi vùng, `_id` = regionCode |
 | | `grid_points` | Điểm lưới, `_id` = `"<lat>,<lon>"`, 2dsphere |
 | | `weather_grid_data` | **Time-series** (`observedAt`, `meta.gridId`), tự xóa sau 30 ngày |
@@ -92,6 +95,7 @@ db.administrative_boundaries.find({ geometry: { $geoIntersects: { $geometry: { t
 | | `user_search_histories` | Lịch sử tìm kiếm, tự xóa sau 180 ngày |
 | Thông báo | `notification_settings`, `notification_events`, `user_notifications` | Sự kiện tự xóa khi quá `expiresAt` |
 | Hệ thống | `audit_logs` | Nhật ký thao tác |
+| | `job_locks` | Khóa lượt chạy job thời tiết của service1 (`_id` = `"<job>:<mốc bắt đầu lượt>"`, chỉ instance chèn được mới chạy lượt đó), tự xóa sau 2 ngày (`ttl_job_locks`) |
 
 Time-series của MongoDB **không hỗ trợ validator**, nên `weather_grid_data` và `observed_weather_history` không có
 `$jsonSchema`; cấu trúc ghi trong comment của `02_init_weather_db.js`. MongoDB tự tạo thêm index `meta_1_observedAt_1`.

@@ -11,12 +11,12 @@ import jakarta.validation.constraints.Size;
 public record ChangePasswordRequest(
         String currentPassword,
 
-        @NotBlank(message = "Vui lòng nhập mật khẩu mới")
-        @Size(min = 8, max = 64, message = "Mật khẩu phải từ 8 đến 64 ký tự")
-        @Pattern(regexp = "^(?=.*[A-Za-z])(?=.*\\d).+$", message = "Mật khẩu phải chứa cả chữ và số")
+        @NotBlank(message = "{auth.newPassword.required}")
+        @Size(min = 8, max = 64, message = "{auth.password.size}")
+        @Pattern(regexp = "^(?=.*[A-Za-z])(?=.*\\d).+$", message = "{auth.password.pattern}")
         String newPassword,
 
-        @NotBlank(message = "Vui lòng nhập lại mật khẩu mới")
+        @NotBlank(message = "{auth.confirmNewPassword.required}")
         String confirmPassword
 ) {
 }

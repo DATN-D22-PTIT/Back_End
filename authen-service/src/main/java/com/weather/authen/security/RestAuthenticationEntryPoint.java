@@ -20,7 +20,10 @@ import java.nio.charset.StandardCharsets;
 @RequiredArgsConstructor
 public class RestAuthenticationEntryPoint implements AuthenticationEntryPoint {
 
+    private static final String CODE = "error.unauthorized";
+
     private final ObjectMapper objectMapper;
+    private final RequestMessages messages;
 
     @Override
     public void commence(HttpServletRequest request, HttpServletResponse response,
@@ -29,6 +32,6 @@ public class RestAuthenticationEntryPoint implements AuthenticationEntryPoint {
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         objectMapper.writeValue(response.getOutputStream(),
-                ApiResponse.error("Bạn chưa đăng nhập hoặc phiên đăng nhập đã hết hạn"));
+                ApiResponse.error(CODE, messages.get(request, CODE)));
     }
 }

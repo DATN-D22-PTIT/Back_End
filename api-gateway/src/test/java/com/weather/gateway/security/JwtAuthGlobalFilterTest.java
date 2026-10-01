@@ -3,6 +3,10 @@ package com.weather.gateway.security;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
+import com.weather.gateway.component.GatewayMessages;
+import com.weather.gateway.config.GatewayI18nConfig;
+import com.weather.gateway.config.GatewayI18nProperties;
+import com.weather.gateway.config.GatewaySecurityProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.http.HttpHeaders;
@@ -25,7 +29,9 @@ class JwtAuthGlobalFilterTest {
     private static final String ISSUER = "weather-forecast-authen";
 
     private final JwtAuthGlobalFilter filter = new JwtAuthGlobalFilter(
-            new GatewaySecurityProperties(List.of("/api/v1/auth/**", "/api/v1/map/**", "/api/v1/geo/**")), SECRET, ISSUER);
+            new GatewaySecurityProperties(List.of("/api/v1/auth/**", "/api/v1/map/**", "/api/v1/geo/**")), SECRET, ISSUER,
+            new GatewayMessages(GatewayI18nConfig.createMessageSource(),
+                    new GatewayI18nProperties("vi", List.of("vi", "en"))));
 
     @Test
     void publicPathWithValidTokenForwardsIdentity() {
@@ -79,6 +85,34 @@ class JwtAuthGlobalFilterTest {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token(SECRET, ISSUER, 60_000)));
         assertThat(ok.status).isNull();
         assertThat(ok.forwarded.getHeaders().get("X-User-Id")).containsExactly("user-123");
+    }
+
+    @Test
+    void unauthorizedBodyIsLocalizedByAcceptLanguage() {
+        MockServerWebExchange vi = exchange(MockServerHttpRequest.get("/api/v1/service2/data"));
+        assertThat(body(vi)).contains("\"code\":\"gateway.token.missing\"").contains("Thiếu access token");
+
+        MockServerWebExchange en = exchange(MockServerHttpRequest.get("/api/v1/service2/data")
+                .header(HttpHeaders.ACCEPT_LANGUAGE, "en-US,en;q=0.9")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer xyz"));
+        assertThat(body(en)).contains("\"code\":\"gateway.token.invalid\"")
+                .contains("Access token is invalid or has expired");
+
+        // Ngôn ngữ không hỗ trợ đứng trước: chọn ngôn ngữ hỗ trợ kế tiếp; không có thì vi.
+        assertThat(body(exchange(MockServerHttpRequest.get("/api/v1/service2/data")
+                .header(HttpHeaders.ACCEPT_LANGUAGE, "fr-FR, en;q=0.8")))).contains("Missing access token");
+        assertThat(body(exchange(MockServerHttpRequest.get("/api/v1/service2/data")
+                .header(HttpHeaders.ACCEPT_LANGUAGE, "ja")))).contains("Thiếu access token");
+    }
+
+    private MockServerWebExchange exchange(MockServerHttpRequest.BaseBuilder<?> request) {
+        MockServerWebExchange exchange = MockServerWebExchange.from(request);
+        filter.filter(exchange, ex -> Mono.empty()).block();
+        return exchange;
+    }
+
+    private static String body(MockServerWebExchange exchange) {
+        return exchange.getResponse().getBodyAsString().block();
     }
 
     private Result run(MockServerHttpRequest.BaseBuilder<?> request) {

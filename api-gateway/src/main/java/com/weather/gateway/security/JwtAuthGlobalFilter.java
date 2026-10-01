@@ -5,6 +5,8 @@ import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
+import com.weather.gateway.component.GatewayMessages;
+import com.weather.gateway.config.GatewaySecurityProperties;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
@@ -43,11 +45,14 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
     private final GatewaySecurityProperties properties;
     private final SecretKey key;
     private final String issuer;
+    private final GatewayMessages messages;
 
     public JwtAuthGlobalFilter(GatewaySecurityProperties properties,
                                @Value("${jwt.secret}") String secret,
-                               @Value("${jwt.issuer:weather-forecast-authen}") String issuer) {
+                               @Value("${jwt.issuer:weather-forecast-authen}") String issuer,
+                               GatewayMessages messages) {
         this.properties = properties;
+        this.messages = messages;
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.issuer = issuer;
     }
@@ -80,11 +85,11 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
         }
 
         if (!hasBearer) {
-            return unauthorized(exchange, "Thiếu access token");
+            return unauthorized(exchange, "gateway.token.missing");
         }
         Claims claims = parse(header);
         if (claims == null || !addIdentity(builder, claims)) {
-            return unauthorized(exchange, "Access token không hợp lệ hoặc đã hết hạn");
+            return unauthorized(exchange, "gateway.token.invalid");
         }
         return chain.filter(exchange.mutate().request(builder.build()).build());
     }
@@ -126,13 +131,20 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
         return properties.publicPaths().stream().anyMatch(p -> pathMatcher.match(p, path));
     }
 
-    private Mono<Void> unauthorized(ServerWebExchange exchange, String message) {
+    /** Trả 401 cùng định dạng ApiResponse: {success:false, code, message} với message theo Accept-Language. */
+    private Mono<Void> unauthorized(ServerWebExchange exchange, String code) {
+        String message = messages.get(exchange, code);
         ServerHttpResponse response = exchange.getResponse();
         response.setStatusCode(HttpStatus.UNAUTHORIZED);
         response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
-        String body = "{\"success\":false,\"message\":\"" + message + "\"}";
+        String body = "{\"success\":false,\"code\":\"" + jsonEscape(code)
+                + "\",\"message\":\"" + jsonEscape(message) + "\"}";
         DataBuffer buffer = response.bufferFactory().wrap(body.getBytes(StandardCharsets.UTF_8));
         return response.writeWith(Mono.just(buffer));
+    }
+
+    private static String jsonEscape(String v) {
+        return v.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     @Override

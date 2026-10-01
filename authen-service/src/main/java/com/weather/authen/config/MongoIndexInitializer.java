@@ -1,9 +1,9 @@
 package com.weather.authen.config;
 
-import com.weather.authen.entity.OtpCode;
-import com.weather.authen.entity.RefreshToken;
-import com.weather.authen.entity.SocialAccount;
-import com.weather.authen.entity.User;
+import com.weather.authen.model.OtpCode;
+import com.weather.authen.model.RefreshToken;
+import com.weather.authen.model.SocialAccount;
+import com.weather.authen.model.User;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.bson.Document;

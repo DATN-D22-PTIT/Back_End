@@ -5,8 +5,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 
 public record SendOtpRequest(
-        @NotBlank(message = "Vui lòng nhập số điện thoại")
-        @Pattern(regexp = PhoneUtils.VN_PHONE_REGEX, message = "Số điện thoại không hợp lệ")
+        @NotBlank(message = "{auth.phone.required}")
+        @Pattern(regexp = PhoneUtils.VN_PHONE_REGEX, message = "{auth.phone.invalid}")
         String phone
 ) {
 }

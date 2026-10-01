@@ -9,9 +9,10 @@ spring:
       globalcors:
         cors-configurations:
           '[/**]':
-            # Dev: mọi cổng localhost (Vite 5173/5174...). Môi trường thật đặt FRONTEND_URL = domain thật.
+            # Dev: mọi cổng localhost (Vite 5173/5174...). Môi trường thật đặt CORS_ALLOWED_ORIGIN_PATTERNS = origin thật
+            # (mẫu origin, hỗ trợ cổng [*]). Khác FRONTEND_URL của authen-service: biến đó là URL cụ thể để redirect sau SSO.
             allowed-origin-patterns:
-              - ${FRONTEND_URL:http://localhost:[*]}
+              - ${CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:[*]}
               - http://127.0.0.1:[*]
             allowed-methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
             allowed-headers: ["*"]
@@ -51,7 +52,7 @@ spring:
 eureka:
   client:
     service-url:
-      defaultZone: http://localhost:8761/eureka/
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
 
 jwt:
   secret: ${JWT_SECRET:WEATHER_FORECAST_SECRET_KEY_CHANGE_ME_2026_AT_LEAST_32_BYTES}

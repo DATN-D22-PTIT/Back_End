@@ -18,6 +18,8 @@ mà kết nối vào cụm dưới dạng **Hazelcast client**.
 - `HazelcastMemberConfig`: nạp file trên rồi ghi đè cluster-name / port / member-list / instance-name từ
   `weather.hazelcast.*` (config-service map sang env `HZ_*`). YAML của Hazelcast chỉ thay `${}` bằng
   system property nên phần phụ thuộc môi trường được xử lý bằng Java.
+- `HZ_CLUSTER_NAME`, `HZ_MEMBERS`, `HZ_PORT` cũng là địa chỉ cụm mà Hazelcast client của service1 dùng
+  (`app.cache.cluster.*`, xem mục "Kết nối từ service khác"), nên đổi một lần cho cả member lẫn client.
 
 ### Map
 
@@ -87,7 +89,7 @@ Dev dùng `-Xms256m -Xmx512m` là đủ. Mở firewall TCP 5701-5703.
    `async-start: true` + `reconnect-mode: ASYNC` + retry có backoff, `cluster-connect-timeout-millis: -1`,
    nên service1 vẫn khởi động khi hazelcast-service đang tắt và tự kết nối lại sau.
 
-3. Trong config của service1 (config-service):
+3. Trong config của service (config-service):
 
    ```yaml
    spring:
@@ -97,6 +99,11 @@ Dev dùng `-Xms256m -Xmx512m` là đủ. Mở firewall TCP 5701-5703.
 
    Spring Boot thấy file bắt đầu bằng `hazelcast-client:` sẽ tạo client `HazelcastInstance`.
    Tên cache trong `@Cacheable("weather-current")` chính là tên map, nên TTL/eviction lấy theo cấu hình ở member.
+
+   Cần đọc env `HZ_CLUSTER_NAME` / `HZ_MEMBERS` / `HZ_PORT` thì làm như service1: không khai báo
+   `spring.hazelcast.config` mà tạo bean `ClientConfig` nạp `hazelcast-client.yaml` rồi ghi đè cluster-name và
+   địa chỉ member từ properties (`service1/.../config/HazelcastClientConfig`, `app.cache.cluster.*`). Spring Boot thấy
+   bean `ClientConfig` sẽ tạo client từ bean đó.
 
 4. Không để lỗi cache làm hỏng request: khi client chưa kết nối, thao tác sẽ ném
    `HazelcastClientOfflineException`. Có hai chỗ phải chặn:
@@ -165,7 +172,7 @@ Dev dùng `-Xms256m -Xmx512m` là đủ. Mở firewall TCP 5701-5703.
 
    Khi đã khai báo bean `CacheManager` riêng thì không cần `spring.cache.type`.
 
-   Nếu dùng `IMap` trực tiếp (không qua `@Cacheable`), bọc lời gọi trong try/catch
+   Nếu dùng `IMap` trực tiếp (không qua `@Cacheable`, như `cache/GeoCache` của service1), bọc lời gọi trong try/catch
    `RuntimeException` và coi như cache miss. Với `async-start`, ngay cả `hazelcastInstance.getMap(...)`
    cũng ném `HazelcastClientOfflineException` khi chưa kết nối, nên lấy map ngay lúc dùng
    (không giữ proxy trong `@PostConstruct` / constructor).

@@ -7,27 +7,27 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record RegisterRequest(
-        @NotBlank(message = "Họ tên không được để trống")
-        @Size(max = 150, message = "Họ tên tối đa 150 ký tự")
+        @NotBlank(message = "{auth.fullName.required}")
+        @Size(max = 150, message = "{auth.fullName.size}")
         String fullName,
 
-        @NotBlank(message = "Email không được để trống")
-        @Email(message = "Email không hợp lệ")
-        @Size(max = 150, message = "Email tối đa 150 ký tự")
+        @NotBlank(message = "{auth.email.required}")
+        @Email(message = "{auth.email.invalid}")
+        @Size(max = 150, message = "{auth.email.size}")
         String email,
 
-        @Pattern(regexp = "^$|" + PhoneUtils.VN_PHONE_REGEX, message = "Số điện thoại không hợp lệ")
+        @Pattern(regexp = "^$|" + PhoneUtils.VN_PHONE_REGEX, message = "{auth.phone.invalid}")
         String phone,
 
-        @NotBlank(message = "Mật khẩu không được để trống")
-        @Size(min = 8, max = 64, message = "Mật khẩu phải từ 8 đến 64 ký tự")
-        @Pattern(regexp = "^(?=.*[A-Za-z])(?=.*\\d).+$", message = "Mật khẩu phải chứa cả chữ và số")
+        @NotBlank(message = "{auth.password.required}")
+        @Size(min = 8, max = 64, message = "{auth.password.size}")
+        @Pattern(regexp = "^(?=.*[A-Za-z])(?=.*\\d).+$", message = "{auth.password.pattern}")
         String password,
 
-        @NotBlank(message = "Vui lòng nhập lại mật khẩu")
+        @NotBlank(message = "{auth.confirmPassword.required}")
         String confirmPassword,
 
-        @Size(max = 255, message = "Đơn vị công tác tối đa 255 ký tự")
+        @Size(max = 255, message = "{auth.organization.size}")
         String organization
 ) {
 }

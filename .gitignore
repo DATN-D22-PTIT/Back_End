@@ -35,6 +35,11 @@ build/
 ### Mac OS ###
 .DS_Store
 
+### Biến môi trường riêng từng máy (mẫu: .env.example) ###
+.env
+.env.*
+!.env.example
+
 ### Others ###
 *.log
 *.sql

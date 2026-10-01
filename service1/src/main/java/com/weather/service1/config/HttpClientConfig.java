@@ -34,8 +34,9 @@ public class HttpClientConfig {
 
     @Bean
     public RestClient basemapRestClient(AppProperties props) {
-        Duration timeout = props.getMap().getBasemap().getFetchTimeout();
-        return build(min(Duration.ofSeconds(3), timeout), timeout, props.getGeo().getUserAgent());
+        AppProperties.Basemap basemap = props.getMap().getBasemap();
+        Duration timeout = basemap.getFetchTimeout();
+        return build(min(basemap.getConnectTimeout(), timeout), timeout, props.getGeo().getUserAgent());
     }
 
     private static Duration min(Duration a, Duration b) {

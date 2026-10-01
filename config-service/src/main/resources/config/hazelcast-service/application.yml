@@ -6,6 +6,7 @@ spring:
     name: hazelcast-service
 
 # Embedded member của cụm "weather-twin" (xem hazelcast.yaml + HazelcastMemberConfig).
+# HZ_CLUSTER_NAME / HZ_MEMBERS / HZ_PORT cũng là địa chỉ cụm mà Hazelcast client của service1 dùng (app.cache.cluster.*).
 weather:
   hazelcast:
     cluster-name: ${HZ_CLUSTER_NAME:weather-twin}
@@ -32,11 +33,8 @@ management:
 eureka:
   client:
     service-url:
-      defaultZone: http://localhost:8761/eureka/
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
 
 logging:
   level:
     com.hazelcast: INFO
-
-jwt:
-  secret: ${JWT_SECRET:WEATHER_FORECAST_SECRET_KEY_CHANGE_ME_2026_AT_LEAST_32_BYTES}

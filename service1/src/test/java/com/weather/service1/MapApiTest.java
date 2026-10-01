@@ -47,6 +47,27 @@ class MapApiTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void mapConfigLabelsFollowAcceptLanguage() throws Exception {
+        mvc.perform(get("/api/v1/map/config").header("Accept-Language", "en"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.layers[0].label").value("Temperature"))
+                .andExpect(jsonPath("$.data.layers[3].label").value("Rain"))
+                .andExpect(jsonPath("$.data.sovereigntyLabels[0].text").value("Hoàng Sa Archipelago (Đà Nẵng City)"))
+                .andExpect(jsonPath("$.data.sovereigntyLabels[1].text").value("Trường Sa Archipelago (Khánh Hòa Province)"))
+                .andExpect(jsonPath("$.data.sovereigntyLabels[2].text").value("East Sea"))
+                .andExpect(jsonPath("$.data.basemap.attribution").value(org.hamcrest.Matchers.containsString("Data ©")))
+                .andExpect(jsonPath("$.data.attributions[1].html").value(org.hamcrest.Matchers.startsWith("Weather: ")));
+        mvc.perform(get("/api/v1/map/config"))
+                .andExpect(jsonPath("$.data.layers[0].label").value("Nhiệt độ"))
+                .andExpect(jsonPath("$.data.basemap.attribution").value(org.hamcrest.Matchers.containsString("Dữ liệu ©")))
+                .andExpect(jsonPath("$.data.attributions[2].html").value(org.hamcrest.Matchers.startsWith("Radar: <a href")));
+        mvc.perform(get("/api/v1/map/style.json").param("theme", "blue").header("Accept-Language", "en"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("map.theme.invalid"))
+                .andExpect(jsonPath("$.message").value("theme must be light or dark"));
+    }
+
+    @Test
     void lightStyleIsPatched() throws Exception {
         MockHttpServletResponse res = mvc.perform(get("/api/v1/map/style.json"))
                 .andExpect(status().isOk())

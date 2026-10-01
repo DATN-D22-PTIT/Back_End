@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
-import com.weather.authen.entity.User;
+import com.weather.authen.model.User;
 import org.bson.Document;
 import org.bson.types.ObjectId;
 import org.junit.jupiter.api.AfterAll;
@@ -189,6 +189,58 @@ class AuthFlowIntegrationTest {
                 .andExpect(jsonPath("$.errors.email").exists())
                 .andExpect(jsonPath("$.errors.fullName").exists())
                 .andExpect(jsonPath("$.errors.password").exists());
+    }
+
+    /** Accept-Language: en trả message tiếng Anh (lỗi nghiệp vụ, validation, 401, thành công); mặc định là tiếng Việt. */
+    @Test
+    void messagesFollowAcceptLanguage() throws Exception {
+        String body = """
+                {"fullName":"Lang","email":"lang@gmail.com","password":"Passw0rd","confirmPassword":"Passw0rd"}""";
+        mvc.perform(post("/api/v1/auth/register").header("Accept-Language", "en-US,en;q=0.9")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.code").value("auth.register.success"))
+                .andExpect(jsonPath("$.message").value("Registration successful"));
+
+        mvc.perform(post("/api/v1/auth/register").header("Accept-Language", "en")
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("auth.email.exists"))
+                .andExpect(jsonPath("$.message").value("Email is already in use"));
+        postJson("/api/v1/auth/register", body)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("auth.email.exists"))
+                .andExpect(jsonPath("$.message").value("Email đã được sử dụng"));
+
+        mvc.perform(post("/api/v1/auth/register").header("Accept-Language", "en")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"\",\"email\":\"bad\",\"password\":\"short1\",\"confirmPassword\":\"x\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("error.validation"))
+                .andExpect(jsonPath("$.errors.fullName").value("Full name is required"))
+                .andExpect(jsonPath("$.errors.email").value("Invalid email"))
+                .andExpect(jsonPath("$.errors.password").value("Password must be 8 to 64 characters long"));
+        postJson("/api/v1/auth/register",
+                "{\"fullName\":\"A\",\"email\":\"x@gmail.com\",\"password\":\"short1\",\"confirmPassword\":\"x\"}")
+                .andExpect(jsonPath("$.errors.password").value("Mật khẩu phải từ 8 đến 64 ký tự"));
+
+        // 401 từ security filter chain (entry point) cũng theo Accept-Language; ngôn ngữ không hỗ trợ => vi.
+        mvc.perform(get("/api/v1/auth/me").header("Accept-Language", "en"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("error.unauthorized"))
+                .andExpect(jsonPath("$.message").value("You are not signed in or your session has expired"));
+        mvc.perform(get("/api/v1/auth/me").header("Accept-Language", "fr"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Bạn chưa đăng nhập hoặc phiên đăng nhập đã hết hạn"));
+
+        mvc.perform(post("/api/v1/auth/otp/send").header("Accept-Language", "en")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"phone\":\"0966111222\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/v1/auth/otp/send").header("Accept-Language", "en")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"phone\":\"0966111222\"}"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("auth.otp.resendTooSoon"))
+                .andExpect(jsonPath("$.message", containsString("seconds before requesting a new code")));
     }
 
     @Test

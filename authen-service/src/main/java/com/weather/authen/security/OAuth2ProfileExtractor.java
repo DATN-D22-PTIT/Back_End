@@ -1,7 +1,7 @@
 package com.weather.authen.security;
 
-import com.weather.authen.entity.AuthProvider;
-import com.weather.authen.service.SocialLoginService.SocialProfile;
+import com.weather.authen.model.AuthProvider;
+import com.weather.authen.model.SocialProfile;
 import com.weather.commons.exception.AppException;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Component;
@@ -16,7 +16,7 @@ public class OAuth2ProfileExtractor {
 
     public SocialProfile extract(String registrationId, OAuth2User oauth2User) {
         AuthProvider provider = AuthProvider.fromRegistrationId(registrationId)
-                .orElseThrow(() -> AppException.badRequest("Nhà cung cấp không được hỗ trợ: " + registrationId));
+                .orElseThrow(() -> AppException.badRequest("auth.social.providerUnsupported", registrationId));
         Map<String, Object> a = oauth2User.getAttributes();
 
         return switch (provider) {

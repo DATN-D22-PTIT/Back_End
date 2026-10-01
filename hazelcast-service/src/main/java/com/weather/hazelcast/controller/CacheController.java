@@ -1,9 +1,10 @@
 package com.weather.hazelcast.controller;
 
 import com.weather.commons.dto.ApiResponse;
-import com.weather.hazelcast.dto.CacheClearResponse;
-import com.weather.hazelcast.dto.CacheHealthResponse;
-import com.weather.hazelcast.dto.MapStatsResponse;
+import com.weather.commons.i18n.Messages;
+import com.weather.hazelcast.dto.response.CacheClearResponse;
+import com.weather.hazelcast.dto.response.CacheHealthResponse;
+import com.weather.hazelcast.dto.response.MapStatsResponse;
 import com.weather.hazelcast.security.AdminGuard;
 import com.weather.hazelcast.service.CacheAdminService;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +28,7 @@ import java.util.List;
 public class CacheController {
 
     private final CacheAdminService cacheAdminService;
+    private final Messages messages;
 
     /** Trạng thái cụm (public). Trả 503 nếu member không chạy. */
     @GetMapping("/health")
@@ -50,7 +52,7 @@ public class CacheController {
             @PathVariable String name,
             @RequestHeader(value = AdminGuard.HEADER_USER_ROLES, required = false) String roles) {
         AdminGuard.requireAdmin(roles);
-        return ApiResponse.ok("Đã xóa dữ liệu map " + name, cacheAdminService.clearMap(name));
+        return ApiResponse.ok("cache.map.cleared", messages.get("cache.map.cleared", name), cacheAdminService.clearMap(name));
     }
 
     /** Xóa một key khỏi map (ADMIN). */
@@ -60,6 +62,6 @@ public class CacheController {
             @PathVariable String key,
             @RequestHeader(value = AdminGuard.HEADER_USER_ROLES, required = false) String roles) {
         AdminGuard.requireAdmin(roles);
-        return ApiResponse.ok("Đã xóa key khỏi map " + name, cacheAdminService.evictKey(name, key));
+        return ApiResponse.ok("cache.key.evicted", messages.get("cache.key.evicted", name), cacheAdminService.evictKey(name, key));
     }
 }

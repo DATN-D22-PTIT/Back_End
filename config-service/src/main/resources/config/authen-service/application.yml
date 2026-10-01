@@ -9,7 +9,7 @@ spring:
   data:
     mongodb:
       # Database weather_auth_db (users, user_credentials, social_accounts, refresh_tokens, otp_codes).
-      uri: ${MONGODB_URI:mongodb://localhost:27017/weather_auth_db}
+      uri: ${AUTH_MONGODB_URI:mongodb://localhost:27017/weather_auth_db}
       # Index do MongoIndexInitializer tạo (tên khớp script mongosh), không để Spring tự sinh.
       auto-index-creation: false
   security:
@@ -48,7 +48,7 @@ spring:
 eureka:
   client:
     service-url:
-      defaultZone: http://localhost:8761/eureka/
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
 
 jwt:
   # HS256 yêu cầu tối thiểu 32 byte. Đổi giá trị này ở môi trường thật (biến môi trường JWT_SECRET).
@@ -60,6 +60,9 @@ app:
   auth:
     # Nhiều tab cùng làm mới token: dùng lại token vừa xoay vòng trong khoảng này không bị coi là bị đánh cắp.
     refresh-rotation-grace: 10s
+    # Độ mạnh BCrypt khi băm mật khẩu (số vòng = 2^strength).
+    bcrypt-strength: 12
+  # URL cụ thể của FE (không phải mẫu [*]): redirect về <frontend-url><oauth2-redirect-path> sau SSO.
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
   oauth2-redirect-path: /oauth2/callback
   otp:

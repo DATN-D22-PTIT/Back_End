@@ -1,5 +1,6 @@
 # Cấu hình service1 (bản đồ / địa lý) do config-service phát. Giá trị mặc định đầy đủ nằm trong
-# service1/src/main/resources/application.yml (service chạy được cả khi không có config server).
+# service1/src/main/resources/application.yml (service chạy được cả khi không có config server) và
+# service1/.../config/AppProperties.java. Khóa có ở cả hai file phải cùng giá trị / cùng biến môi trường.
 server:
   port: 8081
 
@@ -8,10 +9,9 @@ spring:
     name: service1
   data:
     mongodb:
-      uri: ${MONGODB_URI:mongodb://localhost:27017/weather_db}
+      uri: ${WEATHER_MONGODB_URI:mongodb://localhost:27017/weather_db}
       auto-index-creation: false
-  hazelcast:
-    config: classpath:hazelcast-client.yaml
+  # Hazelcast client: bean ClientConfig của service1 config/HazelcastClientConfig (hazelcast-client.yaml + app.cache.cluster.*).
   task:
     scheduling:
       pool:
@@ -37,6 +37,13 @@ app:
   cache:
     hazelcast-enabled: ${HAZELCAST_ENABLED:true}
     retry-after: 30s
+    local-max-entries: 20000
+    # Cụm "weather-twin" của hazelcast-service (cùng biến HZ_* với member). Host không kèm cổng: thử port..port+port-count-1.
+    cluster:
+      name: ${HZ_CLUSTER_NAME:weather-twin}
+      members: ${HZ_MEMBERS:127.0.0.1}
+      port: ${HZ_PORT:5701}
+      port-count: 3
   map:
     commune-min-zoom: 9
     basemap:
@@ -82,6 +89,9 @@ app:
     startup-fetch: true
     province-cron: "0 */15 * * * *"
     grid-cron: "0 5 * * * *"
+    # Độ dài một lượt (khóa job_locks, cửa sổ "dữ liệu còn mới" khi khởi động): PHẢI bằng chu kỳ của cron tương ứng.
+    province-slot: 15m
+    grid-slot: 60m
     grid-spacing: 0.45
     max-locations-per-request: 100
     timeout: 10s

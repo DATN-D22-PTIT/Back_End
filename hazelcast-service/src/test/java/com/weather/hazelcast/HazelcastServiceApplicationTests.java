@@ -154,6 +154,8 @@ class HazelcastServiceApplicationTests {
 
         mockMvc.perform(delete("/api/v1/cache/maps/weather-current").header("X-User-Roles", "ROLE_ADMIN"))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("cache.map.cleared"))
+                .andExpect(jsonPath("$.message").value("Đã xóa dữ liệu map weather-current"))
                 .andExpect(jsonPath("$.data.removedEntries").value(2));
         assertThat(map.size()).isZero();
 
@@ -169,7 +171,32 @@ class HazelcastServiceApplicationTests {
                 .andExpect(jsonPath("$.success").value(false));
         mockMvc.perform(delete("/api/v1/cache/health"))
                 .andExpect(status().isMethodNotAllowed())
-                .andExpect(jsonPath("$.success").value(false));
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("error.methodNotAllowed"));
+    }
+
+    @Test
+    void messagesFollowAcceptLanguage() throws Exception {
+        mockMvc.perform(get("/api/v1/cache/maps"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("cache.forbidden"))
+                .andExpect(jsonPath("$.message").value("Bạn không có quyền quản trị cache"));
+        mockMvc.perform(get("/api/v1/cache/maps").header("Accept-Language", "en"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("cache.forbidden"))
+                .andExpect(jsonPath("$.message").value("You do not have permission to manage the cache"));
+        mockMvc.perform(delete("/api/v1/cache/maps/khong-ton-tai").header("X-User-Roles", "ADMIN")
+                        .header("Accept-Language", "en-US,en;q=0.9"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("cache.map.notFound"))
+                .andExpect(jsonPath("$.message").value("Map khong-ton-tai not found"));
+        mockMvc.perform(get("/api/v1/cache/khong-co").header("Accept-Language", "en"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("error.notFound"))
+                .andExpect(jsonPath("$.message").value("Resource not found"));
+        mockMvc.perform(get("/api/v1/cache/khong-co"))
+                .andExpect(jsonPath("$.code").value("error.notFound"))
+                .andExpect(jsonPath("$.message").value("Không tìm thấy tài nguyên"));
     }
 
     private void assertTtl(String name, int ttl) {

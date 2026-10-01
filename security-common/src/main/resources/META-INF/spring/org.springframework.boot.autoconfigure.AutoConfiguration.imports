@@ -1,1 +1,1 @@
-com.weather.security.jwt.JwtSecurityAutoConfiguration
+com.weather.security.config.JwtSecurityAutoConfiguration

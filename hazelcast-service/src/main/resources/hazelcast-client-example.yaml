@@ -1,6 +1,8 @@
 # Mẫu cấu hình Hazelcast CLIENT cho các service khác (service1, service2, ...).
 # Copy thành src/main/resources/hazelcast-client.yaml của service đó và khai báo
 #   spring.hazelcast.config: classpath:hazelcast-client.yaml
+# Cần đọc env HZ_CLUSTER_NAME / HZ_MEMBERS / HZ_PORT (YAML của Hazelcast không đọc biến môi trường) thì làm như
+# service1: bean ClientConfig nạp file này rồi ghi đè cluster-name / cluster-members (service1 config/HazelcastClientConfig).
 # Client khởi động bất đồng bộ: service vẫn lên được khi hazelcast-service đang tắt,
 # và tự kết nối lại khi cụm hoạt động trở lại.
 hazelcast-client:

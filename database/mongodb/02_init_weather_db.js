@@ -153,6 +153,30 @@ define('meteorological_zones', schema(['name'], {
   [{ regionCodes: 1 }, { name: 'ix_zones_regions' }]
 ]);
 
+// ======================= Địa danh (tìm kiếm trên bản đồ) =======================
+
+// service1 seed từ classpath:geo/landmarks.json, ghi đè cả bản ghi mỗi lần khởi động (index do MongoIndexInitializer
+// của service1 tạo cùng tên). _id = slug (vd. "ho-hoan-kiem"), searchName không dấu.
+define('landmarks', schema(['name', 'searchName', 'location'], {
+  _id: { bsonType: 'string', minLength: 1 },
+  name: { bsonType: 'string', minLength: 1 },
+  searchName: { bsonType: 'string', minLength: 1 },
+  category: STR_N,
+  description: STR_N,
+  location: POINT,
+  provinceCode: STR_N,
+  provinceName: STR_N,
+  communeCode: STR_N,
+  // Nguồn tọa độ (nominatim, manual...)
+  coordSource: STR_N,
+  // Nguồn bản ghi (vd. "service1/geo/landmarks.json")
+  source: STR_N,
+  updatedAt: DATE
+}), [
+  [{ location: '2dsphere' }, { name: 'geo_landmarks_location' }],
+  [{ searchName: 1 }, { name: 'ix_landmarks_search' }]
+]);
+
 // ======================= Nguồn dữ liệu & mô hình =======================
 
 define('weather_data_sources', schema(['name', 'type', 'connectionMethod', 'status'], {
@@ -478,7 +502,20 @@ define('user_notifications', schema(['userId', 'eventId', 'isRead'], {
   [{ userId: 1, isRead: 1, deliveredAt: -1 }, { name: 'ix_unread' }]
 ]);
 
-// ======================= Nhật ký hệ thống =======================
+// ======================= Hệ thống: khóa job, nhật ký =======================
+
+// Khóa lượt chạy job của service1 (job thời tiết tỉnh / lưới): _id = "<job>:<mốc bắt đầu lượt ISO-8601>", chỉ instance
+// chèn được bản ghi đầu tiên mới chạy lượt đó. Tự xóa sau 2 ngày theo createdAt (TTL cùng tên với MongoIndexInitializer).
+define('job_locks', schema(['job', 'slotStart', 'createdAt'], {
+  _id: { bsonType: 'string', minLength: 1 },
+  job: STR,
+  slotStart: DATE,
+  // Instance đã giành lượt (pid@host)
+  owner: STR_N,
+  createdAt: DATE
+}), [
+  [{ createdAt: 1 }, { name: 'ttl_job_locks', expireAfterSeconds: 172800 }]
+]);
 
 define('audit_logs', schema(['action', 'result', 'createdAt'], {
   userId: STR_N,

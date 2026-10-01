@@ -19,14 +19,20 @@ import java.nio.charset.StandardCharsets;
 public class OAuth2LoginFailureHandler implements AuthenticationFailureHandler {
 
     private final AppProperties appProperties;
+    private final RequestMessages messages;
 
     @Override
     public void onAuthenticationFailure(HttpServletRequest request, HttpServletResponse response,
                                         AuthenticationException exception) throws IOException {
         log.warn("Đăng nhập OAuth2 thất bại: {}", exception.getMessage());
-        String message = URLEncoder.encode("Đăng nhập bằng tài khoản liên kết thất bại hoặc đã bị hủy",
-                StandardCharsets.UTF_8);
+        String code = "auth.social.cancelled";
+        // error_code: mã cố định để FE tự dịch; error: nội dung đã dịch theo Accept-Language (dự phòng).
         response.sendRedirect(appProperties.getFrontendUrl() + appProperties.getOauth2RedirectPath()
-                + "#error=" + message);
+                + "#error_code=" + encode(code)
+                + "&error=" + encode(messages.get(request, code)));
+    }
+
+    private static String encode(String v) {
+        return URLEncoder.encode(v, StandardCharsets.UTF_8);
     }
 }

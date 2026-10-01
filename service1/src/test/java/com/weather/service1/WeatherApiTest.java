@@ -1,11 +1,11 @@
 package com.weather.service1;
 
-import com.weather.service1.boundary.UnitCatalog;
+import com.weather.service1.component.UnitCatalog;
 import com.weather.service1.support.AbstractIntegrationTest;
-import com.weather.service1.weather.client.WeatherMetrics;
-import com.weather.service1.weather.service.GridService;
-import com.weather.service1.weather.service.WeatherIngestionService;
-import com.weather.service1.weather.service.WeatherSnapshots;
+import com.weather.service1.model.WeatherMetrics;
+import com.weather.service1.service.GridService;
+import com.weather.service1.service.WeatherIngestionService;
+import com.weather.service1.service.WeatherSnapshotService;
 import com.mongodb.client.model.ReplaceOptions;
 import org.bson.Document;
 import org.junit.jupiter.api.MethodOrderer;
@@ -32,7 +32,7 @@ class WeatherApiTest extends AbstractIntegrationTest {
     @Autowired
     WeatherIngestionService ingestion;
     @Autowired
-    WeatherSnapshots snapshots;
+    WeatherSnapshotService snapshots;
     @Autowired
     UnitCatalog catalog;
     @Autowired
@@ -150,7 +150,7 @@ class WeatherApiTest extends AbstractIntegrationTest {
         for (String code : codes) {
             coll.replaceOne(new Document("_id", code), new Document("_id", code)
                             .append("observedAt", Date.from(observedAt))
-                            .append("metrics", m.toDocument())
+                            .append("metrics", (Document) mongo.getConverter().convertToMongoType(m))
                             .append("sourceCode", "OPEN_METEO")
                             .append("updatedAt", new Date()),
                     new ReplaceOptions().upsert(true));

@@ -17,7 +17,7 @@ public final class AdminGuard {
 
     public static void requireAdmin(String rolesHeader) {
         if (!hasAdmin(rolesHeader)) {
-            throw AppException.forbidden("Bạn không có quyền quản trị cache");
+            throw AppException.forbidden("cache.forbidden");
         }
     }
 

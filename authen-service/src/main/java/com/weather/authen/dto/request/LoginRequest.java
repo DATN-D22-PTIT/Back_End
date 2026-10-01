@@ -6,10 +6,10 @@ import jakarta.validation.constraints.NotBlank;
  * identifier có thể là email hoặc số điện thoại.
  */
 public record LoginRequest(
-        @NotBlank(message = "Vui lòng nhập email hoặc số điện thoại")
+        @NotBlank(message = "{auth.identifier.required}")
         String identifier,
 
-        @NotBlank(message = "Vui lòng nhập mật khẩu")
+        @NotBlank(message = "{auth.loginPassword.required}")
         String password
 ) {
 }

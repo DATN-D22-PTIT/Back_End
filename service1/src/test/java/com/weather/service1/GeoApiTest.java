@@ -2,7 +2,7 @@ package com.weather.service1;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.weather.service1.common.Sovereignty;
+import com.weather.service1.util.SovereigntyUtils;
 import com.weather.service1.support.AbstractIntegrationTest;
 import org.bson.Document;
 import org.junit.jupiter.api.Test;
@@ -207,14 +207,14 @@ class GeoApiTest extends AbstractIntegrationTest {
 
     @Test
     void sovereigntyBlocksSinoVietnameseNames() {
-        assertThat(Sovereignty.isClean("Thành phố Tam Sa, Hải Nam")).isFalse();
-        assertThat(Sovereignty.isClean("Quần đảo Tây Sa")).isFalse();
-        assertThat(Sovereignty.isClean("Quần đảo Nam Sa")).isFalse();
-        assertThat(Sovereignty.isClean("Đảo Vĩnh Hưng")).isFalse();
-        assertThat(Sovereignty.isClean("Tây Sa Huỳnh")).isTrue();
-        assertThat(Sovereignty.isClean("Xã Nậm Sa")).isTrue();
-        assertThat(Sovereignty.isClean("Phường Vĩnh Hưng")).isTrue();
-        assertThat(Sovereignty.isClean("Xã Hải Nam")).isTrue();
+        assertThat(SovereigntyUtils.isClean("Thành phố Tam Sa, Hải Nam")).isFalse();
+        assertThat(SovereigntyUtils.isClean("Quần đảo Tây Sa")).isFalse();
+        assertThat(SovereigntyUtils.isClean("Quần đảo Nam Sa")).isFalse();
+        assertThat(SovereigntyUtils.isClean("Đảo Vĩnh Hưng")).isFalse();
+        assertThat(SovereigntyUtils.isClean("Tây Sa Huỳnh")).isTrue();
+        assertThat(SovereigntyUtils.isClean("Xã Nậm Sa")).isTrue();
+        assertThat(SovereigntyUtils.isClean("Phường Vĩnh Hưng")).isTrue();
+        assertThat(SovereigntyUtils.isClean("Xã Hải Nam")).isTrue();
     }
 
     @Test
@@ -244,6 +244,42 @@ class GeoApiTest extends AbstractIntegrationTest {
     }
 
     // ------------------------------------------------------------------ my-location
+
+    @Test
+    void errorsFollowAcceptLanguage() throws Exception {
+        mvc.perform(get("/api/v1/geo/reverse").param("lat", "95").param("lon", "105"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("geo.coords.invalid"))
+                .andExpect(jsonPath("$.message").value("Tọa độ không hợp lệ: lat phải trong [-90, 90], lon trong [-180, 180]"));
+        mvc.perform(get("/api/v1/geo/reverse").param("lat", "95").param("lon", "105").header("Accept-Language", "en"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("geo.coords.invalid"))
+                .andExpect(jsonPath("$.message").value("Invalid coordinates: lat must be in [-90, 90], lon in [-180, 180]"));
+        mvc.perform(post("/api/v1/geo/my-location").contentType(MediaType.APPLICATION_JSON).content("{\"lat\":95,\"lon\":105}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.lat").value("Vĩ độ phải trong khoảng -90 đến 90"));
+        mvc.perform(post("/api/v1/geo/my-location").contentType(MediaType.APPLICATION_JSON).content("{\"lat\":95,\"lon\":105}")
+                        .header("Accept-Language", "en-US,en;q=0.9"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("error.validation"))
+                .andExpect(jsonPath("$.errors.lat").value("Latitude must be between -90 and 90"));
+    }
+
+    @Test
+    void landmarkCategoryFollowsAcceptLanguage() throws Exception {
+        // Gọi cả nhánh có cache (source=all): khóa cache phải tách theo ngôn ngữ.
+        for (String source : new String[]{"local", "all"}) {
+            JsonNode vi = find(items(mvc.perform(get("/api/v1/geo/search/suggest").param("q", "ho hoan kiem").param("source", source))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray()), "landmark:ho-hoan-kiem");
+            JsonNode en = find(items(mvc.perform(get("/api/v1/geo/search/suggest").param("q", "ho hoan kiem").param("source", source)
+                            .header("Accept-Language", "en"))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray()), "landmark:ho-hoan-kiem");
+            assertThat(vi.path("subtitle").asText()).as(source).isEqualTo("Danh lam thắng cảnh · Phường Hoàn Kiếm, TP. Hà Nội");
+            // Tên địa danh / xã / tỉnh là dữ liệu, giữ tiếng Việt.
+            assertThat(en.path("name").asText()).isEqualTo("Hồ Hoàn Kiếm");
+            assertThat(en.path("subtitle").asText()).as(source).isEqualTo("Scenic spot · Phường Hoàn Kiếm, TP. Hà Nội");
+        }
+    }
 
     @Test
     void myLocationValidation() throws Exception {
@@ -314,8 +350,8 @@ class GeoApiTest extends AbstractIntegrationTest {
 
     private static void assertAllClean(JsonNode items) {
         for (JsonNode i : items) {
-            assertThat(Sovereignty.isClean(i.path("name").asText())).as("name %s", i).isTrue();
-            assertThat(Sovereignty.isClean(i.path("subtitle").asText())).as("subtitle %s", i).isTrue();
+            assertThat(SovereigntyUtils.isClean(i.path("name").asText())).as("name %s", i).isTrue();
+            assertThat(SovereigntyUtils.isClean(i.path("subtitle").asText())).as("subtitle %s", i).isTrue();
             assertThat(i.path("name").asText()).doesNotContain("Spratly", "Paracel", "Nansha", "Sansha");
         }
     }

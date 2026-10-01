@@ -1,5 +1,6 @@
 package com.weather.security.jwt;
 
+import com.weather.security.config.JwtProperties;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
@@ -28,7 +29,7 @@ public class JwtTokenProvider {
 
     public JwtTokenProvider(JwtProperties properties) {
         if (properties.getSecret() == null || properties.getSecret().getBytes(StandardCharsets.UTF_8).length < 32) {
-            throw new IllegalStateException("jwt.secret phải có tối thiểu 32 byte");
+            throw new IllegalStateException("jwt.secret must be at least 32 bytes");
         }
         this.properties = properties;
         this.key = Keys.hmacShaKeyFor(properties.getSecret().getBytes(StandardCharsets.UTF_8));
