@@ -3,9 +3,11 @@ package com.weather.service1.mapper;
 import com.weather.service1.constant.WeatherLayers;
 import com.weather.service1.constant.WeatherSources;
 import com.weather.service1.dto.response.AllValuesResponse;
+import com.weather.service1.dto.response.GridValuesResponse;
 import com.weather.service1.dto.response.LayerConfigResponse;
 import com.weather.service1.dto.response.LayerValuesResponse;
 import com.weather.service1.dto.response.ReverseGeocodeResponse;
+import com.weather.service1.model.GridPoint;
 import com.weather.service1.model.WeatherMetrics;
 import com.weather.service1.model.WeatherSnapshotEntry;
 import com.weather.service1.util.GeoMathUtils;
@@ -16,8 +18,9 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Chuyển ảnh chụp thời tiết ({@link WeatherSnapshotEntry} / {@link WeatherMetrics}) -> DTO trả về: giá trị lớp bản đồ,
- * chỉ số theo mã vùng, thời tiết tóm tắt của reverse geocode. Thời gian trả về theo ISO-8601 giờ Việt Nam.
+ * Chuyển ảnh chụp thời tiết ({@link WeatherSnapshotEntry} / {@link WeatherMetrics}) -> DTO trả về: giá trị lớp bản đồ
+ * (theo tỉnh / xã và theo điểm lưới), chỉ số theo mã vùng, thời tiết tóm tắt của reverse geocode.
+ * Thời gian trả về theo ISO-8601 giờ Việt Nam.
  */
 @Component
 public class WeatherSnapshotMapper {
@@ -54,6 +57,19 @@ public class WeatherSnapshotMapper {
                                              List<LayerValuesResponse.LayerValue> values) {
         return new LayerValuesResponse(layerKey, layer.unit(), layer.metricField(), TimeUtils.iso(observedAt), stale,
                 WeatherSources.OPEN_METEO_LABEL, values);
+    }
+
+    /** Giá trị lớp tại một điểm lưới: value theo metricField của lớp (có thể null), lớp gió kèm hướng gió. */
+    public GridValuesResponse.GridValue toGridValue(GridPoint point, String layerKey, String metricField, WeatherMetrics m) {
+        Double dir = layerKey.equals(WeatherLayers.WIND) ? m.windDirection() : null;
+        return new GridValuesResponse.GridValue(point.lat(), point.lon(), m.value(metricField), dir);
+    }
+
+    /** Giá trị một lớp tại các điểm lưới; {@code observedAt} = thời điểm quan trắc mới nhất trong {@code points} (có thể null). */
+    public GridValuesResponse toGridValues(String layerKey, LayerConfigResponse layer, Instant observedAt, boolean stale,
+                                           List<GridValuesResponse.GridValue> points) {
+        return new GridValuesResponse(layerKey, layer.unit(), layer.metricField(), TimeUtils.iso(observedAt), stale,
+                WeatherSources.OPEN_METEO_LABEL, points);
     }
 
     public AllValuesResponse.CodeMetrics toCodeMetrics(String code, WeatherMetrics metrics) {

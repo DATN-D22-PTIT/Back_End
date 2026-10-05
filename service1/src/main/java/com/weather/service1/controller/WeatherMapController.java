@@ -3,6 +3,7 @@ package com.weather.service1.controller;
 import com.weather.commons.dto.ApiResponse;
 import com.weather.service1.constant.ApiPaths;
 import com.weather.service1.dto.response.AllValuesResponse;
+import com.weather.service1.dto.response.GridValuesResponse;
 import com.weather.service1.dto.response.LayerValuesResponse;
 import com.weather.service1.service.WeatherQueryService;
 import lombok.RequiredArgsConstructor;
@@ -12,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Giá trị lớp thời tiết cho bản đồ (tô màu tỉnh / xã).
+ * Giá trị lớp thời tiết cho bản đồ (tô màu tỉnh / xã, bản đồ nhiệt theo điểm lưới).
  */
 @RestController
 @RequestMapping(ApiPaths.MAP_WEATHER)
@@ -33,5 +34,11 @@ public class WeatherMapController {
     @GetMapping("/all")
     public ApiResponse<AllValuesResponse> all(@RequestParam(required = false) String level) {
         return ApiResponse.ok(queryService.all(level));
+    }
+
+    /** Bản đồ nhiệt (UC1.5): giá trị mới nhất của lớp tại mọi điểm lưới (layer như endpoint lớp, khóa lạ -> 400). */
+    @GetMapping(ApiPaths.MAP_WEATHER_GRID)
+    public ApiResponse<GridValuesResponse> grid(@RequestParam String layer) {
+        return ApiResponse.ok(queryService.grid(layer));
     }
 }

@@ -101,6 +101,8 @@ app:
       connect-timeout: 3000ms
       # Chờ tối đa để lấy lượt 1 req/s (Enter / reverse) thay vì bỏ qua ngay.
       max-wait: 2s
+    # Số địa điểm yêu thích tối đa của một người dùng (PUT /api/v1/geo/favorites).
+    max-favorites: 10
 
   weather:
     open-meteo-url: https://api.open-meteo.com/v1/forecast
@@ -124,3 +126,52 @@ app:
     timeout: 10s
     retries: 2
     stale-after: 45m
+    # Lưới cập nhật mỗi giờ (grid-slot): lớp cấp xã và /map/weather/grid dùng ngưỡng stale riêng.
+    grid-stale-after: 90m
+
+  # Cảnh báo 48 giờ tới (GET /api/v1/map/advisories) + mưa giờ đi làm. Ngưỡng: QĐ 18/2021/QĐ-TTg (nắng nóng, rét, mưa lớn),
+  # thang Beaufort (gió), kinh nghiệm (nồm ẩm, sương mù). Mặc định đầy đủ: AppProperties.AdvisoryProps.
+  advisory:
+    # Job dự báo theo giờ 34 tỉnh -> hourly_forecasts (bật / tắt cùng app.weather.scheduler-enabled / startup-fetch).
+    forecast-cron: "0 10 * * * *"
+    # Độ dài một lượt (khóa job_locks, issuedAt = mốc bắt đầu lượt): PHẢI bằng chu kỳ của forecast-cron.
+    forecast-slot: 60m
+    horizon-hours: 48
+    keep-issuances: 2
+    cache-ttl: 5m
+    heat:
+      warning: 35
+      severe: 37
+      extreme: 39
+    cold:
+      warning: 15
+      severe: 13
+      min-hours: 24
+    heavy-rain:
+      warning: 50
+      danger: 100
+      window-hours: 24
+      wet-hour-min: 0.1
+    strong-wind:
+      speed: 39
+      gust: 50
+      danger-speed: 62
+      min-hours: 1
+    humid:
+      humidity: 90
+      dew-point-spread: 1.5
+      min-hours: 3
+      # Nồm ẩm chỉ ở miền Bắc / Bắc Trung Bộ, tháng 1-4
+      months: [1, 2, 3, 4]
+      region-codes: ["01", "04", "08", "11", "12", "14", "15", "19", "20", "22", "24", "25", "31", "33", "37", "38", "40", "42"]
+    fog:
+      visibility: 1000
+      min-hours: 1
+    commute:
+      windows:
+        - "07:00-09:00"
+        - "17:00-19:00"
+      max-windows: 3
+      dry-probability: 30
+      dry-precipitation: 0.2
+      rain-probability: 60

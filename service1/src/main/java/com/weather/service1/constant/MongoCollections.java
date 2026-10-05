@@ -15,6 +15,10 @@ public final class MongoCollections {
     public static final String USER_LOCATION_CONTEXTS = "user_location_contexts";
     /** Khóa job dùng chung giữa các instance (TTL index trên createdAt). */
     public static final String JOB_LOCKS = "job_locks";
+    /** Dự báo theo giờ (service1 ghi bản Open-Meteo của 34 tỉnh; unique ux_hourly_forecast). */
+    public static final String HOURLY_FORECASTS = "hourly_forecasts";
+    /** Tùy chọn người dùng (_id = userId); service1 chỉ ghi watchedRegionCodes, commuteWindows, updatedAt. */
+    public static final String USER_PREFERENCES = "user_preferences";
 
     private MongoCollections() {
     }

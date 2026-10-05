@@ -5,6 +5,8 @@ public final class WeatherJobs {
 
     public static final String PROVINCE_CURRENT = "PROVINCE_CURRENT";
     public static final String GRID_CURRENT = "GRID_CURRENT";
+    /** Dự báo theo giờ của 34 tỉnh -> hourly_forecasts. */
+    public static final String PROVINCE_HOURLY_FORECAST = "PROVINCE_HOURLY_FORECAST";
 
     private WeatherJobs() {
     }

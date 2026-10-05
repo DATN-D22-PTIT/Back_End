@@ -96,6 +96,7 @@ class MapApiTest extends AbstractIntegrationTest {
         assertThat(style.path("sprite").asText()).startsWith("https://tiles.openfreemap.org/");
         assertThat(style.path("sources").path("openmaptiles").path("url").asText()).startsWith("https://tiles.openfreemap.org/");
         int symbols = 0;
+        int places = 0;
         boolean refKept = false;
         for (JsonNode layer : style.path("layers")) {
             String id = layer.path("id").asText();
@@ -107,15 +108,22 @@ class MapApiTest extends AbstractIntegrationTest {
                 if (s.contains("\"ref\"")) {
                     refKept = true;
                 } else {
-                    assertThat(s).endsWith("\"Trường Sa (Hồ Nam)\",[\"coalesce\",[\"get\",\"name:vi\"],[\"get\",\"name\"]]]");
+                    assertThat(s).endsWith("\"Trường Sa (Hồ Nam)\",[\"coalesce\",[\"get\",\"name:vi\"],[\"get\",\"name:latin\"],"
+                            + "[\"get\",\"name:en\"],[\"get\",\"name\"]]]");
                 }
             }
             if ("symbol".equals(layer.path("type").asText())) {
                 symbols++;
                 assertThat(layer.path("filter").toString()).contains("[\"!\",[\"within\",{\"type\":\"MultiPolygon\"");
+                if ("place".equals(layer.path("source-layer").asText())) {
+                    places++;
+                    // Nhãn "Đặc khu Cát Hải" trùng lặp của OSM bị ẩn.
+                    assertThat(layer.path("filter").toString()).contains("[\"match\",[\"id\"],[3694884311],false,true]");
+                }
             }
         }
         assertThat(symbols).isGreaterThan(5);
+        assertThat(places).isGreaterThan(3);
         assertThat(refKept).isTrue();
     }
 }

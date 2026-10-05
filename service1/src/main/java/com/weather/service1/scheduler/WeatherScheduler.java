@@ -20,10 +20,12 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
- * Lịch nạp thời tiết: tỉnh mỗi 15 phút, lưới mỗi 60 phút (cron trong app.weather.*, múi giờ Việt Nam).
+ * Lịch nạp thời tiết: tỉnh mỗi 15 phút, lưới mỗi 60 phút (cron trong app.weather.*), dự báo theo giờ của 34 tỉnh mỗi giờ
+ * lúc phút thứ 10 (app.advisory.forecast-cron); múi giờ Việt Nam.
  * Khi khởi động: ghi grid_points rồi chạy một lượt nạp bất đồng bộ (không chặn startup), bỏ qua nếu dữ liệu còn mới.
- * Mỗi lượt được giành qua {@link JobLockManager} theo khung app.weather.province-slot / grid-slot (phải bằng chu kỳ cron),
- * nên chạy nhiều instance cũng chỉ gọi Open-Meteo một lần mỗi lượt.
+ * Mỗi lượt được giành qua {@link JobLockManager} theo khung app.weather.province-slot / grid-slot / app.advisory.forecast-slot
+ * (phải bằng chu kỳ cron), nên chạy nhiều instance cũng chỉ gọi Open-Meteo một lần mỗi lượt; lượt dự báo lấy mốc bắt đầu
+ * khung làm issuedAt.
  * Tắt toàn bộ: {@code --app.weather.scheduler-enabled=false}; chỉ tắt lượt khi khởi động: {@code --app.weather.startup-fetch=false}.
  */
 @Slf4j
@@ -34,6 +36,7 @@ public class WeatherScheduler implements ApplicationRunner {
     private final WeatherIngestionService ingestion;
     private final GridService grid;
     private final AppProperties.Weather props;
+    private final AppProperties.AdvisoryProps advisoryProps;
     private final TaskExecutor executor;
     private final JobLockManager jobLockManager;
 
@@ -42,6 +45,7 @@ public class WeatherScheduler implements ApplicationRunner {
         this.ingestion = ingestion;
         this.grid = grid;
         this.props = props.getWeather();
+        this.advisoryProps = props.getAdvisory();
         this.executor = executor;
         this.jobLockManager = jobLockManager;
     }
@@ -67,6 +71,12 @@ public class WeatherScheduler implements ApplicationRunner {
                 } else if (jobLockManager.tryAcquire(WeatherJobs.GRID_CURRENT, gridSlot, Instant.now())) {
                     ingestion.runGridJob();
                 }
+                Duration forecastSlot = advisoryProps.getForecastSlot();
+                if (isFresh(MongoCollections.HOURLY_FORECASTS, ingestion::latestForecastIssuance, forecastSlot)) {
+                    log.info("Dự báo theo giờ còn mới (< {} phút), bỏ qua lượt nạp khi khởi động", forecastSlot.toMinutes());
+                } else {
+                    runForecastSlot(Instant.now());
+                }
             });
         }
     }
@@ -82,6 +92,21 @@ public class WeatherScheduler implements ApplicationRunner {
     public void gridJob() {
         if (props.isSchedulerEnabled() && jobLockManager.tryAcquire(WeatherJobs.GRID_CURRENT, props.getGridSlot(), Instant.now())) {
             ingestion.runGridJob();
+        }
+    }
+
+    @Scheduled(cron = "${app.advisory.forecast-cron:0 10 * * * *}", zone = "${app.weather.timezone:Asia/Ho_Chi_Minh}")
+    public void forecastJob() {
+        if (props.isSchedulerEnabled()) {
+            runForecastSlot(Instant.now());
+        }
+    }
+
+    /** Giành lượt dự báo chứa {@code now} rồi nạp với issuedAt = mốc bắt đầu lượt. */
+    private void runForecastSlot(Instant now) {
+        Duration slot = advisoryProps.getForecastSlot();
+        if (jobLockManager.tryAcquire(WeatherJobs.PROVINCE_HOURLY_FORECAST, slot, now)) {
+            ingestion.runForecastJob(JobLockManager.slotStart(slot, now));
         }
     }
 

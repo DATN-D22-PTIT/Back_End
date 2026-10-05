@@ -2,6 +2,7 @@ package com.weather.service1;
 
 import com.weather.service1.component.UnitCatalog;
 import com.weather.service1.support.AbstractIntegrationTest;
+import com.weather.service1.model.GridPoint;
 import com.weather.service1.model.WeatherMetrics;
 import com.weather.service1.service.GridService;
 import com.weather.service1.service.WeatherIngestionService;
@@ -21,6 +22,7 @@ import java.util.Date;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.closeTo;
 import static org.hamcrest.Matchers.endsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -140,6 +142,126 @@ class WeatherApiTest extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.weather.temp").exists())
                 .andExpect(jsonPath("$.data.weather.observedAt").value(endsWith("+07:00")));
+    }
+
+    @Test
+    @Order(6)
+    void gridApiReturnsLatestValuesOfEveryGridPoint() throws Exception {
+        // Lưới ghi ở Order(1) từ stub Open-Meteo: nhiệt độ 20 + lat % 10, mây 40 %, gió 18 km/h từ hướng 90°, mưa 0,4 mm.
+        GridPoint first = grid.points().get(0);
+        mvc.perform(get("/api/v1/map/weather/grid").param("layer", "temp"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.data.layer").value("temp"))
+                .andExpect(jsonPath("$.data.unit").value("°C"))
+                .andExpect(jsonPath("$.data.metricField").value("temp"))
+                .andExpect(jsonPath("$.data.source").value("Open-Meteo"))
+                .andExpect(jsonPath("$.data.stale").value(false))
+                .andExpect(jsonPath("$.data.observedAt").value(endsWith("+07:00")))
+                .andExpect(jsonPath("$.data.points.length()").value(grid.points().size()))
+                .andExpect(jsonPath("$.data.points[0].lat").value(first.lat()))
+                .andExpect(jsonPath("$.data.points[0].lon").value(first.lon()))
+                .andExpect(jsonPath("$.data.points[0].value").value(closeTo(20 + first.lat() % 10, 0.051)))
+                .andExpect(jsonPath("$.data.points[0].windDirection").doesNotExist());
+        // Có cả điểm biển của Hoàng Sa / Trường Sa (bản đồ nhiệt phủ cả hai quần đảo).
+        List<GridPoint> sea = grid.points().stream().filter(GridPoint::sea).toList();
+        assertThat(sea).hasSize(2);
+        for (GridPoint p : sea) {
+            mvc.perform(get("/api/v1/map/weather/grid").param("layer", "temp"))
+                    .andExpect(jsonPath("$.data.points[?(@.lat == " + p.lat() + " && @.lon == " + p.lon() + ")]").exists());
+        }
+        mvc.perform(get("/api/v1/map/weather/grid").param("layer", "wind"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.unit").value("km/h"))
+                .andExpect(jsonPath("$.data.metricField").value("windSpeed"))
+                .andExpect(jsonPath("$.data.points[0].value").value(18.0))
+                .andExpect(jsonPath("$.data.points[0].windDirection").value(90.0))
+                .andExpect(jsonPath("$.data.points[0].u").doesNotExist());
+        // Khóa lớp bỏ khoảng trắng, không phân biệt hoa thường, như GET /api/v1/map/weather.
+        mvc.perform(get("/api/v1/map/weather/grid").param("layer", " RAIN "))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.layer").value("rain"))
+                .andExpect(jsonPath("$.data.metricField").value("precipitation"))
+                .andExpect(jsonPath("$.data.points[0].value").value(0.4));
+        mvc.perform(get("/api/v1/map/weather/grid").param("layer", "cloud"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.unit").value("%"))
+                .andExpect(jsonPath("$.data.points[0].value").value(40.0));
+    }
+
+    @Test
+    @Order(7)
+    void gridApiRejectsUnknownLayerInRequestLanguage() throws Exception {
+        mvc.perform(get("/api/v1/map/weather/grid").param("layer", "snow"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("weather.layer.invalid"))
+                .andExpect(jsonPath("$.message").value("layer không hợp lệ hoặc đang tắt"));
+        mvc.perform(get("/api/v1/map/weather/grid").param("layer", "snow").header("Accept-Language", "en"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("weather.layer.invalid"))
+                .andExpect(jsonPath("$.message").value("layer is unknown or disabled"));
+        mvc.perform(get("/api/v1/map/weather/grid").param("layer", "").header("Accept-Language", "en-US,en;q=0.9"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("weather.layer.invalid"))
+                .andExpect(jsonPath("$.message").value("layer is unknown or disabled"));
+    }
+
+    @Test
+    @Order(8)
+    void gridStalenessFollowsHourlyGridThreshold() throws Exception {
+        try {
+            // 60 phút: quá stale-after (45 phút) của dữ liệu tỉnh nhưng còn trong grid-stale-after (90 phút) của lưới theo giờ.
+            seedGrid(Instant.now().minus(60, ChronoUnit.MINUTES));
+            mvc.perform(get("/api/v1/map/weather/grid").param("layer", "temp"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.stale").value(false))
+                    .andExpect(jsonPath("$.data.points.length()").value(grid.points().size()))
+                    .andExpect(jsonPath("$.data.points[0].value").value(25.0));
+            mvc.perform(get("/api/v1/map/weather").param("layer", "temp").param("level", "commune").param("province", "01"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.stale").value(false));
+
+            seedGrid(Instant.now().minus(2, ChronoUnit.HOURS));
+            mvc.perform(get("/api/v1/map/weather/grid").param("layer", "temp"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.stale").value(true))
+                    .andExpect(jsonPath("$.data.points.length()").value(grid.points().size()));
+            mvc.perform(get("/api/v1/map/weather").param("layer", "temp").param("level", "commune").param("province", "01"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.stale").value(true));
+
+            // Không còn bản ghi nào trong grid-lookback: danh sách rỗng, không có observedAt, stale.
+            clearGrid();
+            mvc.perform(get("/api/v1/map/weather/grid").param("layer", "temp"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.stale").value(true))
+                    .andExpect(jsonPath("$.data.observedAt").doesNotExist())
+                    .andExpect(jsonPath("$.data.points.length()").value(0));
+        } finally {
+            // Trả lại lưới mới nhất cho các test dùng chung DB chạy sau.
+            clearGrid();
+            assertThat(ingestion.runGridJob()).isEqualTo(grid.points().size());
+        }
+    }
+
+    /** Thay toàn bộ weather_grid_data bằng một lượt tại observedAt (cùng chỉ số cho mọi điểm) rồi nạp lại ảnh chụp lưới. */
+    private void seedGrid(Instant observedAt) {
+        clearGrid();
+        WeatherMetrics m = new WeatherMetrics(25.0, 27.0, 80.0, 60.0, 12.0, 180.0, 20.0, 2.5, 70.0, 61, true);
+        Document metrics = (Document) mongo.getConverter().convertToMongoType(m);
+        List<Document> docs = grid.points().stream()
+                .map(p -> new Document("observedAt", Date.from(observedAt))
+                        .append("meta", new Document("gridId", p.getId()).append("sourceCode", "OPEN_METEO"))
+                        .append("metrics", metrics))
+                .toList();
+        mongo.getCollection("weather_grid_data").insertMany(docs);
+        snapshots.refreshGrid();
+    }
+
+    private void clearGrid() {
+        mongo.getCollection("weather_grid_data").deleteMany(new Document());
+        snapshots.refreshGrid();
     }
 
     private void seedRegions(Instant observedAt) {

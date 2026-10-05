@@ -2,23 +2,29 @@ package com.weather.service1.service.impl;
 
 import com.weather.service1.client.OpenMeteoClient;
 import com.weather.service1.client.OpenMeteoClient.CurrentWeather;
+import com.weather.service1.client.OpenMeteoClient.HourlySeries;
 import com.weather.service1.client.OpenMeteoClient.Location;
 import com.weather.service1.component.SpecialZones;
 import com.weather.service1.component.UnitCatalog;
 import com.weather.service1.config.AppProperties;
 import com.weather.service1.constant.WeatherJobs;
+import com.weather.service1.mapper.HourlyForecastMapper;
 import com.weather.service1.mapper.RegionWeatherMapper;
 import com.weather.service1.mapper.WeatherGridDataMapper;
 import com.weather.service1.model.GridPoint;
+import com.weather.service1.model.HourlyForecast;
 import com.weather.service1.model.RawWeatherIngestion;
 import com.weather.service1.model.RegionWeatherCurrent;
 import com.weather.service1.model.WeatherDataSource;
 import com.weather.service1.model.WeatherGridData;
 import com.weather.service1.model.WeatherSnapshotEntry;
+import com.weather.service1.repository.HourlyForecastRepository;
 import com.weather.service1.repository.RawWeatherIngestionRepository;
 import com.weather.service1.repository.RegionWeatherCurrentRepository;
 import com.weather.service1.repository.WeatherDataSourceRepository;
 import com.weather.service1.repository.WeatherGridDataRepository;
+import com.weather.service1.repository.support.BulkResult;
+import com.weather.service1.service.AdvisoryService;
 import com.weather.service1.service.GridService;
 import com.weather.service1.service.WeatherIngestionService;
 import com.weather.service1.service.WeatherSnapshotService;
@@ -27,8 +33,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -36,8 +45,9 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Gọi {@link OpenMeteoClient}, ghi region_weather_current / weather_grid_data, làm mới {@link WeatherSnapshotService},
- * ghi raw_weather_ingestions và trạng thái weather_data_sources.OPEN_METEO. Mỗi job không chạy chồng (AtomicBoolean).
+ * Gọi {@link OpenMeteoClient}, ghi region_weather_current / weather_grid_data / hourly_forecasts, làm mới
+ * {@link WeatherSnapshotService} / {@link AdvisoryService}, ghi raw_weather_ingestions và trạng thái
+ * weather_data_sources.OPEN_METEO. Mỗi job không chạy chồng (AtomicBoolean).
  */
 @Slf4j
 @Service
@@ -56,9 +66,13 @@ public class WeatherIngestionServiceImpl implements WeatherIngestionService {
     private final WeatherSnapshotService snapshots;
     private final RegionWeatherMapper regionWeatherMapper;
     private final WeatherGridDataMapper gridDataMapper;
+    private final HourlyForecastRepository forecastRepository;
+    private final HourlyForecastMapper forecastMapper;
+    private final AdvisoryService advisories;
 
     private final AtomicBoolean provinceRunning = new AtomicBoolean();
     private final AtomicBoolean gridRunning = new AtomicBoolean();
+    private final AtomicBoolean forecastRunning = new AtomicBoolean();
 
     @Override
     public int runProvinceJob() {
@@ -141,6 +155,69 @@ public class WeatherIngestionServiceImpl implements WeatherIngestionService {
         } finally {
             gridRunning.set(false);
         }
+    }
+
+    @Override
+    public int runForecastJob(Instant issuedAt) {
+        if (!forecastRunning.compareAndSet(false, true)) {
+            return -1;
+        }
+        Instant started = Instant.now();
+        try {
+            AppProperties.AdvisoryProps ap = props.getAdvisory();
+            List<Location> points = catalog.provinces().stream()
+                    .map(p -> new Location(p.code(), p.lat(), p.lon())).toList();
+            // Các giờ đã qua của hôm nay (Open-Meteo tính past_hours từ giờ hiện tại): luật theo ngày cần đủ 24 giờ.
+            int pastHours = ZonedDateTime.now(ZoneId.of(props.getWeather().getTimezone())).getHour();
+            List<HourlySeries> series = client.hourly(points, pastHours, Math.max(1, ap.getHorizonHours()));
+            Instant now = Instant.now();
+            List<HourlyForecast> records = new ArrayList<>();
+            for (HourlySeries s : series) {
+                for (OpenMeteoClient.HourlyPoint p : s.points()) {
+                    records.add(forecastMapper.toModel(s.location().id(), p, issuedAt, WeatherDataSource.OPEN_METEO, now));
+                }
+            }
+            BulkResult result = forecastRepository.upsertAll(records);
+            int written = result.upserted() + result.modified();
+            long removed = forecastRepository.deleteOlderIssuances(HourlyForecast.SOURCE_EXTERNAL_API,
+                    WeatherDataSource.OPEN_METEO, ap.getKeepIssuances());
+            advisories.refresh();
+            if (result.rejected() > 0) {
+                BulkResult.Rejection first = result.rejections().get(0);
+                log.warn("hourly_forecasts từ chối {} bản ghi, vd. {} (mã {}): {}", result.rejected(), first.id(), first.code(),
+                        first.message());
+            }
+            boolean ok = !records.isEmpty() && result.rejected() < records.size();
+            Map<String, Object> summary = new LinkedHashMap<>();
+            summary.put("requested", points.size());
+            summary.put("received", series.size());
+            summary.put("points", records.size());
+            summary.put("upserted", result.upserted());
+            summary.put("modified", result.modified());
+            summary.put("rejected", result.rejected());
+            summary.put("removed", removed);
+            summary.put("issuedAt", issuedAt.toString());
+            logIngestion(WeatherJobs.PROVINCE_HOURLY_FORECAST, started, ok ? "PROCESSED" : "FAILED",
+                    ok ? null : "Không ghi được bản ghi hourly_forecasts nào", summary);
+            markSource(ok);
+            log.info("Dự báo theo giờ: {} tỉnh, {} mốc giờ -> hourly_forecasts thêm {}, cập nhật {}, lỗi {}; xóa {} bản ghi lượt cũ "
+                    + "(issuedAt {})", series.size(), records.size(), result.upserted(), result.modified(), result.rejected(),
+                    removed, issuedAt);
+            return written;
+        } catch (RuntimeException e) {
+            log.warn("Job dự báo theo giờ lỗi: {}", e.toString());
+            logIngestion(WeatherJobs.PROVINCE_HOURLY_FORECAST, started, "FAILED", e.getMessage(), Map.of());
+            markSource(false);
+            return 0;
+        } finally {
+            forecastRunning.set(false);
+        }
+    }
+
+    @Override
+    public Optional<Instant> latestForecastIssuance() {
+        return forecastRepository.findFirstBySourceTypeAndSourceCodeOrderByIssuedAtDesc(HourlyForecast.SOURCE_EXTERNAL_API,
+                WeatherDataSource.OPEN_METEO).map(HourlyForecastRepository.IssuedAtView::getIssuedAt);
     }
 
     @Override

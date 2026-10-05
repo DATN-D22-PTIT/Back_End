@@ -68,6 +68,13 @@ public class MongoIndexInitializer {
         ensureIndex(MongoCollections.LANDMARKS, new Document("searchName", 1), new IndexOptions().name("ix_landmarks_search"));
         ensureIndex(MongoCollections.JOB_LOCKS, new Document("createdAt", 1),
                 new IndexOptions().name("ttl_job_locks").expireAfter(TWO_DAYS_SECONDS, TimeUnit.SECONDS));
+        // hourly_forecasts: đúng tên / key / option của 02_init_weather_db.js (validator chỉ do script tạo).
+        ensureIndex(MongoCollections.HOURLY_FORECASTS, new Document("regionCode", 1).append("forecastTime", 1).append("issuedAt", 1)
+                        .append("sourceType", 1).append("sourceCode", 1).append("modelVersionId", 1),
+                new IndexOptions().name("ux_hourly_forecast").unique(true));
+        ensureIndex(MongoCollections.HOURLY_FORECASTS, new Document("regionCode", 1).append("forecastTime", 1).append("issuedAt", -1),
+                new IndexOptions().name("ix_hourly_latest"));
+        // user_preferences: chỉ index _id (truy cập theo userId), script không khai báo index nào khác.
     }
 
     /** Tạo index nếu chưa có index cùng tên; index trùng key khác tên hoặc khác option chỉ ghi cảnh báo. */

@@ -4,6 +4,7 @@ import com.weather.commons.exception.AppException;
 import com.weather.service1.cache.GeoCache;
 import com.weather.service1.client.NominatimClient;
 import com.weather.service1.component.AdminLookup;
+import com.weather.service1.component.ForeignCoast;
 import com.weather.service1.component.UnitCatalog;
 import com.weather.service1.config.AppProperties;
 import com.weather.service1.constant.CacheNames;
@@ -38,6 +39,7 @@ public class ReverseGeocodeServiceImpl implements ReverseGeocodeService {
     private static final Set<String> VN = Set.of("vn");
 
     private final AdminLookup lookup;
+    private final ForeignCoast foreignCoast;
     private final UnitCatalog catalog;
     private final NominatimClient nominatim;
     private final WeatherQueryService weather;
@@ -51,7 +53,8 @@ public class ReverseGeocodeServiceImpl implements ReverseGeocodeService {
         if (!GeoMathUtils.validLat(lat) || !GeoMathUtils.validLon(lon)) {
             throw AppException.badRequest("geo.coords.invalid");
         }
-        String key = String.format(Locale.ROOT, "rev:v1:%.4f,%.4f", lat, lon);
+        // v2: điểm biển gần bờ nước ngoài không còn gán cho xã Việt Nam (bỏ qua kết quả cache theo logic cũ).
+        String key = String.format(Locale.ROOT, "rev:v2:%.4f,%.4f", lat, lon);
         ReverseGeocodeResponse geo = cache.getJson(CacheNames.GEOCODE_REVERSE, key, ReverseGeocodeResponse.class).orElse(null);
         if (geo == null) {
             Resolved resolved = resolve(lat, lon);
@@ -73,12 +76,17 @@ public class ReverseGeocodeServiceImpl implements ReverseGeocodeService {
         Optional<NominatimClient.ReverseAddress> addr = Optional.empty();
         boolean addrFetched = false;
         if (hit.isEmpty()) {
-            // Có thể là vùng biển ven bờ / vịnh (vd. Vịnh Hạ Long): chỉ gán cho xã gần nhất khi Nominatim xác nhận
-            // điểm không thuộc lãnh thổ nước khác (trên biển Nominatim không trả quốc gia).
+            // Có thể là vùng biển ven bờ / vịnh (vd. Vịnh Hạ Long): gán cho xã gần nhất trong app.geo.coastal-max-meters
+            // (~12 hải lý, lãnh hải) khi đồng thời:
+            //  1. điểm gần xã Việt Nam hơn đất liền nước láng giềng (nguyên tắc đường cách đều / trung tuyến, UNCLOS điều 15;
+            //     đất nước ngoài lấy từ dải bờ biển đóng gói ForeignCoast) — vd. biển sát Kep (Campuchia) ngoài khơi Hà Tiên,
+            //     biển sát Đông Hưng / Phòng Thành (Trung Quốc) phía đông Móng Cái thì không thuộc Việt Nam;
+            //  2. Nominatim không cho biết điểm thuộc nước khác (trên biển Nominatim không trả quốc gia).
             Optional<AdminLookup.Hit> coastal = Optional.empty();
             try {
-                // Vùng biển ven bờ: gán cho xã gần nhất trong app.geo.coastal-max-meters (~12 hải lý, lãnh hải).
-                coastal = lookup.nearestCommune(lon, lat, props.getGeo().getCoastalMaxMeters());
+                coastal = lookup.nearestCommune(lon, lat, props.getGeo().getCoastalMaxMeters())
+                        .filter(near -> !closerToForeignLand(lat, lon, near))
+                        .map(AdminLookup.Nearby::hit);
             } catch (RuntimeException e) {
                 log.warn("Tìm xã gần nhất lỗi tại {},{}: {}", lat, lon, e.toString());
             }
@@ -130,6 +138,14 @@ public class ReverseGeocodeServiceImpl implements ReverseGeocodeService {
             parts.add(catalog.provinceLabel(province.code()));
         }
         return new Resolved(new ReverseGeocodeResponse(lat, lon, true, null, province, commune, address, String.join(", ", parts), null), complete);
+    }
+
+    /** Đất liền nước láng giềng gần điểm hơn ranh giới xã Việt Nam gần nhất (bằng nhau thì tính là Việt Nam). */
+    private boolean closerToForeignLand(double lat, double lon, AdminLookup.Nearby near) {
+        Optional<ForeignCoast.Nearest> foreign = foreignCoast.nearestWithin(lon, lat, near.distanceMeters());
+        foreign.ifPresent(f -> log.debug("Điểm biển {},{} gần đất {} ({} m) hơn xã {} ({} m): ngoài Việt Nam",
+                lat, lon, f.countryCode(), Math.round(f.distanceMeters()), near.hit().communeCode(), Math.round(near.distanceMeters())));
+        return foreign.isPresent();
     }
 
     private ReverseGeocodeResponse.WeatherBrief weatherOf(ReverseGeocodeResponse geo) {

@@ -12,8 +12,8 @@ Lưu trữ MongoDB, cache phân tán Hazelcast, xác thực JWT qua api-gateway.
 | `config-service` | 8888 | Spring Cloud Config (native): cấu hình tập trung tại `src/main/resources/config/<service>/application.yml` |
 | `api-gateway` | 8080 | Cổng vào duy nhất `/api/v1/**`, kiểm tra JWT, CORS |
 | `authen-service` | 8084 | Đăng ký / đăng nhập (mật khẩu, OTP SMS, SSO Google/Microsoft), refresh token |
-| `service1` | 8081 | Bản đồ & địa lý: ranh giới 34 tỉnh / 3.321 xã, tìm kiếm địa điểm, vị trí của tôi, lớp thời tiết |
-| `service2` | 8082 | (chưa triển khai) |
+| `service1` | 8081 | Bản đồ & địa lý: ranh giới 34 tỉnh / 3.321 xã, tìm kiếm địa điểm, vị trí của tôi, lớp thời tiết, cảnh báo 48 giờ tới, địa điểm yêu thích |
+| `service2` | 8082 | (chưa triển khai) – hướng dẫn cho người làm: [`service2/README.md`](service2/README.md) |
 | `hazelcast-service` | 8083 / 5701 | Thành viên Hazelcast + API quản trị cache |
 | `commons` | – | Dùng chung: `dto/ApiResponse`, `exception/` (`AppException`, `GlobalExceptionHandler`), đa ngôn ngữ (`config/I18nConfig`, `config/I18nProperties`, `i18n/Messages`) |
 | `security-common` | – | JWT dùng chung: `jwt/` (`JwtTokenProvider`, `JwtAuthenticationFilter`), `config/` (`JwtProperties`, `JwtSecurityAutoConfiguration`) |
@@ -116,29 +116,37 @@ Ví dụ `service1` (bản đồ / địa lý / thời tiết):
 
 ```
 service1/src/main/java/com/weather/service1/
-├── controller/      MapController, BoundaryController, GeoController, WeatherMapController
+├── controller/      MapController, BoundaryController, GeoController, WeatherMapController, AdvisoryController,
+│                    FavoriteController
 ├── service/         LayerConfigService, MapConfigService, StyleService, BoundaryService, LocationContextService,
 │   │                ReverseGeocodeService, SearchService, GridService, WeatherIngestionService, WeatherQueryService,
-│   │                WeatherSnapshotService
+│   │                WeatherSnapshotService, AdvisoryService (cảnh báo 48 giờ tới, mưa giờ đi làm), FavoriteService
 │   └── impl/        *ServiceImpl tương ứng
-├── dto/request/     MyLocationRequest
+├── dto/request/     MyLocationRequest, FavoritesRequest, CommuteWindowsRequest
 ├── dto/response/    MapConfigResponse, LayerConfigResponse, UnitDetailResponse, ReverseGeocodeResponse, SearchResponse,
-│                    LayerValuesResponse, AllValuesResponse
+│                    LayerValuesResponse, AllValuesResponse, GridValuesResponse (bản đồ nhiệt: giá trị theo điểm lưới),
+│                    AdvisoryListResponse, RegionAdvisoryResponse, AdvisoryItemResponse (dùng chung), FavoritesResponse
 ├── model/           AdministrativeBoundary, Landmark, GridPoint, WeatherGridData, RegionWeatherCurrent, RawWeatherIngestion,
-│                    WeatherDataSource, WeatherLayerConfig, UserLocationContext, JobLock,
-│                    WeatherMetrics (METRICS nhúng), GeoJsonResource (GeoJSON nén sẵn trong classpath),
-│                    WeatherSnapshot / WeatherSnapshotEntry (ảnh chụp thời tiết lưu JSON trên Hazelcast, không phải @Document)
+│                    WeatherDataSource, WeatherLayerConfig, UserLocationContext, JobLock, HourlyForecast, UserPreference,
+│                    WeatherMetrics (METRICS nhúng), ForecastMetrics (metrics của hourly_forecasts), CommuteWindow (khung giờ
+│                    đi làm, nhúng trong user_preferences), GeoJsonResource (GeoJSON nén sẵn trong classpath),
+│                    WeatherSnapshot / WeatherSnapshotEntry (ảnh chụp thời tiết lưu JSON trên Hazelcast, không phải @Document),
+│                    Advisory / AdvisorySnapshot / CommuteOutlook + enum AdvisoryType, AdvisoryLevel, CommuteVerdict (kết quả
+│                    đánh giá cảnh báo, không phải @Document)
 ├── repository/      XxxRepository cho từng collection (+ XxxRepositoryCustom / XxxRepositoryCustomImpl khi cần truy vấn
-│   │                đặc thù), GeoResourceRepository (GeoJSON ranh giới nén sẵn trong classpath)
+│   │                đặc thù, vd. HourlyForecastRepositoryCustom: upsert hàng loạt / lượt phát hành mới nhất / dọn lượt cũ,
+│   │                UserPreferenceRepositoryCustom: $set từng trường), GeoResourceRepository (GeoJSON ranh giới nén sẵn)
 │   └── support/     BulkWriteSupport, BulkResult
 ├── mapper/          AdministrativeBoundaryMapper, LandmarkMapper, ExternalPlaceMapper, UserLocationContextMapper,
-│                    RegionWeatherMapper, WeatherGridDataMapper, WeatherSnapshotMapper, WeatherLayerConfigMapper
+│                    RegionWeatherMapper, WeatherGridDataMapper, WeatherSnapshotMapper, WeatherLayerConfigMapper,
+│                    HourlyForecastMapper, AdvisoryMapper, UserPreferenceMapper
 ├── client/          OpenMeteoClient, PhotonClient, NominatimClient, BasemapStyleClient (+ ExternalPlace, GuardedCall)
-├── scheduler/       WeatherScheduler, JobLockManager
+├── scheduler/       WeatherScheduler (tỉnh 15 phút, lưới 60 phút, dự báo theo giờ lúc phút thứ 10), JobLockManager
 ├── seeder/          GeoSeeder (ranh giới, địa danh, cấu hình lớp, nguồn dữ liệu; gọi MongoIndexInitializer trước)
-├── component/       StylePatcher, SpecialZones, UnitCatalog, AdminLookup, LocalSearchIndex, DefaultLayerCatalog (4 lớp mặc định)
+├── component/       StylePatcher, SpecialZones, ForeignCoast (bờ biển nước láng giềng cho reverse điểm trên biển), UnitCatalog,
+│                    AdminLookup, LocalSearchIndex, DefaultLayerCatalog (4 lớp mặc định), AdvisoryRules (luật cảnh báo thuần)
 ├── cache/           GeoCache
-├── util/            GeoJsonUtils, GeoMathUtils, SovereigntyUtils, TextUtils, TimeUtils
+├── util/            GeoJsonUtils, GeoMathUtils, SovereigntyUtils, TextUtils, TimeUtils, CommuteWindowUtils
 ├── constant/        MongoCollections (tên collection), CacheNames (tên IMap Hazelcast), GeoResources (dữ liệu địa lý đóng gói),
 │                    ApiPaths (đường dẫn API), MapThemes, WeatherLayers, WeatherSources, WeatherJobs, SearchCodes
 ├── exception/       OpenMeteoException
@@ -149,8 +157,51 @@ src/main/resources/
 ├── hazelcast-client.yaml    Hazelcast client (tên cụm / member ghi đè từ app.cache.cluster.*, xem HazelcastClientConfig)
 ├── i18n/messages*.properties message theo ngôn ngữ
 ├── basemap/                 style dự phòng khi OpenFreeMap lỗi
-└── geo/                     dữ liệu ranh giới / địa danh đóng gói sẵn
+└── geo/                     dữ liệu ranh giới / địa danh đóng gói sẵn; foreign-coast.geojson: dải đất ven biển Campuchia,
+                             Thái Lan, Trung Quốc đại lục + Hải Nam (Natural Earth 1:10m, public domain; không chứa đảo nào
+                             khác, nguồn / cách xử lý ở "metadata" của file)
 ```
+
+### service1: cảnh báo 48 giờ tới & địa điểm yêu thích
+
+Job `WeatherScheduler.forecastJob` (`app.advisory.forecast-cron`, mặc định phút thứ 10 mỗi giờ; khóa `job_locks` theo
+`app.advisory.forecast-slot`; chạy một lượt khi khởi động nếu lượt mới nhất cũ hơn một lượt; bật / tắt cùng
+`app.weather.scheduler-enabled` / `startup-fetch`) gọi Open-Meteo **một** request gộp 34 tâm tỉnh (10 biến hourly,
+`past_hours` = các giờ đã qua của hôm nay, `forecast_hours` = `app.advisory.horizon-hours`), upsert `hourly_forecasts`
+(`issuedAt` = mốc bắt đầu lượt), mỗi tỉnh chỉ giữ `app.advisory.keep-issuances` lượt, ghi `raw_weather_ingestions` và
+`weather_data_sources.OPEN_METEO` như các job khác. `component/AdvisoryRules` đánh giá lượt mới nhất của từng tỉnh (ngưỡng theo
+QĐ 18/2021/QĐ-TTg và thang Beaufort; `type` / `level` / `verdict` là mã cố định, `title` / `message` dịch theo `Accept-Language`):
+
+| Loại (`type`) | Mức | Điều kiện mặc định |
+|---|---|---|
+| `HEAT` / `HEAT_SEVERE` / `HEAT_EXTREME` | WARNING / WARNING / DANGER | Nhiệt độ cao nhất ngày ≥ 35 / 37 / 39 °C (các ngày liên tiếp gộp một đợt) |
+| `COLD` / `COLD_SEVERE` | WARNING / DANGER | Nhiệt độ trung bình ngày (ngày đủ 24 giờ) ≤ 15 °C (rét đậm) / ≤ 13 °C (rét hại) |
+| `HEAVY_RAIN` | WARNING / DANGER | Tổng lượng mưa trong 24 giờ trượt ≥ 50 / ≥ 100 mm |
+| `STRONG_WIND` | WARNING / DANGER | Gió ≥ 39 km/h (cấp 6) hoặc giật ≥ 50 km/h trong ≥ 1 giờ / gió ≥ 62 km/h (cấp 8) |
+| `HUMID` (nồm ẩm) | INFO | Độ ẩm ≥ 90 % và nhiệt độ − điểm sương ≤ 1,5 °C trong ≥ 3 giờ liên tiếp |
+| `FOG` (sương mù) | INFO | Tầm nhìn < 1000 m trong ≥ 1 giờ |
+
+Mưa giờ đi làm: với mỗi khung giờ (mặc định `07:00-09:00`, `17:00-19:00`; người dùng lưu riêng; tham số `commute` ghi đè) của hôm
+nay (khung đã kết thúc bị bỏ) và ngày mai: xác suất mưa lớn nhất, tổng lượng mưa và `verdict` = `DRY` (xác suất < 30 % và mưa
+< 0,2 mm), `MAYBE` (xác suất < 60 %) hoặc `RAIN`.
+
+| Endpoint | Ghi chú |
+|---|---|
+| `GET /api/v1/map/advisories` | `{ issuedAt, horizonHours, items: [{ regionCode, regionName, type, level, from, to, peakValue, unit, title }] }`: cảnh báo đang hiệu lực của 34 tỉnh, sắp theo `level` giảm dần rồi `from`; cache Hazelcast `advisories` (`app.advisory.cache-ttl`), job nạp xong làm mới ngay |
+| `GET /api/v1/map/advisories/{regionCode}?commute=07:00-09:00,17:00-19:00` | `{ regionCode, regionName, issuedAt, items, commute: [{ day (TODAY / TOMORROW), date, start, end, maxPrecipitationProbability, precipitationSum, verdict, message }] }`; tỉnh lạ → 404 `boundary.province.notFound`, `commute` sai → 400 `advisory.commute.invalid`; không có `commute` thì dùng khung đã lưu của X-User-Id (nếu có), không có nữa thì khung mặc định |
+| `GET /api/v1/geo/favorites` | Cần đăng nhập: X-User-Id do gateway gắn, thiếu → 401 `error.unauthorized`. `{ regions: [{ regionCode, regionName, weather: { temp, weatherCode, isDay, precipitationProbability }, advisories: [{ type, level, title }] }], commuteWindows: [{ start, end }] }` |
+| `PUT /api/v1/geo/favorites` | Body `{ regionCodes: [...] }` (thay toàn bộ, bỏ mã trùng): mã tỉnh lạ → 400 `geo.favorites.region.invalid`, quá `app.geo.max-favorites` → 400 `geo.favorites.tooMany`; trả như GET |
+| `PUT /api/v1/geo/favorites/commute` | Body `{ windows: [{ start: "07:00", end: "09:00" }] }` (1 tới `app.advisory.commute.max-windows` khung, start < end, sai → 400 `advisory.commute.invalid`); trả như GET |
+
+Dữ liệu người dùng nằm ở `user_preferences` (`_id` = userId dạng chuỗi): service1 chỉ `$set` `watchedRegionCodes`,
+`commuteWindows`, `updatedAt`. Tham số (`AppProperties.AdvisoryProps`, mặc định trong ngoặc): `app.advisory.forecast-cron`
+(`0 10 * * * *`), `forecast-slot` (60m), `horizon-hours` (48), `keep-issuances` (2), `cache-ttl` (5m),
+`heat.warning` / `severe` / `extreme` (35 / 37 / 39), `cold.warning` / `severe` / `min-hours` (15 / 13 / 24),
+`heavy-rain.warning` / `danger` / `window-hours` / `wet-hour-min` (50 / 100 / 24 / 0.1),
+`strong-wind.speed` / `gust` / `danger-speed` / `min-hours` (39 / 50 / 62 / 1), `humid.humidity` / `dew-point-spread` /
+`min-hours` (90 / 1.5 / 3), `fog.visibility` / `min-hours` (1000 / 1), `commute.windows` (`07:00-09:00`, `17:00-19:00`),
+`commute.max-windows` (3), `commute.dry-probability` / `dry-precipitation` / `rain-probability` (30 / 0.2 / 60);
+`app.geo.max-favorites` (10).
 
 Các service khác (cùng quy ước, chỉ có package cần dùng):
 

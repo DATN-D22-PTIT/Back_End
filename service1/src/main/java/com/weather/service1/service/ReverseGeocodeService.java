@@ -9,6 +9,11 @@ import com.weather.service1.dto.response.ReverseGeocodeResponse;
  */
 public interface ReverseGeocodeService {
 
-    /** Reverse geocode tại (lat, lon); tọa độ không hợp lệ -> 400 geo.coords.invalid, PIP lỗi -> 503 geo.reverse.unavailable. */
+    /**
+     * Reverse geocode tại (lat, lon); tọa độ không hợp lệ -> 400 geo.coords.invalid, PIP lỗi -> 503 geo.reverse.unavailable.
+     * Điểm không thuộc xã nào (biển ven bờ, vịnh) được gán cho xã gần nhất trong app.geo.coastal-max-meters chỉ khi điểm gần
+     * xã đó hơn đất liền nước láng giềng (Campuchia, Thái Lan, Trung Quốc đại lục + Hải Nam; nguyên tắc đường cách đều) và
+     * Nominatim không báo nước khác; ngược lại trả "ngoài Việt Nam". Vùng Hoàng Sa / Trường Sa luôn thuộc đặc khu tương ứng.
+     */
     ReverseGeocodeResponse reverse(Double lat, Double lon);
 }

@@ -85,12 +85,12 @@ db.administrative_boundaries.find({ geometry: { $geoIntersects: { $geometry: { t
 | | `region_weather_current` | Bản mới nhất của mỗi vùng, `_id` = regionCode |
 | | `grid_points` | Điểm lưới, `_id` = `"<lat>,<lon>"`, 2dsphere |
 | | `weather_grid_data` | **Time-series** (`observedAt`, `meta.gridId`), tự xóa sau 30 ngày |
-| Dự báo | `hourly_forecasts`, `daily_forecasts` | Unique theo (vùng, thời điểm, `issuedAt`, nguồn/mô hình). `AI_MODEL` bắt buộc `modelVersionId`, `EXTERNAL_API` bắt buộc `sourceCode` |
+| Dự báo | `hourly_forecasts`, `daily_forecasts` | Unique theo (vùng, thời điểm, `issuedAt`, nguồn/mô hình). `AI_MODEL` bắt buộc `modelVersionId`, `EXTERNAL_API` bắt buộc `sourceCode`. service1 ghi `hourly_forecasts` mỗi giờ: dự báo Open-Meteo của 34 tỉnh (`EXTERNAL_API` / `OPEN_METEO`, không có `modelVersionId`, `issuedAt` = mốc bắt đầu lượt job, từ 00:00 hôm nay tới 48 giờ tới; `metrics` thêm `dewPoint`, `precipitationProbability`, `visibility`), mỗi tỉnh giữ 2 lượt phát hành mới nhất; nguồn của cảnh báo `/api/v1/map/advisories` |
 | | `observed_weather_history` | **Time-series** (`meta.regionCode`, `meta.granularity`), giữ lâu dài |
 | Mô phỏng | `simulation_scenarios` | `customAreas` nhúng (polygon + tham số), index 2dsphere `geo_scenarios_areas` |
 | | `simulation_sessions`, `simulation_results`, `simulation_evaluations` | Lượt chạy, kết quả theo giờ/vùng, sai số so với thực đo |
 | | `export_jobs` | Xuất XLSX/CSV |
-| Người dùng | `user_preferences` | `_id` = userId, `watchedRegionCodes` nhúng |
+| Người dùng | `user_preferences` | `_id` = userId (chuỗi), `watchedRegionCodes` nhúng (địa điểm yêu thích: mã tỉnh), `commuteWindows` = `[{ start: "HH:mm", end: "HH:mm" }]` (giờ đi làm / tan làm). service1 (`/api/v1/geo/favorites`) chỉ `$set` hai trường này và `updatedAt` |
 | | `user_location_contexts` | Vị trí gần nhất (user hoặc khách theo `sessionId`), tự xóa sau 30 ngày |
 | | `user_search_histories` | Lịch sử tìm kiếm, tự xóa sau 180 ngày |
 | Thông báo | `notification_settings`, `notification_events`, `user_notifications` | Sự kiện tự xóa khi quá `expiresAt` |

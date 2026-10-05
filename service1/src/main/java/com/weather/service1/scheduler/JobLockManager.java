@@ -25,10 +25,15 @@ public class JobLockManager {
 
     private final JobLockRepository jobLockRepository;
 
+    /** Mốc bắt đầu của lượt (khung {@code slot} tính từ epoch, vd. lượt 60 phút bắt đầu đầu giờ) chứa {@code now}. */
+    public static Instant slotStart(Duration slot, Instant now) {
+        long slotMillis = Math.max(1, slot.toMillis());
+        return Instant.ofEpochMilli(Math.floorDiv(now.toEpochMilli(), slotMillis) * slotMillis);
+    }
+
     /** true nếu instance này giành được lượt chạy job trong khung thời gian chứa {@code now}. */
     public boolean tryAcquire(String job, Duration slot, Instant now) {
-        long slotMillis = Math.max(1, slot.toMillis());
-        Instant slotStart = Instant.ofEpochMilli(now.toEpochMilli() / slotMillis * slotMillis);
+        Instant slotStart = slotStart(slot, now);
         try {
             // insert (không phải save): trùng _id nghĩa là lượt này đã có instance khác giành.
             jobLockRepository.insert(JobLock.builder()

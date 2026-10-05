@@ -24,6 +24,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class StubServer {
 
     public final AtomicInteger openMeteoCalls = new AtomicInteger();
+    /** Số request dự báo theo giờ (form có tham số hourly). */
+    public final AtomicInteger openMeteoHourlyCalls = new AtomicInteger();
+    /** Form của request dự báo theo giờ gần nhất. */
+    public volatile Map<String, String> lastHourlyForm = Map.of();
     public final AtomicInteger nominatimCalls = new AtomicInteger();
     public final AtomicInteger photonCalls = new AtomicInteger();
     private final HttpServer server;
@@ -61,6 +65,10 @@ public final class StubServer {
         Map<String, String> form = parseQuery(body);
         String[] lats = form.getOrDefault("latitude", "").split(",");
         String[] lons = form.getOrDefault("longitude", "").split(",");
+        if (form.containsKey("hourly")) {
+            openMeteoHourly(ex, form, lats);
+            return;
+        }
         LocalDateTime now = LocalDateTime.now(ZoneOffset.ofHours(7)).truncatedTo(ChronoUnit.MINUTES);
         String time = now.withMinute(now.getMinute() / 15 * 15)
                 .format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm"));
@@ -80,6 +88,57 @@ public final class StubServer {
         }
         String json = lats.length == 1 ? sb.toString() : "[" + sb + "]";
         send(ex, 200, json);
+    }
+
+    /**
+     * Dự báo theo giờ như Open-Meteo: past_hours giờ trước giờ hiện tại (giờ VN) + forecast_hours giờ tới. Giá trị không vượt
+     * ngưỡng cảnh báo nào: nhiệt độ 22 + lat % 6 (+3 °C lúc 12–15 giờ), độ ẩm 75 %, điểm sương thấp hơn 4 °C, không mưa
+     * (xác suất 10 %), gió 12 km/h, giật 25 km/h, tầm nhìn 24 km (mốc cuối không có tầm nhìn: null).
+     */
+    private void openMeteoHourly(HttpExchange ex, Map<String, String> form, String[] lats) throws IOException {
+        openMeteoHourlyCalls.incrementAndGet();
+        lastHourlyForm = Map.copyOf(form);
+        int past = Integer.parseInt(form.getOrDefault("past_hours", "0"));
+        int hours = past + Integer.parseInt(form.getOrDefault("forecast_hours", "24"));
+        LocalDateTime start = LocalDateTime.now(ZoneOffset.ofHours(7)).truncatedTo(ChronoUnit.HOURS).minusHours(past);
+        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm");
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < lats.length; i++) {
+            double lat = Double.parseDouble(lats[i]);
+            StringBuilder time = new StringBuilder();
+            StringBuilder temp = new StringBuilder();
+            StringBuilder feels = new StringBuilder();
+            StringBuilder dew = new StringBuilder();
+            StringBuilder visibility = new StringBuilder();
+            for (int h = 0; h < hours; h++) {
+                LocalDateTime t = start.plusHours(h);
+                double v = Math.round((22 + lat % 6 + (t.getHour() >= 12 && t.getHour() <= 15 ? 3 : 0)) * 10) / 10.0;
+                String sep = h == 0 ? "" : ",";
+                time.append(sep).append('"').append(t.format(fmt)).append('"');
+                temp.append(sep).append(v);
+                feels.append(sep).append(Math.round((v + 2) * 10) / 10.0);
+                dew.append(sep).append(Math.round((v - 4) * 10) / 10.0);
+                visibility.append(sep).append(h == hours - 1 ? "null" : "24000.00");
+            }
+            sb.append(i > 0 ? "," : "").append("{\"latitude\":").append(lat).append(",\"longitude\":105.0,")
+                    .append("\"utc_offset_seconds\":25200,\"timezone\":\"Asia/Ho_Chi_Minh\",\"hourly\":{")
+                    .append("\"time\":[").append(time).append("],")
+                    .append("\"temperature_2m\":[").append(temp).append("],")
+                    .append("\"apparent_temperature\":[").append(feels).append("],")
+                    .append("\"relative_humidity_2m\":[").append(repeat("75", hours)).append("],")
+                    .append("\"dew_point_2m\":[").append(dew).append("],")
+                    .append("\"precipitation\":[").append(repeat("0.00", hours)).append("],")
+                    .append("\"precipitation_probability\":[").append(repeat("10", hours)).append("],")
+                    .append("\"weather_code\":[").append(repeat("2", hours)).append("],")
+                    .append("\"wind_speed_10m\":[").append(repeat("12.0", hours)).append("],")
+                    .append("\"wind_gusts_10m\":[").append(repeat("25.0", hours)).append("],")
+                    .append("\"visibility\":[").append(visibility).append("]}}");
+        }
+        send(ex, 200, lats.length == 1 ? sb.toString() : "[" + sb + "]");
+    }
+
+    private static String repeat(String value, int times) {
+        return String.join(",", java.util.Collections.nCopies(times, value));
     }
 
     // ------------------------------------------------------------------ Photon
@@ -138,8 +197,8 @@ public final class StubServer {
         Map<String, String> q = parseQuery(ex.getRequestURI().getRawQuery());
         double lon = Double.parseDouble(q.getOrDefault("lon", "0"));
         double lat = Double.parseDouble(q.getOrDefault("lat", "0"));
-        if (Math.abs(lat - 20.9101) < 1e-3 && Math.abs(lon - 107.1839) < 1e-3) {
-            // Giữa Vịnh Hạ Long: Nominatim không geocode được điểm trên biển.
+        if (Math.abs(lat - 20.9101) < 1e-3 && Math.abs(lon - 107.1839) < 1e-3 || isSeaPoint(lat, lon)) {
+            // Giữa Vịnh Hạ Long / các điểm biển khác: Nominatim không geocode được điểm trên biển (không trả quốc gia).
             send(ex, 200, "{\"error\":\"Unable to geocode\"}");
             return;
         }
@@ -160,6 +219,25 @@ public final class StubServer {
         send(ex, 200, """
                 {"name":"Hồ Hoàn Kiếm","category":"natural","type":"water",
                  "address":{"road":"Đinh Tiên Hoàng","house_number":"1","country_code":"vn"}}""");
+    }
+
+    /** Điểm trên biển dùng trong test reverse (lat, lon). */
+    private static final double[][] SEA_POINTS = {
+            {10.45, 104.30},  // ngoài khơi Hà Tiên, sát bờ Kep (Campuchia)
+            {21.45, 108.20},  // Vịnh Bắc Bộ phía đông Móng Cái, sát Phòng Thành Cảng (Trung Quốc)
+            {10.36, 104.44},  // biển ngay ngoài TP. Hà Tiên
+            {20.95, 107.80},  // ngoài khơi Cô Tô
+            {20.10, 107.75},  // ngoài khơi Bạch Long Vĩ
+            {8.60, 106.70},   // ngoài khơi Côn Đảo
+    };
+
+    private static boolean isSeaPoint(double lat, double lon) {
+        for (double[] p : SEA_POINTS) {
+            if (Math.abs(lat - p[0]) < 1e-4 && Math.abs(lon - p[1]) < 1e-4) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // ------------------------------------------------------------------ tiện ích

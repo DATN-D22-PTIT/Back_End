@@ -22,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Tải style OpenFreeMap qua {@link BasemapStyleClient}, vá bằng {@link StylePatcher}, cache app.map.basemap.style-cache-ttl
- * (mặc định 24h) qua {@link GeoCache} (khóa "style:&lt;theme&gt;") kèm bản trong bộ nhớ; upstream lỗi thì trả bản tốt gần nhất
+ * (mặc định 24h) qua {@link GeoCache} (khóa "style:v&lt;StylePatcher.VERSION&gt;:&lt;theme&gt;") kèm bản trong bộ nhớ; upstream lỗi thì trả bản tốt gần nhất
  * hoặc style dự phòng classpath:basemap/fallback-&lt;theme&gt;.json, và chỉ thử tải lại sau app.map.basemap.retry-after-failure.
  */
 @Slf4j
@@ -125,8 +125,9 @@ public class StyleServiceImpl implements StyleService {
         }
     }
 
+    /** Khóa kèm phiên bản cách vá: đổi logic vá thì không dùng lại style đã vá theo cách cũ còn trong cache. */
     private static String key(String theme) {
-        return "style:" + theme;
+        return "style:v" + StylePatcher.VERSION + ":" + theme;
     }
 
     private static CachedStyle newest(CachedStyle a, CachedStyle b) {

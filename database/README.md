@@ -5,6 +5,11 @@
 **MongoDB là nơi lưu dữ liệu chính** của hệ thống: `weather_auth_db` (authen-service) và `weather_db` (dữ liệu nghiệp vụ).
 Script, cách chạy và ánh xạ từ bảng SQL cũ: xem [`mongodb/README.md`](mongodb/README.md).
 
+Thay đổi gần nhất của `02_init_weather_db.js` (chạy lại script để cập nhật validator, không mất dữ liệu):
+`user_preferences.commuteWindows` (`[{ start: "HH:mm", end: "HH:mm" }]`, khung giờ đi làm của người dùng). service1 ghi
+`hourly_forecasts` (dự báo Open-Meteo theo giờ, nguồn của cảnh báo 48 giờ tới) và `user_preferences` (`watchedRegionCodes`,
+`commuteWindows`, `updatedAt`); index của hai collection này trùng tên với script (`config/MongoIndexInitializer`).
+
 ```bash
 mongosh "mongodb://localhost:27017" --file database/mongodb/01_init_weather_auth_db.js
 mongosh "mongodb://localhost:27017" --file database/mongodb/02_init_weather_db.js

@@ -102,6 +102,61 @@ class GeoApiTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void reverseSeaCloserToForeignCoastIsOutsideVietnam() throws Exception {
+        int before = STUB.nominatimCalls.get();
+        // Ngoài khơi Hà Tiên nhưng sát bờ Kep (Campuchia): ~3 km tới bờ Campuchia, ~14 km tới xã Việt Nam gần nhất
+        // (vẫn trong bán kính ven bờ 22 km). Trước đây bị gán cho xã Việt Nam vì Nominatim không trả quốc gia trên biển.
+        mvc.perform(get("/api/v1/geo/reverse").param("lat", "10.45").param("lon", "104.30"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.insideVietnam").value(false))
+                .andExpect(jsonPath("$.data.province").value(nullValue()))
+                .andExpect(jsonPath("$.data.commune").value(nullValue()))
+                .andExpect(jsonPath("$.data.weather").value(nullValue()));
+        // Vịnh Bắc Bộ phía đông Móng Cái, sát Phòng Thành Cảng (Trung Quốc): ~6 km tới bờ Trung Quốc, ~11 km tới Móng Cái.
+        mvc.perform(get("/api/v1/geo/reverse").param("lat", "21.45").param("lon", "108.20"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.insideVietnam").value(false))
+                .andExpect(jsonPath("$.data.province").value(nullValue()))
+                .andExpect(jsonPath("$.data.commune").value(nullValue()));
+        assertThat(STUB.nominatimCalls.get()).as("điểm gần bờ nước ngoài không cần hỏi Nominatim").isEqualTo(before);
+    }
+
+    @Test
+    void reverseVietnameseCoastalAndIslandWatersStayVietnamese() throws Exception {
+        // Biển ngay ngoài TP. Hà Tiên: gần xã Việt Nam (~0,6 km) hơn bờ Campuchia (~9 km).
+        expectSeaCommune("10.36", "104.44", "91", "30769");
+        // Ngoài khơi Cô Tô, Bạch Long Vĩ, Côn Đảo: không có bờ nước ngoài trong 22 km.
+        expectSeaCommune("20.95", "107.80", "22", "07192");
+        expectSeaCommune("20.10", "107.75", "31", "11948");
+        expectSeaCommune("8.60", "106.70", "79", "26732");
+        // Hoàng Sa / Trường Sa không đổi: luôn thuộc đặc khu, không hỏi Nominatim (dữ liệu bờ nước ngoài không chứa yêu sách nào).
+        int before = STUB.nominatimCalls.get();
+        mvc.perform(get("/api/v1/geo/reverse").param("lat", "16.83").param("lon", "112.34"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.insideVietnam").value(true))
+                .andExpect(jsonPath("$.data.specialZone").value("HOANG_SA"))
+                .andExpect(jsonPath("$.data.commune.code").value("20333"))
+                .andExpect(jsonPath("$.data.displayName").value("Đặc khu Hoàng Sa, TP. Đà Nẵng"));
+        mvc.perform(get("/api/v1/geo/reverse").param("lat", "8.64").param("lon", "111.92"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.insideVietnam").value(true))
+                .andExpect(jsonPath("$.data.specialZone").value("TRUONG_SA"))
+                .andExpect(jsonPath("$.data.commune.code").value("22736"))
+                .andExpect(jsonPath("$.data.displayName").value("Đặc khu Trường Sa, tỉnh Khánh Hòa"));
+        assertThat(STUB.nominatimCalls.get()).isEqualTo(before);
+    }
+
+    private void expectSeaCommune(String lat, String lon, String provinceCode, String communeCode) throws Exception {
+        mvc.perform(get("/api/v1/geo/reverse").param("lat", lat).param("lon", lon))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.insideVietnam").value(true))
+                .andExpect(jsonPath("$.data.specialZone").value(nullValue()))
+                .andExpect(jsonPath("$.data.province.code").value(provinceCode))
+                .andExpect(jsonPath("$.data.commune.code").value(communeCode))
+                .andExpect(jsonPath("$.data.address").value(nullValue()));
+    }
+
+    @Test
     void reverseUsesQuarterWhenNoRoad() throws Exception {
         mvc.perform(get("/api/v1/geo/reverse").param("lat", "21.0345").param("lon", "105.8510"))
                 .andExpect(status().isOk())

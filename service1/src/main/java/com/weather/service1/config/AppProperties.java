@@ -18,6 +18,7 @@ public class AppProperties {
     private MapProps map = new MapProps();
     private Geo geo = new Geo();
     private Weather weather = new Weather();
+    private AdvisoryProps advisory = new AdvisoryProps();
 
     @Data
     public static class Cache {
@@ -103,6 +104,13 @@ public class AppProperties {
         private String styleUrl = ApiPaths.MAP + ApiPaths.MAP_STYLE;
         /** HTML ghi công, hoặc khóa message i18n (mặc định map.attribution.basemap) để dịch theo ngôn ngữ của request. */
         private String attribution = "map.attribution.basemap";
+        /**
+         * Id feature OpenMapTiles (nút OSM: id nút × 10 + 1) của nhãn địa danh trùng lặp bị ẩn khỏi lớp "place" của basemap.
+         * Mặc định 3694884311 = nút OSM 369488431: nhãn "Đặc khu Cát Hải" thứ hai (trên đảo Cát Hải) vì quan hệ ranh giới OSM
+         * 3769311 có hai nút vai trò "label" cùng tên, cùng wikidata Q5051032; giữ nút 13041290416 tại trung tâm đặc khu
+         * (Cát Bà, trùng tâm xã 11914 của hệ thống).
+         */
+        private List<Long> suppressedPlaceIds = List.of(3_694_884_311L);
     }
 
     @Data
@@ -143,6 +151,8 @@ public class AppProperties {
         private double coastalMaxMeters = 22_000;
         /** Độ dài tối đa của X-Session-Id (khách); dài hơn -> 400 geo.sessionId.invalid. */
         private int sessionIdMaxLength = 100;
+        /** Số địa điểm yêu thích tối đa của một người dùng (PUT /api/v1/geo/favorites); nhiều hơn -> 400 geo.favorites.tooMany. */
+        private int maxFavorites = 10;
         private Upstream photon = new Upstream("https://photon.komoot.io", 2, Duration.ofSeconds(4));
         private Upstream nominatim = new Upstream("https://nominatim.openstreetmap.org", 1, Duration.ofSeconds(8));
         /** Chu kỳ làm mới lượt của rate limiter (requestsPerSecond lượt mỗi chu kỳ). */
@@ -216,12 +226,136 @@ public class AppProperties {
         private int retries = 2;
         /** Chờ trước lần thử lại thứ n = n × retryBackoff. */
         private Duration retryBackoff = Duration.ofSeconds(1);
+        /** Dữ liệu tỉnh (region_weather_current, cập nhật mỗi province-slot) cũ hơn khoảng này thì coi là stale. */
         private Duration staleAfter = Duration.ofMinutes(45);
+        /**
+         * Ngưỡng stale của dữ liệu lưới (weather_grid_data: lớp cấp xã, /map/weather/grid). Lưới chỉ cập nhật mỗi grid-slot
+         * (observedAt đầu giờ, ghi lúc phút thứ 5) nên dùng ngưỡng riêng dài hơn stale-after; mặc định 1,5 lượt lưới.
+         */
+        private Duration gridStaleAfter = Duration.ofMinutes(90);
         /** TTL ảnh chụp lưới "snapshot:grid" trên Hazelcast weather-current. */
         private Duration gridCacheTtl = Duration.ofMinutes(10);
         /** Chỉ đọc bản ghi weather_grid_data trong khoảng này khi dựng ảnh chụp lưới. */
         private Duration gridLookback = Duration.ofHours(6);
         private ExecutorProps executor = new ExecutorProps();
+    }
+
+    /**
+     * Cảnh báo / gợi ý 48 giờ tới (app.advisory.*): job dự báo theo giờ (hourly_forecasts) và ngưỡng của từng luật.
+     * Ngưỡng nắng nóng / rét đậm / rét hại / mưa lớn theo Quyết định 18/2021/QĐ-TTg (dự báo, cảnh báo thiên tai); gió theo
+     * thang Beaufort (cấp 6 = 39–49 km/h, cấp 7 = 50–61, cấp 8 = 62–74); nồm ẩm, sương mù là ngưỡng kinh nghiệm.
+     */
+    @Data
+    public static class AdvisoryProps {
+        /** Job dự báo theo giờ cho 34 tỉnh (mặc định mỗi giờ, phút thứ 10). */
+        private String forecastCron = "0 10 * * * *";
+        /**
+         * Độ dài một lượt job dự báo: khóa job_locks, issuedAt (= mốc bắt đầu lượt) và cửa sổ "dữ liệu còn mới" khi khởi
+         * động. Phải bằng chu kỳ của forecast-cron.
+         */
+        private Duration forecastSlot = Duration.ofMinutes(60);
+        /** Số giờ dự báo lấy từ Open-Meteo (forecast_hours) = khung "N giờ tới" của cảnh báo. */
+        private int horizonHours = 48;
+        /** Số lượt phát hành (issuedAt) giữ lại cho mỗi tỉnh trong hourly_forecasts; lượt cũ hơn bị xóa sau mỗi lần nạp. */
+        private int keepIssuances = 2;
+        /** TTL cache danh sách cảnh báo 34 tỉnh (Hazelcast advisories, khóa snapshot:all); job nạp xong ghi lại ngay. */
+        private Duration cacheTtl = Duration.ofMinutes(5);
+        private Heat heat = new Heat();
+        private Cold cold = new Cold();
+        private HeavyRain heavyRain = new HeavyRain();
+        private StrongWind strongWind = new StrongWind();
+        private Humid humid = new Humid();
+        private Fog fog = new Fog();
+        private Commute commute = new Commute();
+    }
+
+    /** Nắng nóng theo nhiệt độ cao nhất ngày (°C), QĐ 18/2021/QĐ-TTg. */
+    @Data
+    public static class Heat {
+        /** HEAT (WARNING): nắng nóng. */
+        private double warning = 35.0;
+        /** HEAT_SEVERE (WARNING): nắng nóng gay gắt. */
+        private double severe = 37.0;
+        /** HEAT_EXTREME (DANGER): nắng nóng đặc biệt gay gắt. */
+        private double extreme = 39.0;
+    }
+
+    /** Rét theo nhiệt độ trung bình ngày (°C), QĐ 18/2021/QĐ-TTg. */
+    @Data
+    public static class Cold {
+        /** COLD (WARNING): rét đậm. */
+        private double warning = 15.0;
+        /** COLD_SEVERE (DANGER): rét hại. */
+        private double severe = 13.0;
+        /** Số giờ có nhiệt độ tối thiểu của một ngày để tính trung bình ngày (ngày thiếu giờ, vd. cuối khung dự báo, bị bỏ qua). */
+        private int minHours = 24;
+    }
+
+    /** Mưa lớn theo tổng lượng mưa trong cửa sổ trượt (mm). */
+    @Data
+    public static class HeavyRain {
+        /** HEAVY_RAIN (WARNING): mưa lớn. */
+        private double warning = 50.0;
+        /** HEAVY_RAIN (DANGER): mưa rất lớn. */
+        private double danger = 100.0;
+        /** Độ dài cửa sổ trượt (giờ). */
+        private int windowHours = 24;
+        /** Giờ có lượng mưa từ mức này (mm) là giờ có mưa: from / to của cảnh báo bỏ các giờ khô ở hai đầu. */
+        private double wetHourMin = 0.1;
+    }
+
+    /** Gió mạnh (km/h). */
+    @Data
+    public static class StrongWind {
+        /** Tốc độ gió từ cấp 6 -> WARNING. */
+        private double speed = 39.0;
+        /** Hoặc gió giật từ cấp 7 -> WARNING. */
+        private double gust = 50.0;
+        /** Tốc độ gió từ cấp 8 -> DANGER. */
+        private double dangerSpeed = 62.0;
+        /** Số giờ liên tiếp tối thiểu. */
+        private int minHours = 1;
+    }
+
+    /** Nồm ẩm (INFO): độ ẩm cao và nhiệt độ sát điểm sương. */
+    @Data
+    public static class Humid {
+        /** Độ ẩm tương đối từ mức này (%). */
+        private double humidity = 90.0;
+        /** Và nhiệt độ − điểm sương không quá mức này (°C). */
+        private double dewPointSpread = 1.5;
+        /** Số giờ liên tiếp tối thiểu. */
+        private int minHours = 3;
+        /**
+         * Nồm ẩm là hiện tượng của miền Bắc và Bắc Trung Bộ cuối đông - đầu xuân (không khí nóng ẩm gặp bề mặt còn lạnh);
+         * nơi khác độ ẩm ~100% về đêm là bình thường nên không cảnh báo. Tháng (1-12) và mã tỉnh áp dụng.
+         */
+        private List<Integer> months = List.of(1, 2, 3, 4);
+        private List<String> regionCodes = List.of("01", "04", "08", "11", "12", "14", "15", "19", "20", "22", "24", "25", "31", "33", "37", "38", "40", "42");
+    }
+
+    /** Sương mù (INFO). */
+    @Data
+    public static class Fog {
+        /** Tầm nhìn dưới mức này (m). */
+        private double visibility = 1000.0;
+        /** Số giờ liên tiếp tối thiểu. */
+        private int minHours = 1;
+    }
+
+    /** Mưa giờ đi làm: khung giờ mặc định và ngưỡng kết luận DRY / MAYBE / RAIN. */
+    @Data
+    public static class Commute {
+        /** Khung giờ mặc định "HH:mm-HH:mm" (người dùng / tham số commute ghi đè). */
+        private List<String> windows = List.of("07:00-09:00", "17:00-19:00");
+        /** Số khung giờ tối đa của tham số commute và PUT /api/v1/geo/favorites/commute (tối thiểu 1). */
+        private int maxWindows = 3;
+        /** DRY khi xác suất mưa lớn nhất dưới mức này (%) ... */
+        private double dryProbability = 30.0;
+        /** ... và tổng lượng mưa dưới mức này (mm). */
+        private double dryPrecipitation = 0.2;
+        /** Không DRY: MAYBE khi xác suất mưa lớn nhất dưới mức này (%), còn lại RAIN. */
+        private double rainProbability = 60.0;
     }
 
     /** Executor "weatherTaskExecutor" chạy lượt nạp thời tiết khi khởi động (không chặn startup). */

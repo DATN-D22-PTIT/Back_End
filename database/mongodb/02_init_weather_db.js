@@ -20,6 +20,8 @@ const BOOL = { bsonType: 'bool' };
 const OBJ = { bsonType: 'object' };
 const OBJ_N = { bsonType: ['object', 'null'] };
 const STR_ARR = { bsonType: 'array', items: STR };
+// Giờ địa phương "HH:mm" (00:00 - 23:59).
+const HHMM = { bsonType: 'string', pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' };
 // Tham chiếu tới _id kiểu ObjectId (scenario, session, model...) có thể lưu ObjectId hoặc chuỗi hex.
 const REF = { bsonType: ['objectId', 'string'] };
 const REF_N = { bsonType: ['objectId', 'string', 'null'] };
@@ -298,6 +300,9 @@ const forecastProps = timeField => ({
   createdAt: DATE
 });
 
+// service1 ghi dự báo Open-Meteo theo giờ của 34 tỉnh mỗi giờ (sourceType EXTERNAL_API, sourceCode OPEN_METEO, không có
+// modelVersionId; issuedAt = mốc bắt đầu lượt job; từ 00:00 hôm nay tới 48 giờ tới), mỗi tỉnh chỉ giữ 2 lượt phát hành mới nhất
+// (app.advisory.keep-issuances). metrics thêm dewPoint (°C), precipitationProbability (%), visibility (m) ngoài các trường METRICS.
 define('hourly_forecasts',
   schema(['regionCode', 'forecastTime', 'issuedAt', 'metrics', 'sourceType'], forecastProps('forecastTime'), FORECAST_SOURCE_RULE), [
     [{ regionCode: 1, forecastTime: 1, issuedAt: 1, sourceType: 1, sourceCode: 1, modelVersionId: 1 },
@@ -409,6 +414,8 @@ define('export_jobs', schema(['requestedBy', 'status', 'format'], {
 // ======================= Người dùng: tùy chọn, vị trí, tìm kiếm =======================
 
 // _id = userId. Danh sách vùng theo dõi nhúng dạng mảng mã.
+// service1 (địa điểm yêu thích, PUT /api/v1/geo/favorites[/commute]) chỉ $set watchedRegionCodes (mã tỉnh), commuteWindows và
+// updatedAt; số khung giờ (1-3) và start < end do service kiểm tra.
 define('user_preferences', schema([], {
   _id: { bsonType: ['string', 'objectId'] },
   defaultRegionCode: STR_N,
@@ -417,6 +424,15 @@ define('user_preferences', schema([], {
   language: enumOf(['vi', 'en']),
   themeMode: enumOf(['auto', 'light', 'dark']),
   watchedRegionCodes: STR_ARR,
+  // Khung giờ đi làm / tan làm (giờ địa phương), vd. [{ start: "07:00", end: "09:00" }, { start: "17:00", end: "19:00" }].
+  commuteWindows: {
+    bsonType: 'array',
+    items: {
+      bsonType: 'object',
+      required: ['start', 'end'],
+      properties: { start: HHMM, end: HHMM }
+    }
+  },
   updatedAt: DATE
 }));
 

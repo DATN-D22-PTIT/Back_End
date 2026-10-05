@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.weather.service1.config.AppProperties;
 import com.weather.service1.exception.OpenMeteoException;
+import com.weather.service1.model.ForecastMetrics;
 import com.weather.service1.model.WeatherMetrics;
 import com.weather.service1.util.TimeUtils;
 import lombok.extern.slf4j.Slf4j;
@@ -24,8 +25,8 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * Client Open-Meteo /v1/forecast (chỉ dùng trong job nền, không bao giờ gọi trong luồng request của người dùng).
- * POST form nhiều tọa độ một lần; phản hồi là mảng (nhiều điểm) hoặc object (1 điểm). Timeout app.weather.timeout (mặc định 10s),
+ * Client Open-Meteo /v1/forecast (chỉ dùng trong job nền, không bao giờ gọi trong luồng request của người dùng): thời tiết
+ * hiện tại (current) và dự báo theo giờ (hourly). POST form nhiều tọa độ một lần; phản hồi là mảng (nhiều điểm) hoặc object (1 điểm). Timeout app.weather.timeout (mặc định 10s),
  * thử lại app.weather.retries lần (mặc định 2), lần thử lại thứ n chờ n × app.weather.retry-backoff.
  */
 @Slf4j
@@ -36,6 +37,11 @@ public class OpenMeteoClient {
     public static final List<String> CURRENT_VARIABLES = List.of(
             "temperature_2m", "relative_humidity_2m", "cloud_cover", "wind_speed_10m", "wind_direction_10m",
             "wind_gusts_10m", "precipitation", "precipitation_probability", "weather_code", "is_day");
+
+    /** 10 biến dự báo theo giờ (≤10 biến: mỗi điểm vẫn chỉ tính 1 lượt gọi). */
+    public static final List<String> HOURLY_VARIABLES = List.of(
+            "temperature_2m", "apparent_temperature", "relative_humidity_2m", "dew_point_2m", "precipitation",
+            "precipitation_probability", "weather_code", "wind_speed_10m", "wind_gusts_10m", "visibility");
 
     private final RestClient http;
     private final ObjectMapper mapper;
@@ -60,14 +66,41 @@ public class OpenMeteoClient {
         return out;
     }
 
+    /**
+     * Dự báo theo giờ cho danh sách điểm đất liền (cell_selection=land, giữ đúng thứ tự), gộp tối đa
+     * app.weather.max-locations-per-request điểm mỗi request: {@code pastHours} giờ đã qua (tính từ giờ hiện tại) cộng
+     * {@code forecastHours} giờ tới, giờ theo app.weather.timezone.
+     */
+    public List<HourlySeries> hourly(List<Location> locations, int pastHours, int forecastHours) {
+        List<HourlySeries> out = new ArrayList<>();
+        int chunk = Math.max(1, props.getMaxLocationsPerRequest());
+        for (int i = 0; i < locations.size(); i += chunk) {
+            List<Location> part = locations.subList(i, Math.min(locations.size(), i + chunk));
+            MultiValueMap<String, String> form = coordinates(part);
+            form.add("hourly", String.join(",", HOURLY_VARIABLES));
+            form.add("past_hours", String.valueOf(Math.max(0, pastHours)));
+            form.add("forecast_hours", String.valueOf(Math.max(1, forecastHours)));
+            form.add("timezone", props.getTimezone());
+            form.add("wind_speed_unit", "kmh");
+            form.add("cell_selection", "land");
+            out.addAll(parseHourly(postWithRetry(form), part));
+        }
+        return out;
+    }
+
     private MultiValueMap<String, String> form(List<Location> part, boolean sea) {
-        MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
-        form.add("latitude", part.stream().map(l -> String.valueOf(l.lat())).collect(Collectors.joining(",")));
-        form.add("longitude", part.stream().map(l -> String.valueOf(l.lon())).collect(Collectors.joining(",")));
+        MultiValueMap<String, String> form = coordinates(part);
         form.add("current", String.join(",", CURRENT_VARIABLES));
         form.add("timezone", props.getTimezone());
         form.add("wind_speed_unit", "kmh");
         form.add("cell_selection", sea ? "sea" : "land");
+        return form;
+    }
+
+    private static MultiValueMap<String, String> coordinates(List<Location> part) {
+        MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
+        form.add("latitude", part.stream().map(l -> String.valueOf(l.lat())).collect(Collectors.joining(",")));
+        form.add("longitude", part.stream().map(l -> String.valueOf(l.lon())).collect(Collectors.joining(",")));
         return form;
     }
 
@@ -102,6 +135,26 @@ public class OpenMeteoClient {
 
     /** Phân tích phản hồi: mảng (nhiều điểm) hoặc object (một điểm). */
     List<CurrentWeather> parse(String body, List<Location> locations) {
+        List<JsonNode> items = items(body, locations.size());
+        List<CurrentWeather> out = new ArrayList<>(items.size());
+        for (int i = 0; i < items.size(); i++) {
+            out.add(toCurrent(items.get(i), locations.get(i)));
+        }
+        return out;
+    }
+
+    /** Phân tích phản hồi dự báo theo giờ: mảng (nhiều điểm) hoặc object (một điểm), mỗi điểm một mảng "hourly". */
+    List<HourlySeries> parseHourly(String body, List<Location> locations) {
+        List<JsonNode> items = items(body, locations.size());
+        List<HourlySeries> out = new ArrayList<>(items.size());
+        for (int i = 0; i < items.size(); i++) {
+            out.add(toHourly(items.get(i), locations.get(i)));
+        }
+        return out;
+    }
+
+    /** Các điểm của phản hồi (đúng {@code expected} điểm, theo thứ tự tọa độ đã gửi). */
+    private List<JsonNode> items(String body, int expected) {
         JsonNode root;
         try {
             root = mapper.readTree(body);
@@ -120,14 +173,35 @@ public class OpenMeteoClient {
         } else {
             items.add(root);
         }
-        if (items.size() != locations.size()) {
-            throw new OpenMeteoException("Open-Meteo trả " + items.size() + " điểm, cần " + locations.size(), null);
+        if (items.size() != expected) {
+            throw new OpenMeteoException("Open-Meteo trả " + items.size() + " điểm, cần " + expected, null);
         }
-        List<CurrentWeather> out = new ArrayList<>(items.size());
-        for (int i = 0; i < items.size(); i++) {
-            out.add(toCurrent(items.get(i), locations.get(i)));
+        return items;
+    }
+
+    private static HourlySeries toHourly(JsonNode item, Location location) {
+        JsonNode h = item.path("hourly");
+        JsonNode times = h.path("time");
+        if (!times.isArray()) {
+            throw new OpenMeteoException("Phản hồi Open-Meteo thiếu 'hourly.time'", null);
         }
-        return out;
+        ZoneOffset offset = ZoneOffset.ofTotalSeconds(item.path("utc_offset_seconds").asInt(TimeUtils.VN_OFFSET.getTotalSeconds()));
+        List<HourlyPoint> points = new ArrayList<>(times.size());
+        for (int i = 0; i < times.size(); i++) {
+            Instant time = LocalDateTime.parse(times.get(i).asText()).toInstant(offset);
+            Double code = at(h, "weather_code", i);
+            points.add(new HourlyPoint(time, new ForecastMetrics(at(h, "temperature_2m", i), at(h, "apparent_temperature", i),
+                    at(h, "relative_humidity_2m", i), at(h, "dew_point_2m", i), at(h, "wind_speed_10m", i),
+                    at(h, "wind_gusts_10m", i), at(h, "precipitation", i), at(h, "precipitation_probability", i),
+                    at(h, "visibility", i), code == null ? null : code.intValue())));
+        }
+        return new HourlySeries(location, points);
+    }
+
+    /** Phần tử thứ i của mảng biến {@code field} (thiếu biến / null / không phải số -> null). */
+    private static Double at(JsonNode hourly, String field, int i) {
+        JsonNode v = hourly.path(field).path(i);
+        return v.isNumber() ? v.asDouble() : null;
     }
 
     private static CurrentWeather toCurrent(JsonNode item, Location location) {
@@ -191,5 +265,13 @@ public class OpenMeteoClient {
     /** Thời tiết hiện tại của một điểm; gridLat/gridLon là ô lưới Open-Meteo thực sự dùng. */
     public record CurrentWeather(Location location, double gridLat, double gridLon, Instant observedAt,
                                  WeatherMetrics metrics) {
+    }
+
+    /** Dự báo theo giờ của một điểm, theo thứ tự thời gian. */
+    public record HourlySeries(Location location, List<HourlyPoint> points) {
+    }
+
+    /** Chỉ số dự báo tại một mốc giờ. */
+    public record HourlyPoint(Instant time, ForecastMetrics metrics) {
     }
 }
