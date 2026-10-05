@@ -1,5 +1,138 @@
+# Cấu hình mặc định của service2 (dự báo thời tiết theo vị trí - Module 2). Config server (nếu chạy) ghi đè;
+# bản trên config-service (config-service/src/main/resources/config/service2/application.yml) phải dùng cùng biến môi trường.
+# Tham số app.* còn lại và giá trị mặc định: config/AppProperties.java.
+# Chạy độc lập: --spring.cloud.config.enabled=false --eureka.client.enabled=false
+# Đổi cổng: --server.port=<cổng> (không đặt SERVER_PORT trong .env dùng chung vì Spring Boot áp cho mọi service).
+server:
+  port: 8082
+
 spring:
   application:
     name: service2
   config:
-    import: "optional:configserver:http://localhost:8888"
+    import: "optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}"
+  data:
+    mongodb:
+      uri: ${WEATHER_MONGODB_URI:mongodb://localhost:27017/weather_db}
+      auto-index-creation: false
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+  task:
+    scheduling:
+      pool:
+        size: 2
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  health:
+    # Hazelcast là cache tùy chọn: cụm tắt không được làm service bị coi là DOWN.
+    hazelcast:
+      enabled: false
+
+logging:
+  level:
+    com.hazelcast: WARN
+    org.mongodb.driver: WARN
+
+# Ký/kiểm tra JWT (security-common): /locations/recent và /locations/current yêu cầu đăng nhập.
+# Giống nhau ở authen-service (ký) và api-gateway (kiểm tra).
+jwt:
+  secret: ${JWT_SECRET:WEATHER_FORECAST_SECRET_KEY_CHANGE_ME_2026_AT_LEAST_32_BYTES}
+  issuer: weather-forecast-authen
+
+app:
+  cache:
+    # false: không dùng Hazelcast dù client có sẵn (chỉ cache trong bộ nhớ).
+    hazelcast-enabled: ${HAZELCAST_ENABLED:true}
+    # Sau khi Hazelcast lỗi, bỏ qua cụm trong khoảng này rồi mới thử lại.
+    retry-after: 30s
+    local-max-entries: 20000
+    # Cụm "weather-twin" của hazelcast-service (cùng biến HZ_* với member). Host không kèm cổng: thử port..port+port-count-1.
+    cluster:
+      name: ${HZ_CLUSTER_NAME:weather-twin}
+      members: ${HZ_MEMBERS:127.0.0.1}
+      port: ${HZ_PORT:5701}
+      port-count: 3
+
+  locations:
+    user-agent: "${NOMINATIM_USER_AGENT:WeatherTwinAI/1.0 (student capstone; https://github.com/DATN-D22-PTIT/Back_End)}"
+    # minLon,minLat,maxLon,maxLat - bounding box nhanh của Việt Nam (kể cả Hoàng Sa/Trường Sa).
+    bbox: "102.1,6.8,117.9,23.4"
+    # Điểm không nằm trong polygon nào (sát biển/biên): lấy xã gần nhất trong bán kính này, vượt -> LOCATION_NOT_FOUND.
+    nearest-max-meters: 5000
+    # q tối thiểu/tối đa ký tự (sau trim) và limit.
+    search-min-length: 2
+    search-max-length: 100
+    search-default-limit: 10
+    search-max-limit: 20
+    # Số địa điểm xem gần đây giữ mỗi user (vượt -> xóa mục cũ nhất).
+    recent-max: 10
+    resolve-cache-ttl: 24h
+    search-cache-ttl: 1h
+    recent-cache-ttl: 10m
+
+  forecast:
+    open-meteo-url: https://api.open-meteo.com/v1/forecast
+    archive-url: https://archive-api.open-meteo.com/v1/archive
+    timezone: Asia/Ho_Chi_Minh
+    timeout: 10s
+    connect-timeout: 3000ms
+    retries: 2
+    retry-backoff: 1s
+    # Rate limiter + circuit breaker cho Open-Meteo.
+    requests-per-second: 5
+    circuit-breaker:
+      sliding-window-size: 10
+      minimum-number-of-calls: 5
+      failure-rate-threshold: 50
+      slow-call-duration-threshold: 5s
+      slow-call-rate-threshold: 80
+      wait-duration-in-open-state: 60s
+      permitted-number-of-calls-in-half-open-state: 2
+    # Dự báo giờ: mặc định 24, trần max-hours.
+    default-hours: 24
+    max-hours: 72
+    # Dự báo ngày: chỉ nhận 7 hoặc 10.
+    days-options: [7, 10]
+    default-days: 7
+    # TTL cache Hazelcast theo UC2.3 (10-15') và UC2.4 (30-60').
+    hourly-cache-ttl: 15m
+    daily-cache-ttl: 45m
+    compare-cache-ttl: 30m
+    # Nguồn lỗi và còn cache cũ -> trả cache cũ kèm meta.stale=true.
+    stale-after: 90m
+    # Khoảng tối thiểu giữa hai lượt gọi Open-Meteo cho cùng một vùng.
+    refresh-window: 60m
+    # Trạng thái đại diện trong ngày: lấy trạng thái xuất hiện nhiều nhất trong khung giờ này.
+    condition-window-start-hour: 6
+    condition-window-end-hour: 18
+    # Job quan trắc (UC2.5): ghi observed_weather_history từ Open-Meteo Archive. Nhiều instance khóa qua job_locks.
+    observation-enabled: ${FORECAST_OBSERVATION_ENABLED:true}
+    observation-cron: "0 10 * * * *"
+    observation-slot: 60m
+    # Số ngày gần nhất nạp lại quan trắc (bao gồm hôm qua) để đối chiếu.
+    observation-backfill-days: 2
+    # Ngưỡng epsilon xác định trend FLAT theo từng chỉ số.
+    trend:
+      temp-epsilon: 0.5
+      humidity-epsilon: 2.0
+      precip-epsilon: 0.1
+      wind-epsilon: 0.5
+      pressure-epsilon: 0.5
+
+  security:
+    # Rate limit endpoint public theo IP (search / resolve / forecast).
+    rate-limit:
+      enabled: true
+      requests-per-second: 20
