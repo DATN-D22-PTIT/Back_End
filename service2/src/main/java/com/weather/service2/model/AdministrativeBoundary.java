@@ -28,6 +28,8 @@ public class AdministrativeBoundary {
 
     public static final String LEVEL_PROVINCE = "PROVINCE";
     public static final String LEVEL_COMMUNE = "COMMUNE";
+    /** Độ dài mã tỉnh (2 chữ số); mã xã / phường 5 chữ số. */
+    public static final int PROVINCE_CODE_LENGTH = 2;
 
     /** Mã chính thức: tỉnh 2 chữ số, xã 5 chữ số. */
     @MongoId(FieldType.STRING)

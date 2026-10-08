@@ -36,6 +36,7 @@ public class DailyForecastRepositoryCustomImpl implements DailyForecastRepositor
                     .and("modelVersionId").is(f.getModelVersionId()));
             Update update = new Update()
                     .set("metrics", f.getMetrics())
+                    .set("metricsVersion", f.getMetricsVersion())
                     .set("createdAt", f.getCreatedAt());
             ops.upsert(key, update);
             ids.add(f.getRegionCode() + '|' + f.getForecastDate() + '|' + f.getIssuedAt());

@@ -2,12 +2,12 @@ package com.weather.service2.mapper;
 
 import com.weather.service2.component.ConditionCatalog;
 import com.weather.service2.dto.response.CompareYesterdayResponse;
-import com.weather.service2.dto.response.ConditionRef;
 import com.weather.service2.dto.response.DailyForecastResponse;
 import com.weather.service2.dto.response.ForecastMeta;
 import com.weather.service2.dto.response.HourlyForecastResponse;
 import com.weather.service2.model.CompareSnapshot;
 import com.weather.service2.model.DailyForecastSnapshot;
+import com.weather.service2.model.DailyMetrics;
 import com.weather.service2.model.HourlyForecastSnapshot;
 import com.weather.service2.model.WeatherMetrics;
 import com.weather.service2.util.TimeUtils;
@@ -24,32 +24,71 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ForecastMapper {
 
+    /** Chỉ số rỗng thay cho mốc thiếu metrics (mọi trường null). */
+    private static final WeatherMetrics NO_METRICS = WeatherMetrics.builder().build();
+    private static final DailyMetrics NO_DAILY_METRICS = DailyMetrics.builder().build();
+
     private final ConditionCatalog conditions;
 
     public HourlyForecastResponse toHourly(HourlyForecastSnapshot snap, List<HourlyForecastSnapshot.Entry> entries,
                                            Instant currentHour, ZoneId zone, ForecastMeta meta) {
         List<HourlyForecastResponse.HourlyItem> items = new ArrayList<>(entries.size());
         for (HourlyForecastSnapshot.Entry e : entries) {
-            WeatherMetrics m = e.metrics();
-            items.add(new HourlyForecastResponse.HourlyItem(
-                    TimeUtils.iso(e.time(), zone),
-                    m == null ? null : m.temp(),
-                    m == null ? null : m.feelsLike(),
-                    m == null ? null : m.humidity(),
-                    m == null ? null : m.precipitation(),
-                    m == null ? null : m.precipitationProbability(),
-                    m == null ? null : m.cloudCover(),
-                    m == null ? null : m.windSpeed(),
-                    m == null ? null : m.windDirection(),
-                    m == null ? null : m.pressure(),
-                    m == null ? null : m.uvIndex(),
-                    m == null ? null : m.visibility(),
-                    conditions.resolve(m == null ? null : m.weatherCode()),
-                    e.time() != null && e.time().equals(currentHour),
-                    m == null ? null : m.isDay()));
+            items.add(toHourlyItem(e, currentHour, zone));
         }
         return new HourlyForecastResponse(snap.locationId(), snap.timezone(),
                 TimeUtils.iso(snap.generatedAt(), zone), null, snap.source(), items, meta);
+    }
+
+    private HourlyForecastResponse.HourlyItem toHourlyItem(HourlyForecastSnapshot.Entry e, Instant currentHour,
+                                                           ZoneId zone) {
+        WeatherMetrics m = e.metrics() == null ? NO_METRICS : e.metrics();
+        return new HourlyForecastResponse.HourlyItem(
+                TimeUtils.iso(e.time(), zone),
+                m.temp(),
+                m.feelsLike(),
+                m.humidity(),
+                m.precipitation(),
+                m.precipitationProbability(),
+                m.cloudCover(),
+                m.windSpeed(),
+                m.windDirection(),
+                m.pressure(),
+                m.uvIndex(),
+                m.visibility(),
+                conditions.resolve(m.weatherCode()),
+                e.time() != null && e.time().equals(currentHour),
+                m.isDay(),
+                m.dewPoint(),
+                m.wetBulb(),
+                m.rain(),
+                m.showers(),
+                m.snowfall(),
+                m.surfacePressure(),
+                m.cloudCoverLow(),
+                m.cloudCoverMid(),
+                m.cloudCoverHigh(),
+                m.cloudBase(),
+                m.windGusts(),
+                m.windSpeed100m(),
+                m.windDirection100m(),
+                m.cape(),
+                m.liftedIndex(),
+                m.convectiveInhibition(),
+                m.thunderRisk() == null ? null : m.thunderRisk().name(),
+                m.freezingLevelHeight(),
+                m.boundaryLayerHeight(),
+                m.precipitableWater(),
+                m.uvIndexClearSky(),
+                m.sunshineDuration(),
+                m.shortwaveRadiation(),
+                m.directRadiation(),
+                m.diffuseRadiation(),
+                m.et0(),
+                m.vapourPressureDeficit(),
+                m.soilTemperature(),
+                m.soilMoisture(),
+                m.soilMoistureDeep());
     }
 
     public DailyForecastResponse toDaily(DailyForecastSnapshot snap, List<DailyForecastResponse.DailyItem> items,
@@ -58,9 +97,55 @@ public class ForecastMapper {
                 null, snap.source(), items, meta);
     }
 
-    /** Trạng thái đã chuẩn hóa cho một mã WMO (dùng khi service tự dựng DailyItem). */
-    public ConditionRef condition(Integer weatherCode) {
-        return conditions.resolve(weatherCode);
+    /**
+     * Một ngày của ảnh chụp -> DailyItem. {@code weatherCode} (trạng thái đại diện 06-18 giờ) và {@code windDirection}
+     * (trung bình vector theo giờ) do service tính từ ảnh chụp giờ rồi truyền vào.
+     */
+    public DailyForecastResponse.DailyItem toDailyItem(DailyForecastSnapshot.Entry e, Integer weatherCode,
+                                                       Double windDirection, ZoneId zone) {
+        DailyMetrics m = e.metrics() == null ? NO_DAILY_METRICS : e.metrics();
+        DailyForecastResponse.Moon moon = m.moonPhase() == null && m.moonIllumination() == null && m.moonPhaseKey() == null
+                ? null
+                : new DailyForecastResponse.Moon(m.moonPhase(), m.moonIllumination(),
+                m.moonPhaseKey() == null ? null : m.moonPhaseKey().name());
+        return new DailyForecastResponse.DailyItem(
+                e.date(),
+                conditions.resolve(weatherCode),
+                m.tempMax(),
+                m.tempMin(),
+                m.precipitationProbability(),
+                m.humidityAvg(),
+                m.windSpeedAvg(),
+                windDirection,
+                m.confidence(),
+                m.tempMean(),
+                m.feelsLikeMax(),
+                m.feelsLikeMin(),
+                m.precipitationSum(),
+                m.rainSum(),
+                m.showersSum(),
+                m.snowfallSum(),
+                m.precipitationHours(),
+                m.windSpeedMax(),
+                m.windGustsMax(),
+                m.uvIndexMax(),
+                m.uvIndexClearSkyMax(),
+                TimeUtils.iso(m.sunrise(), zone),
+                TimeUtils.iso(m.sunset(), zone),
+                m.daylightDuration(),
+                m.sunshineDuration(),
+                m.shortwaveRadiationSum(),
+                m.et0Sum(),
+                m.humidityMin(),
+                m.humidityMax(),
+                m.dewPointMean(),
+                m.pressureMean(),
+                m.pressureMin(),
+                m.cloudCoverMean(),
+                m.visibilityMin(),
+                m.capeMax(),
+                m.thunderRisk() == null ? null : m.thunderRisk().name(),
+                moon);
     }
 
     public CompareYesterdayResponse toCompare(CompareSnapshot snap, ForecastMeta meta) {

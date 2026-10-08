@@ -33,6 +33,12 @@ public class ObservedWeatherHistory {
 
     private WeatherMetrics metrics;
 
+    /**
+     * Phiên bản bộ chỉ số (constant/MetricsSchema); thiếu = phiên bản 1 (pressure là áp suất mặt đất). Mỗi lượt nạp ghi đè
+     * các giờ đã lưu nên bản phiên bản 1 chỉ còn ở ngày ngoài khoảng nạp lại.
+     */
+    private Integer metricsVersion;
+
     @Getter
     @Setter
     @Builder

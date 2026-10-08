@@ -34,6 +34,9 @@ public class DailyForecast {
 
     private DailyMetrics metrics;
 
+    /** Phiên bản bộ chỉ số (constant/MetricsSchema); thiếu = phiên bản 1. */
+    private Integer metricsVersion;
+
     private String sourceType;
 
     private String sourceCode;

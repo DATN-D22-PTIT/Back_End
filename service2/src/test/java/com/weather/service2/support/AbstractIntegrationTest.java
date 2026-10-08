@@ -18,7 +18,8 @@ import java.util.UUID;
 
 /**
  * Nền cho test tích hợp: MongoDB cục bộ DB tạm wf_test_s2_&lt;random&gt; (drop khi đóng context), Hazelcast tắt,
- * Open-Meteo trỏ về {@link StubServer}, tắt rate limit + job quan trắc, buộc gọi nguồn mỗi lượt (refresh-window=0).
+ * Open-Meteo trỏ về {@link StubServer}, tắt rate limit + job quan trắc, buộc gọi nguồn mỗi lượt (refresh-window và
+ * commune-refresh-window = 0).
  */
 @SpringBootTest(properties = {
         "spring.cloud.config.enabled=false",
@@ -28,7 +29,8 @@ import java.util.UUID;
         "app.security.rate-limit.enabled=false",
         "app.forecast.observation-enabled=false",
         "app.forecast.retries=0",
-        "app.forecast.refresh-window=0s"
+        "app.forecast.refresh-window=0s",
+        "app.forecast.commune-refresh-window=0s"
 })
 @AutoConfigureMockMvc
 @Import(AbstractIntegrationTest.DropTestDatabase.class)

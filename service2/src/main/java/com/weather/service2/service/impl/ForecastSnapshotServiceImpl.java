@@ -4,6 +4,7 @@ import com.weather.service2.cache.GeoCache;
 import com.weather.service2.config.AppProperties;
 import com.weather.service2.constant.CacheNames;
 import com.weather.service2.constant.ForecastSources;
+import com.weather.service2.constant.MetricsSchema;
 import com.weather.service2.model.DailyForecast;
 import com.weather.service2.model.DailyForecastSnapshot;
 import com.weather.service2.model.HourlyForecast;
@@ -21,7 +22,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-/** Dựng và cache ảnh chụp dự báo; gộp các bản trùng thời điểm, giữ issuedAt mới nhất. */
+/**
+ * Dựng và cache ảnh chụp dự báo; gộp các bản trùng thời điểm, giữ issuedAt mới nhất. Khóa cache = CacheNames.SNAPSHOT_KEY_PREFIX
+ * + mã vùng.
+ */
 @Service
 @RequiredArgsConstructor
 public class ForecastSnapshotServiceImpl implements ForecastSnapshotService {
@@ -34,25 +38,25 @@ public class ForecastSnapshotServiceImpl implements ForecastSnapshotService {
     @Override
     public HourlyForecastSnapshot hourly(String regionCode) {
         Optional<HourlyForecastSnapshot> cached =
-                cache.getJson(CacheNames.HOURLY_FORECAST, regionCode, HourlyForecastSnapshot.class);
+                cache.getJson(CacheNames.HOURLY_FORECAST, key(regionCode), HourlyForecastSnapshot.class);
         return cached.orElseGet(() -> loadHourly(regionCode));
     }
 
     @Override
     public DailyForecastSnapshot daily(String regionCode) {
         Optional<DailyForecastSnapshot> cached =
-                cache.getJson(CacheNames.DAILY_FORECAST, regionCode, DailyForecastSnapshot.class);
+                cache.getJson(CacheNames.DAILY_FORECAST, key(regionCode), DailyForecastSnapshot.class);
         return cached.orElseGet(() -> loadDaily(regionCode));
     }
 
     @Override
     public void refreshHourly(String regionCode) {
-        cache.putJson(CacheNames.HOURLY_FORECAST, regionCode, loadHourly(regionCode), props.getForecast().getHourlyCacheTtl());
+        loadHourly(regionCode);
     }
 
     @Override
     public void refreshDaily(String regionCode) {
-        cache.putJson(CacheNames.DAILY_FORECAST, regionCode, loadDaily(regionCode), props.getForecast().getDailyCacheTtl());
+        loadDaily(regionCode);
     }
 
     private HourlyForecastSnapshot loadHourly(String regionCode) {
@@ -60,9 +64,11 @@ public class ForecastSnapshotServiceImpl implements ForecastSnapshotService {
                 hourlyRepository.findByRegionCodeOrderByForecastTimeAscIssuedAtDesc(regionCode);
         Map<Instant, HourlyForecastSnapshot.Entry> byTime = new LinkedHashMap<>();
         Instant generatedAt = null;
+        boolean allCurrent = !rows.isEmpty();
         for (HourlyForecast f : rows) {
-            if (f.getForecastTime() != null) {
-                byTime.putIfAbsent(f.getForecastTime(), new HourlyForecastSnapshot.Entry(f.getForecastTime(), f.getMetrics()));
+            if (f.getForecastTime() != null && !byTime.containsKey(f.getForecastTime())) {
+                byTime.put(f.getForecastTime(), new HourlyForecastSnapshot.Entry(f.getForecastTime(), f.getMetrics()));
+                allCurrent &= MetricsSchema.isCurrent(f.getMetricsVersion());
             }
             if (f.getIssuedAt() != null && (generatedAt == null || f.getIssuedAt().isAfter(generatedAt))) {
                 generatedAt = f.getIssuedAt();
@@ -70,8 +76,8 @@ public class ForecastSnapshotServiceImpl implements ForecastSnapshotService {
         }
         HourlyForecastSnapshot snap = new HourlyForecastSnapshot(regionCode, props.getForecast().getTimezone(),
                 generatedAt == null ? Instant.now() : generatedAt, ForecastSources.OPEN_METEO,
-                new ArrayList<>(byTime.values()));
-        cache.putJson(CacheNames.HOURLY_FORECAST, regionCode, snap, props.getForecast().getHourlyCacheTtl());
+                new ArrayList<>(byTime.values()), allCurrent ? MetricsSchema.CURRENT_VERSION : null);
+        cache.putJson(CacheNames.HOURLY_FORECAST, key(regionCode), snap, props.getForecast().getHourlyCacheTtl());
         return snap;
     }
 
@@ -91,7 +97,12 @@ public class ForecastSnapshotServiceImpl implements ForecastSnapshotService {
         DailyForecastSnapshot snap = new DailyForecastSnapshot(regionCode,
                 generatedAt == null ? Instant.now() : generatedAt, ForecastSources.OPEN_METEO,
                 new ArrayList<>(byDate.values()));
-        cache.putJson(CacheNames.DAILY_FORECAST, regionCode, snap, props.getForecast().getDailyCacheTtl());
+        cache.putJson(CacheNames.DAILY_FORECAST, key(regionCode), snap, props.getForecast().getDailyCacheTtl());
         return snap;
+    }
+
+    /** Khóa cache có tiền tố phiên bản ảnh chụp: bản hình dạng cũ trên cụm không bao giờ bị đọc. */
+    private static String key(String regionCode) {
+        return CacheNames.SNAPSHOT_KEY_PREFIX + regionCode;
     }
 }

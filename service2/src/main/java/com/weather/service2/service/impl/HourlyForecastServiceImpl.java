@@ -1,6 +1,7 @@
 package com.weather.service2.service.impl;
 
 import com.weather.commons.exception.AppException;
+import com.weather.service2.component.ForecastRefreshPolicy;
 import com.weather.service2.config.AppProperties;
 import com.weather.service2.dto.response.ForecastMeta;
 import com.weather.service2.dto.response.HourlyForecastResponse;
@@ -36,6 +37,7 @@ public class HourlyForecastServiceImpl implements HourlyForecastService {
     private final ForecastIngestionService ingestion;
     private final ForecastSnapshotService snapshots;
     private final ForecastMapper mapper;
+    private final ForecastRefreshPolicy refreshPolicy;
     private final AppProperties props;
 
     @Override
@@ -80,7 +82,7 @@ public class HourlyForecastServiceImpl implements HourlyForecastService {
         if (selected.isEmpty()) {
             warnings.add("NO_DATA");
         }
-        boolean stale = upstreamFailed && !snapshot.items().isEmpty() || isStale(snapshot, now);
+        boolean stale = upstreamFailed && !snapshot.items().isEmpty() || isStale(locationId, snapshot, now);
         ForecastMeta meta = new ForecastMeta(requested, selected.size(), null, null, warnings, stale ? true : null);
         return mapper.toHourly(snapshot, selected, currentHour, zone, meta);
     }
@@ -125,9 +127,9 @@ public class HourlyForecastServiceImpl implements HourlyForecastService {
         }
     }
 
-    private boolean isStale(HourlyForecastSnapshot snapshot, Instant now) {
+    private boolean isStale(String locationId, HourlyForecastSnapshot snapshot, Instant now) {
         return snapshot.generatedAt() != null
-                && snapshot.generatedAt().isBefore(now.minus(props.getForecast().getStaleAfter()));
+                && snapshot.generatedAt().isBefore(now.minus(refreshPolicy.staleAfter(locationId)));
     }
 
     private static LocalDate parseDate(String date) {

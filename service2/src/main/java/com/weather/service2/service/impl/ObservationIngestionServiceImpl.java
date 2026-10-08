@@ -1,10 +1,13 @@
 package com.weather.service2.service.impl;
 
 import com.weather.service2.client.OpenMeteoForecastClient;
+import com.weather.service2.component.MetricsDerivation;
 import com.weather.service2.config.AppProperties;
 import com.weather.service2.constant.ForecastSources;
+import com.weather.service2.constant.MetricsSchema;
 import com.weather.service2.model.AdministrativeBoundary;
 import com.weather.service2.model.ObservedWeatherHistory;
+import com.weather.service2.model.WeatherMetrics;
 import com.weather.service2.repository.AdministrativeBoundaryRepository;
 import com.weather.service2.repository.ObservedWeatherHistoryRepository;
 import com.weather.service2.service.ObservationIngestionService;
@@ -18,12 +21,13 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
- * Nạp quan trắc từ Open-Meteo Archive cho từng tỉnh (tâm tỉnh), ghi vào observed_weather_history, bỏ qua mốc đã có.
+ * Nạp quan trắc từ Open-Meteo Archive (ARCHIVE_VARIABLES) cho từng tỉnh (tâm tỉnh) vào observed_weather_history.
+ * Mỗi lượt GHI ĐÈ các giờ đã lưu trong khoảng nạp lại: số liệu gần đây của Archive còn được hiệu chỉnh, và bản phiên bản 1
+ * (pressure = áp suất mặt đất) được thay bằng bản hiện hành (pressure = mực biển) nên đối chiếu không trộn hai loại áp suất.
+ * Mốc không có số liệu nào (Archive chưa có) không ghi đè bản đã lưu.
  */
 @Slf4j
 @Service
@@ -33,6 +37,7 @@ public class ObservationIngestionServiceImpl implements ObservationIngestionServ
     private final OpenMeteoForecastClient client;
     private final AdministrativeBoundaryRepository boundaryRepository;
     private final ObservedWeatherHistoryRepository historyRepository;
+    private final MetricsDerivation derivation;
     private final AppProperties props;
 
     @Override
@@ -45,7 +50,7 @@ public class ObservationIngestionServiceImpl implements ObservationIngestionServ
 
         List<AdministrativeBoundary> provinces =
                 boundaryRepository.findMetaByLevel(AdministrativeBoundary.LEVEL_PROVINCE);
-        int inserted = 0;
+        int written = 0;
         for (AdministrativeBoundary province : provinces) {
             GeoJsonPoint center = province.getCentroid();
             if (center == null) {
@@ -55,13 +60,9 @@ public class ObservationIngestionServiceImpl implements ObservationIngestionServ
                 List<OpenMeteoForecastClient.HourlyPoint> points = client.fetchArchive(
                         new OpenMeteoForecastClient.Location(province.getId(), center.getY(), center.getX()),
                         start, today);
-                Set<Instant> existing = new HashSet<>();
-                for (ObservedWeatherHistory h : historyRepository.findHourly(province.getId(), startInstant, endInstant)) {
-                    existing.add(h.getObservedAt());
-                }
                 List<ObservedWeatherHistory> batch = new ArrayList<>();
                 for (OpenMeteoForecastClient.HourlyPoint p : points) {
-                    if (p.time().isBefore(startInstant) || !p.time().isBefore(endInstant) || existing.contains(p.time())) {
+                    if (p.time().isBefore(startInstant) || !p.time().isBefore(endInstant) || isEmpty(p.metrics())) {
                         continue;
                     }
                     batch.add(ObservedWeatherHistory.builder()
@@ -71,16 +72,22 @@ public class ObservationIngestionServiceImpl implements ObservationIngestionServ
                                     .granularity(ForecastSources.GRANULARITY_HOURLY)
                                     .sourceCode(ForecastSources.OPEN_METEO)
                                     .build())
-                            .metrics(p.metrics())
+                            .metrics(derivation.hourly(p.metrics()))
+                            .metricsVersion(MetricsSchema.CURRENT_VERSION)
                             .build());
                 }
-                historyRepository.insertAll(batch);
-                inserted += batch.size();
+                written += historyRepository.replaceHourly(province.getId(), batch);
             } catch (RuntimeException e) {
                 log.warn("Nạp quan trắc cho {} lỗi: {}", province.getId(), e.getMessage());
             }
         }
-        log.info("Nạp quan trắc: thêm {} bản ghi cho {} tỉnh", inserted, provinces.size());
-        return inserted;
+        log.info("Nạp quan trắc: ghi {} giờ (thêm mới hoặc ghi đè) cho {} tỉnh", written, provinces.size());
+        return written;
+    }
+
+    /** Mốc không có chỉ số cốt lõi nào (Archive trả null cho giờ chưa có số liệu). */
+    private static boolean isEmpty(WeatherMetrics m) {
+        return m == null || (m.temp() == null && m.humidity() == null && m.precipitation() == null
+                && m.windSpeed() == null && m.pressure() == null);
     }
 }

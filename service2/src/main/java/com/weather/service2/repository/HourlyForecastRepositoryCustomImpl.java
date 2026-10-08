@@ -36,6 +36,7 @@ public class HourlyForecastRepositoryCustomImpl implements HourlyForecastReposit
                     .and("modelVersionId").is(f.getModelVersionId()));
             Update update = new Update()
                     .set("metrics", f.getMetrics())
+                    .set("metricsVersion", f.getMetricsVersion())
                     .set("createdAt", f.getCreatedAt());
             ops.upsert(key, update);
             ids.add(f.getRegionCode() + '|' + f.getForecastTime() + '|' + f.getIssuedAt());
@@ -44,14 +45,15 @@ public class HourlyForecastRepositoryCustomImpl implements HourlyForecastReposit
     }
 
     @Override
-    public Optional<Instant> latestIssuedAt(String regionCode, String sourceType, String sourceCode) {
+    public Optional<LatestIssue> latestIssue(String regionCode, String sourceType, String sourceCode) {
         Query q = query(where("regionCode").is(regionCode)
                 .and("sourceType").is(sourceType)
                 .and("sourceCode").is(sourceCode))
                 .with(Sort.by(Sort.Direction.DESC, "issuedAt")).limit(1);
-        q.fields().include("issuedAt");
+        q.fields().include("issuedAt").include("metricsVersion");
         HourlyForecast one = mongoTemplate.findOne(q, HourlyForecast.class);
-        return one == null ? Optional.empty() : Optional.ofNullable(one.getIssuedAt());
+        return one == null || one.getIssuedAt() == null ? Optional.empty()
+                : Optional.of(new LatestIssue(one.getIssuedAt(), one.getMetricsVersion()));
     }
 
     @Override

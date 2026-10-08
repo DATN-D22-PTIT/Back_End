@@ -12,6 +12,13 @@ public final class CacheNames {
     public static final String LOCATIONS_SEARCH = "locations-search";
     public static final String LOCATIONS_RESOLVE = "locations-resolve";
 
+    /**
+     * Tiền tố khóa của ảnh chụp dự báo / đối chiếu (forecast-hourly, forecast-daily, forecast-compare). Đổi khi hình dạng
+     * ảnh chụp (HourlyForecastSnapshot, DailyForecastSnapshot, CompareSnapshot, WeatherMetrics, DailyMetrics) đổi: bản cũ
+     * còn trên cụm (do instance cũ ghi) nằm dưới khóa khác nên không bị đọc nhầm, tự hết hạn theo TTL.
+     */
+    public static final String SNAPSHOT_KEY_PREFIX = "v2:";
+
     private CacheNames() {
     }
 }

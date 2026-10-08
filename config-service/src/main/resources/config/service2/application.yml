@@ -77,16 +77,20 @@ app:
     max-hours: 72
     days-options: [7, 10]
     default-days: 7
+    forecast-days: 10
     hourly-cache-ttl: 15m
     daily-cache-ttl: 45m
     compare-cache-ttl: 30m
-    stale-after: 90m
-    refresh-window: 60m
+    # Tỉnh (mã 2 chữ số) / xã, phường (mã 5 chữ số); stale-after phải lớn hơn cửa sổ tương ứng.
+    refresh-window: 180m
+    commune-refresh-window: 360m
+    stale-after: 270m
+    commune-stale-after: 420m
     condition-window-start-hour: 6
     condition-window-end-hour: 18
     observation-enabled: ${FORECAST_OBSERVATION_ENABLED:true}
-    observation-cron: "0 10 * * * *"
-    observation-slot: 60m
+    observation-cron: "0 20 */6 * * *"
+    observation-slot: 6h
     observation-backfill-days: 2
     trend:
       temp-epsilon: 0.5
@@ -94,6 +98,14 @@ app:
       precip-epsilon: 0.1
       wind-epsilon: 0.5
       pressure-epsilon: 0.5
+    thunder:
+      cape-low: 300
+      cape-moderate: 1000
+      cape-high: 2500
+      cape-very-high: 3500
+      raise-one-lifted-index: -2
+      raise-two-lifted-index: -6
+      low-precipitation-probability: 0.2
   security:
     rate-limit:
       enabled: true

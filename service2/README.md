@@ -4,6 +4,9 @@ Tài liệu này dành cho người được giao làm service2: đã biết Spr
 Hiện service2 **mới là khung trống** (cổng 8082), chưa có nghiệp vụ. Khung này còn sót cấu hình SQL Server từ trước,
 nên phải sửa theo mục 2 trước khi viết code.
 
+> Cập nhật: module Dự báo (UC2.3–2.5, `/api/v1/forecast/**`) đã chạy; thông số Open-Meteo, đơn vị, API, lịch job và hạn mức
+> của phần này ở [mục 13](#13-module-dự-báo-m2-đã-triển-khai-thông-số-api-lịch--hạn-mức).
+
 Mọi quy ước dưới đây lấy từ code đang chạy của `service1`, `authen-service`, `hazelcast-service` và `commons`. Khi phân vân,
 mở file tương ứng trong service1 và làm giống vậy. Quy ước chung của cả backend: [`../README.md`](../README.md).
 
@@ -29,6 +32,7 @@ Tài liệu liên quan: [`../README.md`](../README.md) (quy ước, biến môi 
 10. [Test & chạy](#10-test--chạy)
 11. [API mà FE đang chờ](#11-api-mà-fe-đang-chờ)
 12. [Checklist trước khi tạo PR](#12-checklist-trước-khi-tạo-pr)
+13. [Module Dự báo (M2) đã triển khai: thông số, API, lịch & hạn mức](#13-module-dự-báo-m2-đã-triển-khai-thông-số-api-lịch--hạn-mức)
 
 ---
 
@@ -1717,3 +1721,151 @@ FE cần `regionName` (DB chỉ có `regionCode`). "Xóa" gợi ý là xóa bả
 **Git**
 - [ ] Mỗi chức năng một nhánh `feature/service2-<chức-năng>` tách từ `main`; PR vào `main`.
 - [ ] Không commit `.env`, secret, thư mục `target/`.
+
+---
+
+## 13. Module Dự báo (M2) đã triển khai: thông số, API, lịch & hạn mức
+
+Phần này mô tả code đang chạy của UC2.3–2.5 (`ForecastController`, `/api/v1/forecast/**`). Các mục 1–12 ở trên là hướng dẫn
+chung cho người làm service2.
+
+### 13.1 Luồng dữ liệu
+
+- Nguồn: Open-Meteo `/v1/forecast` (`client/OpenMeteoForecastClient`, `app.forecast.open-meteo-url`), `forecast_days` =
+  `app.forecast.forecast-days` (10), `wind_speed_unit=ms`, `timezone` = `app.forecast.timezone`.
+- Nạp theo yêu cầu (`ForecastIngestionServiceImpl.ensureFresh`): request `/hourly`, `/daily`, `/compare-yesterday` của một vùng
+  chỉ gọi Open-Meteo khi lượt phát hành mới nhất trong `hourly_forecasts` cũ hơn cửa sổ làm mới của vùng
+  (`component/ForecastRefreshPolicy`) **hoặc** thuộc phiên bản bộ chỉ số cũ (`metricsVersion` < `MetricsSchema.CURRENT_VERSION`).
+  Lượt mới: tính chỉ số thêm (`component/MetricsDerivation`), xóa lượt cũ cùng nguồn, upsert `hourly_forecasts` /
+  `daily_forecasts` (kèm `metricsVersion` = 2), làm mới ảnh chụp cache.
+- Cache Hazelcast (`forecast-hourly`, `forecast-daily`, `forecast-compare`) lưu JSON của `HourlyForecastSnapshot`,
+  `DailyForecastSnapshot`, `CompareSnapshot`; khóa có tiền tố `CacheNames.SNAPSHOT_KEY_PREFIX` (`v2:`). Đổi hình dạng ảnh chụp
+  thì tăng tiền tố: bản cũ (do instance cũ ghi) nằm dưới khóa khác nên không bị đọc, tự hết theo TTL. `GeoCache.getJson` vẫn
+  bỏ qua JSON không đọc được (không làm hỏng request).
+- Nguồn lỗi: trả bản đã lưu kèm `meta.stale = true` (bản cũ hơn `stale-after` / `commune-stale-after` cũng gắn `stale`).
+
+### 13.2 Biến Open-Meteo
+
+| Nhóm | Biến | Số biến |
+|---|---|---|
+| Giờ (`HOURLY_VARIABLES`) | temperature_2m, apparent_temperature, relative_humidity_2m, dew_point_2m, wet_bulb_temperature_2m, precipitation, rain, showers, snowfall, precipitation_probability, weather_code, is_day, pressure_msl, surface_pressure, cloud_cover, cloud_cover_low / _mid / _high, visibility, wind_speed_10m, wind_direction_10m, wind_gusts_10m, wind_speed_100m, wind_direction_100m, cape, lifted_index, convective_inhibition, freezing_level_height, boundary_layer_height, total_column_integrated_water_vapour, uv_index, uv_index_clear_sky, sunshine_duration, shortwave_radiation, direct_radiation, diffuse_radiation, et0_fao_evapotranspiration, vapour_pressure_deficit, soil_temperature_0cm, soil_moisture_0_to_1cm, soil_moisture_1_to_3cm | 41 |
+| Ngày (`DAILY_VARIABLES`) | weather_code, temperature_2m_max / _min / _mean, apparent_temperature_max / _min, sunrise, sunset, daylight_duration, sunshine_duration, uv_index_max, uv_index_clear_sky_max, precipitation_sum, rain_sum, showers_sum, snowfall_sum, precipitation_hours, precipitation_probability_max, wind_speed_10m_max, wind_gusts_10m_max, wind_direction_10m_dominant, shortwave_radiation_sum, et0_fao_evapotranspiration (không lấy relative_humidity_2m_mean: tự tính từ giờ) | 23 |
+| Archive (`ARCHIVE_VARIABLES`, quan trắc) | temperature_2m, apparent_temperature, relative_humidity_2m, dew_point_2m, precipitation, rain, showers, weather_code, is_day, pressure_msl, surface_pressure, cloud_cover, cloud_cover_low / _mid / _high, wind_speed_10m, wind_direction_10m, wind_gusts_10m, shortwave_radiation, et0_fao_evapotranspiration | 20 |
+
+Đã thử live (2026-10-07): mọi biến giờ / ngày có số liệu ở Hà Nội và Sa Pa; Archive chấp nhận `visibility`, `uv_index`,
+`precipitation_probability` nhưng trả toàn `null` (đơn vị `undefined`) nên đã bỏ khỏi `ARCHIVE_VARIABLES`.
+
+### 13.3 Chỉ số và đơn vị (`model/WeatherMetrics`, `model/DailyMetrics`, tên trường trong Mongo + cache)
+
+Chỉ số thiếu là `null`, không bao giờ thay bằng 0. Xác suất mưa đổi % → 0..1. Thời gian trả ISO-8601 kèm offset (`+07:00`).
+
+| Trường giờ (Mongo `metrics` / API `items[]`) | Nguồn | Đơn vị |
+|---|---|---|
+| `temp` / `temperature`, `feelsLike`, `dewPoint`, `wetBulb`, `soilTemperature` | temperature_2m, apparent_temperature, dew_point_2m, wet_bulb_temperature_2m, soil_temperature_0cm | °C |
+| `humidity`, `cloudCover`, `cloudCoverLow` / `Mid` / `High` | relative_humidity_2m, cloud_cover(_low/_mid/_high) | % |
+| `precipitation` / `precipitationMm`, `rain` / `rainMm`, `showers` / `showersMm` | precipitation (tổng), rain (mưa diện rộng, **ĐỔI**: trước trùng precipitation), showers (mưa rào) | mm |
+| `snowfall` / `snowfallCm` | snowfall | cm |
+| `precipitationProbability` | precipitation_probability | 0..1 |
+| `pressure` (**ĐỔI**: mực biển), `surfacePressure` | pressure_msl, surface_pressure | hPa |
+| `windSpeed`, `windGusts`, `windSpeed100m` | wind_speed_10m, wind_gusts_10m, wind_speed_100m | m/s |
+| `windDirection`, `windDirection100m` | wind_direction_10m / _100m (hướng gió thổi TỪ) | độ |
+| `visibility`, `freezingLevelHeight`, `boundaryLayerHeight`, `cloudBase` | visibility, freezing_level_height, boundary_layer_height, tính thêm | m |
+| `cape`, `convectiveInhibition` | cape, convective_inhibition | J/kg |
+| `liftedIndex` | lifted_index | (không đơn vị) |
+| `precipitableWater` | total_column_integrated_water_vapour | mm (= kg/m²) |
+| `uvIndex`, `uvIndexClearSky` | uv_index, uv_index_clear_sky | chỉ số |
+| `sunshineDuration` | sunshine_duration | s trong giờ |
+| `shortwaveRadiation`, `directRadiation`, `diffuseRadiation` | shortwave / direct / diffuse_radiation | W/m² |
+| `et0` | et0_fao_evapotranspiration | mm |
+| `vapourPressureDeficit` | vapour_pressure_deficit | kPa |
+| `soilMoisture`, `soilMoistureDeep` | soil_moisture_0_to_1cm, soil_moisture_1_to_3cm | m³/m³ |
+| `weatherCode` (API: `condition`), `isDay` | weather_code, is_day | mã WMO, bool |
+| `thunderRisk` | tính thêm (13.4) | `NONE` / `LOW` / `MODERATE` / `HIGH` / `VERY_HIGH` |
+
+Chỉ số ngày (ngày địa phương 00:00–24:00 theo `app.forecast.timezone`):
+
+| Trường ngày | Nguồn | Đơn vị |
+|---|---|---|
+| `tempMax`, `tempMin`, `tempMean`, `feelsLikeMax`, `feelsLikeMin` | temperature_2m_max / _min / _mean, apparent_temperature_max / _min | °C |
+| `sunrise`, `sunset` | sunrise, sunset (Mongo: date; API: ISO `+07:00`) | thời điểm |
+| `daylightDuration`, `sunshineDuration` | daylight_duration, sunshine_duration | s |
+| `uvIndexMax`, `uvIndexClearSkyMax` | uv_index_max, uv_index_clear_sky_max | chỉ số |
+| `precipitationSum`, `rainSum`, `showersSum` / `snowfallSum` | precipitation_sum, rain_sum, showers_sum / snowfall_sum | mm / cm |
+| `precipitationHours` | precipitation_hours | h |
+| `precipitationProbability` | precipitation_probability_max | 0..1 |
+| `windSpeedMax`, `windGustsMax` | wind_speed_10m_max, wind_gusts_10m_max | m/s |
+| `windDirectionDominant` | API trả trung bình vector của hướng gió giờ (thiếu giờ: wind_direction_10m_dominant) | độ |
+| `shortwaveRadiationSum`, `et0Sum` | shortwave_radiation_sum, et0_fao_evapotranspiration | MJ/m², mm |
+| `weatherCode` (API: `condition`) | trạng thái xuất hiện nhiều nhất 06–18 giờ (thiếu giờ: weather_code ngày) | mã WMO |
+| `humidityAvg` (**ĐỔI** nguồn), `humidityMin`, `humidityMax` | trung bình / thấp nhất / cao nhất độ ẩm giờ | % |
+| `windSpeedAvg` (**SỬA**: trước là gió lớn nhất) | trung bình tốc độ gió giờ | m/s |
+| `dewPointMean`, `pressureMean`, `pressureMin` | trung bình điểm sương; trung bình / thấp nhất áp suất mực biển | °C, hPa |
+| `cloudCoverMean`, `visibilityMin`, `capeMax` | trung bình mây; tầm nhìn thấp nhất; CAPE lớn nhất | %, m, J/kg |
+| `thunderRisk` | mức cao nhất trong các giờ của ngày | như giờ |
+| `moonPhase`, `moonIllumination`, `moonPhaseKey` (API: `moon { phase, illumination, key }`) | `util/AstronomyUtils` lúc 12:00 địa phương | 0..1, 0..1, enum |
+| `confidence` | chưa có nguồn | null |
+
+### 13.4 Chỉ số tính thêm
+
+- `cloudBase` (m) = 125 × (nhiệt độ − điểm sương), không âm (`util/MeteoUtils`).
+- `thunderRisk` (`component/ThunderRiskRules`, ngưỡng `app.forecast.thunder.*`): mức cơ sở theo CAPE (< 300 `NONE`, ≥ 300 `LOW`,
+  ≥ 1000 `MODERATE`, ≥ 2500 `HIGH`, ≥ 3500 `VERY_HIGH`); lifted index ≤ −2 nâng 1 mức, ≤ −6 nâng 2 mức (tối đa `VERY_HIGH`);
+  xác suất mưa < 0,2 thì tối đa `LOW`; mã WMO 95 ít nhất `HIGH`, 96 / 99 (dông kèm mưa đá) là `VERY_HIGH`. Thiếu CAPE và mã
+  không phải dông → `null`. Quan trắc (Archive không có CAPE) chỉ có `thunderRisk` khi mã là dông.
+- Mặt Trăng (`util/AstronomyUtils`): công thức rút gọn của Meeus (kinh độ hoàng đạo Mặt Trăng / Mặt Trời), sai số dưới 1 giờ
+  so với bảng pha 2026. `phase` 0..1 (0 trăng mới, 0,25 thượng huyền, 0,5 trăng tròn, 0,75 hạ huyền), `illumination` = tỉ lệ
+  đĩa sáng. `key`: `NEW` / `FIRST_QUARTER` / `FULL` / `LAST_QUARTER` chỉ gán cho ngày chứa đúng thời điểm của pha chính, các
+  ngày khác là `WAXING_CRESCENT` / `WAXING_GIBBOUS` / `WANING_GIBBOUS` / `WANING_CRESCENT`.
+
+### 13.5 API
+
+| Endpoint | Trả |
+|---|---|
+| `GET /api/v1/forecast/hourly?locationId=&date=&hours=` | `{ locationId, timezone, generatedAt, modelVersionId, source, items: [ ... ], meta }`. Mỗi `items[]`: `time, temperature, feelsLike, humidity, precipitationMm, precipitationProbability, cloudCover, windSpeed, windDirection, pressure, uvIndex, visibility, condition { code, description, icon }, isCurrent, isDay, dewPoint, wetBulb, rainMm, showersMm, snowfallCm, surfacePressure, cloudCoverLow, cloudCoverMid, cloudCoverHigh, cloudBase, windGusts, windSpeed100m, windDirection100m, cape, liftedIndex, convectiveInhibition, thunderRisk, freezingLevelHeight, boundaryLayerHeight, precipitableWater, uvIndexClearSky, sunshineDuration, shortwaveRadiation, directRadiation, diffuseRadiation, et0, vapourPressureDeficit, soilTemperature, soilMoisture, soilMoistureDeep` |
+| `GET /api/v1/forecast/daily?locationId=&days=7\|10` | `{ locationId, generatedAt, modelVersionId, source, items: [ ... ], meta }`. Mỗi `items[]`: `date, condition, tempMax, tempMin, precipitationProbability, humidityAvg, windSpeedAvg, windDirectionDominant, confidence, tempMean, feelsLikeMax, feelsLikeMin, precipitationSum, rainSum, showersSum, snowfallSum, precipitationHours, windSpeedMax, windGustsMax, uvIndexMax, uvIndexClearSkyMax, sunrise, sunset, daylightDuration, sunshineDuration, shortwaveRadiationSum, et0Sum, humidityMin, humidityMax, dewPointMean, pressureMean, pressureMin, cloudCoverMean, visibilityMin, capeMax, thunderRisk, moon { phase, illumination, key }` |
+| `GET /api/v1/forecast/compare-yesterday?locationId=` | Như cũ: `metrics[]` gồm `TEMP_AVG, TEMP_MAX, TEMP_MIN, HUMIDITY_AVG, PRECIP_TOTAL, WIND_SPEED_AVG, PRESSURE_AVG`; `PRESSURE_AVG` là áp suất mực biển ở cả hai phía. Quan trắc / dự báo thuộc phiên bản 1 (áp suất mặt đất) không được dùng cho `PRESSURE_AVG` (giá trị phía đó `null`) |
+
+Tương thích ngược: giữ nguyên tên + ý nghĩa các trường cũ, trừ `pressure` (nay là mực biển) và `windSpeedAvg` / `humidityAvg`
+(nay là trung bình giờ). service1 (`ForecastServiceClient`) đọc thêm `dewPoint`, `thunderRisk`, `cape`, `snowfallCm`, `windGusts`.
+
+### 13.6 Phiên bản bộ chỉ số (`constant/MetricsSchema`)
+
+Document của `hourly_forecasts`, `daily_forecasts`, `observed_weather_history` có `metricsVersion` (thiếu = 1: 15 chỉ số,
+`pressure` là áp suất mặt đất). Phiên bản hiện hành 2. Dự báo phiên bản cũ bị nạp lại ở request đầu tiên sau khi triển khai
+(dù còn trong cửa sổ làm mới); quan trắc được ghi đè ở lượt job kế tiếp.
+
+### 13.7 Job quan trắc
+
+`ObservationScheduler` (`app.forecast.observation-cron` = `0 20 */6 * * *`: 00:20, 06:20, 12:20, 18:20 giờ VN;
+`observation-slot` = 6h, khóa `job_locks` tên `forecast-observation`): với 34 tỉnh (tâm tỉnh) gọi Archive cho
+`observation-backfill-days` (2) ngày trước tới hết hôm nay, **ghi đè** các giờ đã lưu trong `observed_weather_history`
+(`ObservedWeatherHistoryRepositoryCustom.replaceHourly`: một bulk có thứ tự xóa đúng các mốc rồi chèn; time-series không có
+upsert, MongoDB ≥ 7 cho phép xóa theo trường thời gian). Mốc Archive chưa có số liệu (mọi chỉ số cốt lõi null) không ghi đè
+bản đã lưu. Archive trả cả giờ còn lại của hôm nay (số liệu mô hình), các lượt sau sẽ hiệu chỉnh.
+
+### 13.8 Tham số (`AppProperties.Forecast`, `app.forecast.*`, cả hai yml)
+
+| Khóa | Mặc định | Ý nghĩa |
+|---|---|---|
+| `forecast-days` | 10 | `forecast_days` gửi Open-Meteo |
+| `refresh-window` / `stale-after` | 180m / 270m | Tỉnh (mã 2 chữ số): khoảng tối thiểu giữa hai lượt gọi / quá hạn thì `meta.stale` |
+| `commune-refresh-window` / `commune-stale-after` | 360m / 420m | Xã, phường (mã 5 chữ số) |
+| `observation-cron` / `observation-slot` | `0 20 */6 * * *` / 6h | Job quan trắc; slot phải bằng chu kỳ cron |
+| `observation-backfill-days` | 2 | Số ngày trước hôm nay được nạp lại / ghi đè |
+| `thunder.cape-low` / `cape-moderate` / `cape-high` / `cape-very-high` | 300 / 1000 / 2500 / 3500 | Ngưỡng CAPE (J/kg) |
+| `thunder.raise-one-lifted-index` / `raise-two-lifted-index` | −2 / −6 | Lifted index nâng 1 / 2 mức |
+| `thunder.low-precipitation-probability` | 0.2 | Xác suất mưa (0..1) dưới mức này thì tối đa `LOW` |
+| `hourly-cache-ttl` / `daily-cache-ttl` / `compare-cache-ttl` | 15m / 45m / 30m | TTL ảnh chụp trên Hazelcast |
+
+### 13.9 Hạn mức Open-Meteo của service2
+
+Gói miễn phí: 10.000 lượt/ngày; một lượt = 1 điểm × tối đa 10 biến × tối đa 14 ngày, vượt thì tính phân số (theo số biến).
+
+| Việc | Cách tính | Lượt/ngày |
+|---|---|---|
+| Dự báo 34 tỉnh | 1 lượt nạp = (41 + 23) / 10 = 6,4 lượt; service1 đọc `/hourly` của cả 34 tỉnh mỗi giờ nên mỗi tỉnh nạp lại tối đa 24 h / 180m = 8 lần | ≤ 34 × 8 × 6,4 ≈ **1.741** |
+| Dự báo xã / phường (chỉ khi có người xem) | ≤ 24 h / 360m = 4 lần × 6,4 = 25,6 lượt cho mỗi xã được xem trong ngày | 25,6 × N (N = 30 xã ≈ **768**) |
+| Quan trắc 34 tỉnh | 20 biến, 3 ngày → 2 lượt / tỉnh / lần chạy, 4 lần / ngày | 34 × 2 × 4 = **272** |
+| Tổng service2 | | ≈ 2.013 + 25,6 × N (N = 30 → ≈ 2.781) |
+
+Thiếu hạn mức thì tăng `commune-refresh-window` trước (xã chỉ có người xem lẻ tẻ), sau đó `refresh-window`.

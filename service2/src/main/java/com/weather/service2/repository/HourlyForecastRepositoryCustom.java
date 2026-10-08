@@ -12,9 +12,16 @@ public interface HourlyForecastRepositoryCustom {
     /** Upsert theo khóa unique (regionCode, forecastTime, issuedAt, sourceType, sourceCode, modelVersionId). */
     BulkResult upsertAll(List<HourlyForecast> forecasts);
 
-    /** issuedAt mới nhất của một nguồn cho vùng (dùng để biết dữ liệu còn mới hay không). */
-    Optional<Instant> latestIssuedAt(String regionCode, String sourceType, String sourceCode);
+    /**
+     * Lượt phát hành mới nhất của một nguồn cho vùng (issuedAt + metricsVersion, projection): dùng để biết dữ liệu còn mới
+     * và đúng phiên bản bộ chỉ số hay không.
+     */
+    Optional<LatestIssue> latestIssue(String regionCode, String sourceType, String sourceCode);
 
     /** Xóa dự báo cũ của một nguồn (issuedAt < before) để giữ collection gọn sau mỗi lượt nạp. */
     long deleteOlderThan(String regionCode, String sourceType, String sourceCode, Instant before);
+
+    /** Lượt phát hành mới nhất: metricsVersion null = phiên bản 1 (constant/MetricsSchema). */
+    record LatestIssue(Instant issuedAt, Integer metricsVersion) {
+    }
 }

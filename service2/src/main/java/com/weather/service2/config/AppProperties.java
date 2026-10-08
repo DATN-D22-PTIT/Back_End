@@ -73,16 +73,28 @@ public class AppProperties {
         private Duration hourlyCacheTtl = Duration.ofMinutes(15);
         private Duration dailyCacheTtl = Duration.ofMinutes(45);
         private Duration compareCacheTtl = Duration.ofMinutes(30);
-        private Duration staleAfter = Duration.ofMinutes(90);
-        /** Khoảng tối thiểu giữa hai lượt gọi Open-Meteo cho cùng một vùng (dự báo). */
-        private Duration refreshWindow = Duration.ofMinutes(60);
+        /** Số ngày dự báo lấy từ Open-Meteo (forecast_days; tối đa của days-options). */
+        private int forecastDays = 10;
+        /**
+         * Tỉnh (mã 2 chữ số): bản dự báo cũ hơn khoảng này (nạp lại thất bại) thì trả kèm meta.stale = true.
+         * Phải lớn hơn refresh-window.
+         */
+        private Duration staleAfter = Duration.ofMinutes(270);
+        /** Như stale-after, cho xã / phường (mã 5 chữ số). Phải lớn hơn commune-refresh-window. */
+        private Duration communeStaleAfter = Duration.ofMinutes(420);
+        /** Tỉnh: khoảng tối thiểu giữa hai lượt gọi Open-Meteo cho cùng một vùng (dự báo). */
+        private Duration refreshWindow = Duration.ofMinutes(180);
+        /** Xã / phường: khoảng tối thiểu giữa hai lượt gọi Open-Meteo (nhiều điểm, ít người xem nên thưa hơn tỉnh). */
+        private Duration communeRefreshWindow = Duration.ofMinutes(360);
         private int conditionWindowStartHour = 6;
         private int conditionWindowEndHour = 18;
         private boolean observationEnabled = true;
-        private String observationCron = "0 10 * * * *";
-        private Duration observationSlot = Duration.ofMinutes(60);
+        /** Job quan trắc mỗi 6 giờ (phút 20); observation-slot phải bằng chu kỳ cron. */
+        private String observationCron = "0 20 */6 * * *";
+        private Duration observationSlot = Duration.ofHours(6);
         private int observationBackfillDays = 2;
         private Trend trend = new Trend();
+        private Thunder thunder = new Thunder();
         /** Rate limiter + circuit breaker cho Open-Meteo (gọi nguồn ngoài). */
         private int requestsPerSecond = 5;
         private CircuitBreakerProps circuitBreaker = new CircuitBreakerProps();
@@ -98,6 +110,23 @@ public class AppProperties {
         private float slowCallRateThreshold = 80;
         private Duration waitDurationInOpenState = Duration.ofSeconds(60);
         private int permittedNumberOfCallsInHalfOpenState = 2;
+    }
+
+    /**
+     * Ngưỡng heuristic nguy cơ dông theo giờ (thunderRisk): CAPE (J/kg) cho mức cơ sở LOW / MODERATE / HIGH / VERY_HIGH
+     * (dưới cape-low: NONE); lifted index (LI) càng âm khí quyển càng bất ổn: LI ≤ raise-one-lifted-index nâng 1 mức,
+     * ≤ raise-two-lifted-index nâng 2 mức (tối đa VERY_HIGH); xác suất mưa (0..1) dưới low-precipitation-probability thì tối
+     * đa LOW. Mã thời tiết WMO 95 (dông) nâng ít nhất HIGH, 96 / 99 (dông kèm mưa đá) là VERY_HIGH.
+     */
+    @Data
+    public static class Thunder {
+        private double capeLow = 300;
+        private double capeModerate = 1000;
+        private double capeHigh = 2500;
+        private double capeVeryHigh = 3500;
+        private double raiseOneLiftedIndex = -2;
+        private double raiseTwoLiftedIndex = -6;
+        private double lowPrecipitationProbability = 0.2;
     }
 
     /** Ngưỡng epsilon xác định trend FLAT theo từng chỉ số (UC2.5). */

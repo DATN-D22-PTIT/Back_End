@@ -4,6 +4,7 @@ import com.weather.service2.constant.ForecastSources;
 import com.weather.service2.model.ObservedWeatherHistory;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.mongodb.core.BulkOperations;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 
@@ -32,6 +33,21 @@ public class ObservedWeatherHistoryRepositoryCustomImpl implements ObservedWeath
             return;
         }
         mongoTemplate.insert(records, ObservedWeatherHistory.class);
+    }
+
+    @Override
+    public int replaceHourly(String regionCode, List<ObservedWeatherHistory> records) {
+        if (records == null || records.isEmpty()) {
+            return 0;
+        }
+        List<Instant> times = records.stream().map(ObservedWeatherHistory::getObservedAt).distinct().toList();
+        Query existing = query(where("meta.regionCode").is(regionCode)
+                .and("meta.granularity").is(ForecastSources.GRANULARITY_HOURLY)
+                .and("observedAt").in(times));
+        BulkOperations ops = mongoTemplate.bulkOps(BulkOperations.BulkMode.ORDERED, ObservedWeatherHistory.class);
+        ops.remove(existing);
+        ops.insert(records);
+        return ops.execute().getInsertedCount();
     }
 
     @Override

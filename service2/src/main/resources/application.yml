@@ -85,7 +85,7 @@ app:
   forecast:
     open-meteo-url: https://api.open-meteo.com/v1/forecast
     archive-url: https://archive-api.open-meteo.com/v1/archive
-    timezone: Asia/Ho_Chi_Minh
+    timezone: ${FORECAST_TIMEZONE:Asia/Ho_Chi_Minh}
     timeout: 10s
     connect-timeout: 3000ms
     retries: 2
@@ -106,21 +106,27 @@ app:
     # Dự báo ngày: chỉ nhận 7 hoặc 10.
     days-options: [7, 10]
     default-days: 7
+    # Số ngày dự báo lấy từ Open-Meteo (forecast_days).
+    forecast-days: 10
     # TTL cache Hazelcast theo UC2.3 (10-15') và UC2.4 (30-60').
     hourly-cache-ttl: 15m
     daily-cache-ttl: 45m
     compare-cache-ttl: 30m
-    # Nguồn lỗi và còn cache cũ -> trả cache cũ kèm meta.stale=true.
-    stale-after: 90m
-    # Khoảng tối thiểu giữa hai lượt gọi Open-Meteo cho cùng một vùng.
-    refresh-window: 60m
+    # Khoảng tối thiểu giữa hai lượt gọi Open-Meteo cho cùng một vùng: tỉnh (mã 2 chữ số) / xã, phường (mã 5 chữ số).
+    # Một lượt dự báo = 41 biến giờ + 23 biến ngày = 6,4 lượt hạn mức Open-Meteo (xem service2/README.md, mục 13).
+    refresh-window: 180m
+    commune-refresh-window: 360m
+    # Bản dự báo cũ hơn khoảng này (nạp lại thất bại) -> trả bản cũ kèm meta.stale=true. Phải lớn hơn cửa sổ tương ứng.
+    stale-after: 270m
+    commune-stale-after: 420m
     # Trạng thái đại diện trong ngày: lấy trạng thái xuất hiện nhiều nhất trong khung giờ này.
     condition-window-start-hour: 6
     condition-window-end-hour: 18
     # Job quan trắc (UC2.5): ghi observed_weather_history từ Open-Meteo Archive. Nhiều instance khóa qua job_locks.
     observation-enabled: ${FORECAST_OBSERVATION_ENABLED:true}
-    observation-cron: "0 10 * * * *"
-    observation-slot: 60m
+    # Mỗi 6 giờ (00:20, 06:20, 12:20, 18:20 giờ VN); observation-slot phải bằng chu kỳ cron. Mỗi lượt ghi đè các giờ đã lưu.
+    observation-cron: "0 20 */6 * * *"
+    observation-slot: 6h
     # Số ngày gần nhất nạp lại quan trắc (bao gồm hôm qua) để đối chiếu.
     observation-backfill-days: 2
     # Ngưỡng epsilon xác định trend FLAT theo từng chỉ số.
@@ -130,6 +136,16 @@ app:
       precip-epsilon: 0.1
       wind-epsilon: 0.5
       pressure-epsilon: 0.5
+    # Heuristic nguy cơ dông theo giờ (thunderRisk): mức cơ sở theo CAPE (J/kg); lifted index ≤ raise-one / raise-two nâng
+    # 1 / 2 mức; xác suất mưa (0..1) dưới low-precipitation-probability thì tối đa LOW; mã WMO 95 ≥ HIGH, 96/99 = VERY_HIGH.
+    thunder:
+      cape-low: 300
+      cape-moderate: 1000
+      cape-high: 2500
+      cape-very-high: 3500
+      raise-one-lifted-index: -2
+      raise-two-lifted-index: -6
+      low-precipitation-probability: 0.2
 
   security:
     # Rate limit endpoint public theo IP (search / resolve / forecast).

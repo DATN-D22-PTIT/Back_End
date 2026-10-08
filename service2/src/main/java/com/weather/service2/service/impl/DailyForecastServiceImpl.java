@@ -2,6 +2,7 @@ package com.weather.service2.service.impl;
 
 import com.weather.commons.exception.AppException;
 import com.weather.service2.component.DailyConditionReducer;
+import com.weather.service2.component.ForecastRefreshPolicy;
 import com.weather.service2.config.AppProperties;
 import com.weather.service2.dto.response.DailyForecastResponse;
 import com.weather.service2.dto.response.ForecastMeta;
@@ -38,6 +39,7 @@ public class DailyForecastServiceImpl implements DailyForecastService {
     private final ForecastIngestionService ingestion;
     private final ForecastSnapshotService snapshots;
     private final DailyConditionReducer conditionReducer;
+    private final ForecastRefreshPolicy refreshPolicy;
     private final ForecastMapper mapper;
     private final AppProperties props;
 
@@ -73,16 +75,7 @@ public class DailyForecastServiceImpl implements DailyForecastService {
             DailyMetrics m = e.metrics();
             Integer conditionCode = representativeCondition(hourly, date, zone, m);
             Double dominantWind = dominantWind(hourly, date, zone, m);
-            items.add(new DailyForecastResponse.DailyItem(
-                    e.date(),
-                    mapper.condition(conditionCode),
-                    m == null ? null : m.tempMax(),
-                    m == null ? null : m.tempMin(),
-                    m == null ? null : m.precipitationProbability(),
-                    m == null ? null : m.humidityAvg(),
-                    m == null ? null : m.windSpeedAvg(),
-                    dominantWind,
-                    m == null ? null : m.confidence()));
+            items.add(mapper.toDailyItem(e, conditionCode, dominantWind, zone));
         }
 
         List<String> warnings = new ArrayList<>();
@@ -91,7 +84,7 @@ public class DailyForecastServiceImpl implements DailyForecastService {
         } else if (availableDays < requested) {
             warnings.add("FORECAST_RANGE_LIMITED");
         }
-        boolean stale = (upstreamFailed && !daily.items().isEmpty()) || isStale(daily, Instant.now());
+        boolean stale = (upstreamFailed && !daily.items().isEmpty()) || isStale(locationId, daily, Instant.now());
         ForecastMeta meta = new ForecastMeta(null, null, requested, availableDays, warnings, stale ? true : null);
         return mapper.toDaily(daily, items, zone, meta);
     }
@@ -138,8 +131,8 @@ public class DailyForecastServiceImpl implements DailyForecastService {
         return vector != null ? vector : (m == null ? null : m.windDirectionDominant());
     }
 
-    private boolean isStale(DailyForecastSnapshot snapshot, Instant now) {
+    private boolean isStale(String locationId, DailyForecastSnapshot snapshot, Instant now) {
         return snapshot.generatedAt() != null
-                && snapshot.generatedAt().isBefore(now.minus(props.getForecast().getStaleAfter()));
+                && snapshot.generatedAt().isBefore(now.minus(refreshPolicy.staleAfter(locationId)));
     }
 }

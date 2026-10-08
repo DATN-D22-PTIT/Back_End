@@ -36,6 +36,9 @@ public class HourlyForecast {
 
     private WeatherMetrics metrics;
 
+    /** Phiên bản bộ chỉ số (constant/MetricsSchema); thiếu = phiên bản 1 (pressure là áp suất mặt đất). */
+    private Integer metricsVersion;
+
     private String sourceType;
 
     private String sourceCode;

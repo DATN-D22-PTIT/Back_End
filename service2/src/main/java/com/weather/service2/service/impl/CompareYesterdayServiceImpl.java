@@ -5,6 +5,7 @@ import com.weather.service2.cache.GeoCache;
 import com.weather.service2.config.AppProperties;
 import com.weather.service2.constant.CacheNames;
 import com.weather.service2.constant.ComparisonMetrics;
+import com.weather.service2.constant.MetricsSchema;
 import com.weather.service2.dto.response.CompareYesterdayResponse;
 import com.weather.service2.dto.response.ForecastMeta;
 import com.weather.service2.mapper.ForecastMapper;
@@ -33,7 +34,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 
-/** UC2.5. */
+/**
+ * UC2.5: quan trắc hôm qua (observed_weather_history) so với dự báo giờ hôm nay. Áp suất là áp suất mực biển ở cả hai phía;
+ * bản ghi phiên bản bộ chỉ số cũ (áp suất mặt đất) không được dùng cho PRESSURE_AVG.
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -58,7 +62,7 @@ public class CompareYesterdayServiceImpl implements CompareYesterdayService {
         LocalDate today = TimeUtils.date(Instant.now(), zone);
         LocalDate yesterday = today.minusDays(1);
 
-        String key = "c:" + locationId + ':' + today;
+        String key = CacheNames.SNAPSHOT_KEY_PREFIX + "c:" + locationId + ':' + today;
         Optional<CompareSnapshot> cached = cache.getJson(CacheNames.COMPARE, key, CompareSnapshot.class);
         CompareSnapshot snapshot = cached.orElseGet(() -> build(boundary, locationId, today, yesterday, zone));
         cache.putJson(CacheNames.COMPARE, key, snapshot, props.getForecast().getCompareCacheTtl());
@@ -79,16 +83,23 @@ public class CompareYesterdayServiceImpl implements CompareYesterdayService {
         }
 
         List<ObservedWeatherHistory> yObserved = observedFor(locationId, boundary, yesterday, today);
-        List<HourlyForecastSnapshot.Entry> todayForecast = forecastOfDay(locationId, today, zone);
+        HourlyForecastSnapshot forecast = snapshots.hourly(locationId);
+        List<HourlyForecastSnapshot.Entry> todayForecast = forecastOfDay(forecast, today, zone);
         boolean observedToday = !observedFor(locationId, boundary, today, today.plusDays(1)).isEmpty();
 
         List<WeatherMetrics> yMetrics = yObserved.stream().map(ObservedWeatherHistory::getMetrics).filter(m -> m != null).toList();
         List<WeatherMetrics> tMetrics = todayForecast.stream().map(HourlyForecastSnapshot.Entry::metrics).filter(m -> m != null).toList();
+        // Áp suất chỉ so khi cả hai phía là áp suất mực biển (phiên bản bộ chỉ số hiện hành); bản phiên bản 1 là áp suất
+        // mặt đất (vùng núi thấp hơn hàng trăm hPa) nên bị bỏ khỏi chỉ số PRESSURE_AVG.
+        List<WeatherMetrics> yPressure = yObserved.stream()
+                .filter(h -> h.getMetrics() != null && MetricsSchema.isCurrent(h.getMetricsVersion()))
+                .map(ObservedWeatherHistory::getMetrics).toList();
+        List<WeatherMetrics> tPressure = MetricsSchema.isCurrent(forecast.metricsVersion()) ? tMetrics : List.of();
 
         boolean available = !yMetrics.isEmpty() && !tMetrics.isEmpty();
         String basis = observedToday ? "MIXED" : "FORECAST";
         List<CompareSnapshot.Metric> metrics = available
-                ? buildMetrics(yMetrics, tMetrics)
+                ? buildMetrics(yMetrics, tMetrics, yPressure, tPressure)
                 : List.of();
         return new CompareSnapshot(locationId, yesterday.toString(), today.toString(), basis, available, null, metrics);
     }
@@ -106,8 +117,7 @@ public class CompareYesterdayServiceImpl implements CompareYesterdayService {
         return historyRepository.findHourly(boundary.getParentCode(), start, end);
     }
 
-    private List<HourlyForecastSnapshot.Entry> forecastOfDay(String regionCode, LocalDate date, ZoneId zone) {
-        HourlyForecastSnapshot snapshot = snapshots.hourly(regionCode);
+    private List<HourlyForecastSnapshot.Entry> forecastOfDay(HourlyForecastSnapshot snapshot, LocalDate date, ZoneId zone) {
         Instant from = TimeUtils.startOfDay(date, zone);
         Instant to = TimeUtils.startOfDay(date.plusDays(1), zone);
         return snapshot.items().stream()
@@ -115,7 +125,8 @@ public class CompareYesterdayServiceImpl implements CompareYesterdayService {
                 .toList();
     }
 
-    private List<CompareSnapshot.Metric> buildMetrics(List<WeatherMetrics> y, List<WeatherMetrics> t) {
+    private List<CompareSnapshot.Metric> buildMetrics(List<WeatherMetrics> y, List<WeatherMetrics> t,
+                                                      List<WeatherMetrics> yPressure, List<WeatherMetrics> tPressure) {
         AppProperties.Trend eps = props.getForecast().getTrend();
         List<CompareSnapshot.Metric> out = new ArrayList<>();
         add(out, ComparisonMetrics.TEMP_AVG, "°C", y, t, WeatherMetrics::temp, MetricAgg.AVG, eps.getTempEpsilon());
@@ -124,7 +135,8 @@ public class CompareYesterdayServiceImpl implements CompareYesterdayService {
         add(out, ComparisonMetrics.HUMIDITY_AVG, "%", y, t, WeatherMetrics::humidity, MetricAgg.AVG, eps.getHumidityEpsilon());
         add(out, ComparisonMetrics.PRECIP_TOTAL, "mm", y, t, WeatherMetrics::precipitation, MetricAgg.SUM, eps.getPrecipEpsilon());
         add(out, ComparisonMetrics.WIND_SPEED_AVG, "m/s", y, t, WeatherMetrics::windSpeed, MetricAgg.AVG, eps.getWindEpsilon());
-        add(out, ComparisonMetrics.PRESSURE_AVG, "hPa", y, t, WeatherMetrics::pressure, MetricAgg.AVG, eps.getPressureEpsilon());
+        add(out, ComparisonMetrics.PRESSURE_AVG, "hPa", yPressure, tPressure, WeatherMetrics::pressure, MetricAgg.AVG,
+                eps.getPressureEpsilon());
         return out;
     }
 
