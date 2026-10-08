@@ -96,15 +96,44 @@ function define(name, validator, indexes = [], extraOptions = {}) {
   summary.push({ name, state, ts: !!extraOptions.timeseries, indexes: target.getCollection(name).getIndexes().map(i => i.name) });
 }
 
-// Bộ chỉ số thời tiết dùng chung (current / grid / forecast / history). Cho phép thêm trường khác.
+// Bộ chỉ số thời tiết dùng chung (current / grid / forecast / history). Cho phép thêm trường khác; danh sách dưới đây là tài
+// liệu của mọi tên trường đang dùng (đơn vị theo service ghi: service1 gió km/h, tầm nhìn km; service2 gió m/s, tầm nhìn m).
+const METRIC_NUMBERS = [
+  // Chung (service1 region_weather_current / weather_grid_data / weather_grid_forecast, service2 hourly_forecasts ...)
+  'temp', 'feelsLike', 'humidity', 'cloudCover', 'windSpeed', 'windDirection', 'windGusts', 'precipitation',
+  'precipitationProbability', 'rain', 'pressure', 'uvIndex', 'visibility', 'weatherCode', 'dewPoint', 'cape',
+  // service2 theo giờ (metricsVersion 2: pressure = pressure_msl, rain = biến rain riêng)
+  'wetBulb', 'showers', 'snowfall', 'surfacePressure', 'cloudCoverLow', 'cloudCoverMid', 'cloudCoverHigh', 'cloudBase',
+  'windSpeed100m', 'windDirection100m', 'liftedIndex', 'convectiveInhibition', 'freezingLevelHeight',
+  'boundaryLayerHeight', 'precipitableWater', 'uvIndexClearSky', 'sunshineDuration', 'shortwaveRadiation',
+  'directRadiation', 'diffuseRadiation', 'et0', 'vapourPressureDeficit', 'soilTemperature', 'soilMoisture',
+  'soilMoistureDeep',
+  // service2 theo ngày (daily_forecasts)
+  'tempMax', 'tempMin', 'tempMean', 'feelsLikeMax', 'feelsLikeMin', 'humidityAvg', 'humidityMin', 'humidityMax',
+  'windSpeedAvg', 'windSpeedMax', 'windGustsMax', 'windDirectionDominant', 'uvIndexMax', 'uvIndexClearSkyMax',
+  'precipitationSum', 'rainSum', 'showersSum', 'snowfallSum', 'precipitationHours', 'daylightDuration',
+  'shortwaveRadiationSum', 'et0Sum', 'dewPointMean', 'pressureMean', 'pressureMin', 'cloudCoverMean', 'visibilityMin',
+  'capeMax', 'confidence', 'moonPhase', 'moonIllumination'
+];
+const THUNDER_RISK = enumOf(['NONE', 'LOW', 'MODERATE', 'HIGH', 'VERY_HIGH'], true);
 const METRICS = {
   bsonType: 'object',
   properties: Object.fromEntries(
-    ['temp', 'feelsLike', 'humidity', 'cloudCover', 'windSpeed', 'windDirection', 'windGusts', 'precipitation',
-      'rain', 'pressure', 'uvIndex', 'weatherCode'].map(k => [k, { bsonType: NUM_N }])
-      .concat([['isDay', { bsonType: ['bool', 'int', 'null'] }]])
+    METRIC_NUMBERS.map(k => [k, { bsonType: NUM_N }])
+      .concat([
+        ['isDay', { bsonType: ['bool', 'int', 'null'] }],
+        // Mức nguy cơ dông của service2 (giờ; ngày = mức cao nhất trong ngày)
+        ['thunderRisk', THUNDER_RISK],
+        ['moonPhaseKey', enumOf(['NEW', 'WAXING_CRESCENT', 'FIRST_QUARTER', 'WAXING_GIBBOUS', 'FULL', 'WANING_GIBBOUS',
+          'LAST_QUARTER', 'WANING_CRESCENT'], true)],
+        ['sunrise', DATE_N],
+        ['sunset', DATE_N]
+      ])
   )
 };
+// Phiên bản bộ chỉ số của service2 (hourly_forecasts, daily_forecasts, observed_weather_history): 2 = pressure là áp suất
+// mực nước biển (pressure_msl); thiếu = phiên bản 1 (pressure là áp suất bề mặt).
+const METRICS_VERSION = { bsonType: ['int', 'long', 'null'], minimum: 1 };
 
 // ======================= Ranh giới hành chính & vùng khí tượng =======================
 
@@ -273,12 +302,165 @@ define('grid_points', schema(['location'], {
 
 // Time-series, tự xóa sau 30 ngày. MongoDB không cho gắn validator vào time-series nên không có $jsonSchema.
 // { observedAt: date, meta: { gridId: "<lat>,<lon>", sourceCode }, metrics: { temp, cloudCover, windSpeed, ... } }
+// service1 ghi giá trị giờ hiện tại của dự báo lưới (job 3 giờ, observedAt = đầu giờ).
 define('weather_grid_data', null, [
   [{ 'meta.gridId': 1, observedAt: -1 }, { name: 'ix_grid_data_point_time' }]
 ], {
   timeseries: { timeField: 'observedAt', metaField: 'meta', granularity: 'minutes' },
   expireAfterSeconds: 2592000
 });
+
+// Dự báo 48 giờ theo giờ của điểm lưới (pointId = "<lat>,<lon>", kind GRID) và 34 điểm tỉnh (pointId = mã tỉnh, kind
+// PROVINCE): service1 job 3 giờ (16 biến: temp, feelsLike, humidity, dewPoint, precipitation, precipitationProbability,
+// cloudCover, windSpeed km/h, windDirection, windGusts km/h, pressure hPa MSL, visibility km, uvIndex, cape, weatherCode,
+// isDay), upsert theo (pointId, time). Tự xóa khi giờ dự báo đã qua 1 ngày.
+define('weather_grid_forecast', schema(['pointId', 'kind', 'time', 'issuedAt', 'metrics'], {
+  pointId: { bsonType: 'string', minLength: 1 },
+  kind: enumOf(['GRID', 'PROVINCE']),
+  time: DATE,
+  issuedAt: DATE,
+  metrics: METRICS
+}), [
+  [{ pointId: 1, time: 1 }, { name: 'ux_grid_forecast_point_time', unique: true }],
+  [{ time: 1 }, { name: 'ttl_grid_forecast_time', expireAfterSeconds: 86400 }],
+  [{ issuedAt: -1 }, { name: 'ix_grid_forecast_issued' }]
+]);
+
+// ======================= Biển, bão, lũ sông (service1) =======================
+
+// Dự báo biển (Open-Meteo Marine) của một điểm, _id = mã điểm của app.marine.points ("coast-<mã tỉnh>" ngoài khơi tỉnh ven
+// biển, "hoang-sa", "truong-sa", "tonkin-gulf"...). Job 3 giờ ghi đè cả bản ghi (7 ngày theo giờ + theo ngày); tự xóa khi
+// issuedAt quá 2 ngày. Đơn vị: sóng m, chu kỳ s, hướng độ, nhiệt độ nước °C, dòng chảy m/s, mực nước m.
+const MARINE_HOUR = {
+  bsonType: 'object',
+  required: ['time'],
+  properties: Object.fromEntries([['time', DATE]].concat(
+    ['waveHeight', 'waveDirection', 'wavePeriod', 'windWaveHeight', 'swellWaveHeight', 'swellWaveDirection', 'swellWavePeriod',
+      'seaSurfaceTemperature', 'currentVelocity', 'currentDirection', 'seaLevel'].map(k => [k, { bsonType: NUM_N }])))
+};
+const DATE_TEXT = { bsonType: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' };
+define('marine_forecasts', schema(['kind', 'lat', 'lon', 'issuedAt', 'hourly'], {
+  _id: { bsonType: 'string', minLength: 1 },
+  provinceCode: STR_N,
+  kind: enumOf(['COAST', 'SEA']),
+  lat: { bsonType: NUM },
+  lon: { bsonType: NUM },
+  gridLat: { bsonType: NUM_N },
+  gridLon: { bsonType: NUM_N },
+  issuedAt: DATE,
+  hourly: { bsonType: 'array', items: MARINE_HOUR },
+  daily: {
+    bsonType: 'array',
+    items: {
+      bsonType: 'object',
+      required: ['date'],
+      properties: {
+        date: DATE_TEXT,
+        waveHeightMax: { bsonType: NUM_N },
+        waveDirectionDominant: { bsonType: NUM_N },
+        wavePeriodMax: { bsonType: NUM_N }
+      }
+    }
+  }
+}), [
+  [{ provinceCode: 1 }, { name: 'ix_marine_province' }],
+  [{ issuedAt: 1 }, { name: 'ttl_marine_issued', expireAfterSeconds: 172800 }]
+]);
+
+// Bão / áp thấp nhiệt đới từ GDACS (EC-JRC/UN), _id = eventid của GDACS. Job 30 phút ghi đè cả bản ghi các cơn có đường đi qua
+// 95-140°E, 0-30°N, còn hoạt động hoặc tan chưa quá 7 ngày. Gió km/h (gió duy trì), khoảng cách km, thời gian UTC.
+// category theo thang Việt Nam (gió duy trì lớn nhất đã đạt). Điểm đường đi có thêm distanceKm (tới đất liền VN / Hoàng Sa /
+// Trường Sa), inEastSea, regionCodes (tỉnh ven biển gần) cho cảnh báo STORM. Tự xóa khi updatedAt quá 60 ngày.
+const STORM_CATEGORY = enumOf(['LOW', 'TROPICAL_DEPRESSION', 'STORM', 'SEVERE_STORM', 'VERY_SEVERE_STORM', 'SUPER_TYPHOON'], true);
+const TRACK_POINT = {
+  bsonType: 'object',
+  required: ['time', 'lat', 'lon'],
+  properties: {
+    time: DATE,
+    lat: { bsonType: NUM },
+    lon: { bsonType: NUM },
+    windKmh: { bsonType: NUM_N },
+    category: STORM_CATEGORY,
+    forecast: BOOL,
+    distanceKm: { bsonType: NUM_N },
+    inEastSea: BOOL,
+    regionCodes: STR_ARR
+  }
+};
+define('tropical_cyclones', schema(['name', 'active', 'updatedAt', 'fetchedAt', 'track'], {
+  _id: { bsonType: 'string', minLength: 1 },
+  episodeId: { bsonType: ['int', 'long', 'null'] },
+  name: { bsonType: 'string', minLength: 1 },
+  alertLevel: enumOf(['GREEN', 'ORANGE', 'RED'], true),
+  active: BOOL,
+  category: STORM_CATEGORY,
+  maxWindKmh: { bsonType: NUM_N },
+  affectsVietnam: BOOL,
+  nearestDistanceKm: { bsonType: NUM_N },
+  startedAt: DATE_N,
+  updatedAt: DATE,
+  fetchedAt: DATE,
+  position: { ...TRACK_POINT, bsonType: ['object', 'null'] },
+  track: { bsonType: 'array', items: TRACK_POINT },
+  // Nón dự báo: GeoJSON Polygon / MultiPolygon của GDACS (không index)
+  cone: OBJ_N
+}), [
+  [{ updatedAt: -1 }, { name: 'ix_storm_updated' }],
+  [{ updatedAt: 1 }, { name: 'ttl_storm_updated', expireAfterSeconds: 5184000 }]
+]);
+
+// Trạm sông (GloFAS qua Open-Meteo Flood API), _id = mã trạm của app.flood.stations. location = ô GloFAS đã dò (lưu lượng
+// trung bình lớn nhất trong ±0,15° quanh điểm gốc). thresholds = phân vị 50 / 90 / 98 lưu lượng ngày của 3 năm gần nhất (m³/s),
+// tính một lần, tính lại sau 365 ngày. Mức HIGH (>= P90) / VERY_HIGH (>= P98) là mức TƯƠNG ĐỐI, không phải báo động BĐ1-BĐ3.
+define('river_stations', schema(['name', 'river', 'provinceCode', 'location'], {
+  _id: { bsonType: 'string', minLength: 1 },
+  name: { bsonType: 'string', minLength: 1 },
+  river: { bsonType: 'string', minLength: 1 },
+  provinceCode: { bsonType: 'string', pattern: '^[0-9]{2}$' },
+  location: POINT,
+  referenceDischarge: { bsonType: NUM_N },
+  thresholds: {
+    bsonType: ['object', 'null'],
+    properties: {
+      p50: { bsonType: NUM_N },
+      p90: { bsonType: NUM_N },
+      p98: { bsonType: NUM_N },
+      from: { ...DATE_TEXT, bsonType: ['string', 'null'] },
+      to: { ...DATE_TEXT, bsonType: ['string', 'null'] },
+      days: { bsonType: ['int', 'long', 'null'] },
+      computedAt: DATE_N
+    }
+  },
+  updatedAt: DATE
+}), [
+  [{ location: '2dsphere' }, { name: 'geo_river_station_location' }],
+  [{ provinceCode: 1 }, { name: 'ix_river_station_province' }]
+]);
+
+// Lưu lượng sông theo ngày của một trạm, _id = mã trạm: job hằng ngày ghi đè cả bản ghi (7 ngày qua + 30 ngày tới). discharge
+// = river_discharge của GloFAS, dischargeMax / dischargeMin = lớn nhất / nhỏ nhất của dự báo tổ hợp (m³/s). Tự xóa khi issuedAt
+// quá 7 ngày.
+define('river_discharge', schema(['issuedAt', 'daily'], {
+  _id: { bsonType: 'string', minLength: 1 },
+  provinceCode: STR_N,
+  issuedAt: DATE,
+  daily: {
+    bsonType: 'array',
+    items: {
+      bsonType: 'object',
+      required: ['date'],
+      properties: {
+        date: DATE_TEXT,
+        discharge: { bsonType: NUM_N },
+        dischargeMax: { bsonType: NUM_N },
+        dischargeMin: { bsonType: NUM_N }
+      }
+    }
+  }
+}), [
+  [{ provinceCode: 1 }, { name: 'ix_river_discharge_province' }],
+  [{ issuedAt: 1 }, { name: 'ttl_river_discharge_issued', expireAfterSeconds: 604800 }]
+]);
 
 // ======================= Dự báo & lịch sử quan trắc =======================
 
@@ -294,15 +476,15 @@ const forecastProps = timeField => ({
   [timeField]: timeField === 'forecastDate' ? { bsonType: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' } : DATE,
   issuedAt: DATE,
   metrics: METRICS,
+  metricsVersion: METRICS_VERSION,
   sourceType: enumOf(['AI_MODEL', 'EXTERNAL_API']),
   sourceCode: STR_N,
   modelVersionId: REF_N,
   createdAt: DATE
 });
 
-// service1 ghi dự báo Open-Meteo theo giờ của 34 tỉnh mỗi giờ (sourceType EXTERNAL_API, sourceCode OPEN_METEO, không có
-// modelVersionId; issuedAt = mốc bắt đầu lượt job; từ 00:00 hôm nay tới 48 giờ tới), mỗi tỉnh chỉ giữ 2 lượt phát hành mới nhất
-// (app.advisory.keep-issuances). metrics thêm dewPoint (°C), precipitationProbability (%), visibility (m) ngoài các trường METRICS.
+// Chỉ service2 ghi (dự báo Open-Meteo: sourceType EXTERNAL_API, sourceCode OPEN_METEO, không có modelVersionId). Cảnh báo của
+// service1 đọc qua API service2 (GET /api/v1/forecast/hourly), service1 không ghi collection này.
 define('hourly_forecasts',
   schema(['regionCode', 'forecastTime', 'issuedAt', 'metrics', 'sourceType'], forecastProps('forecastTime'), FORECAST_SOURCE_RULE), [
     [{ regionCode: 1, forecastTime: 1, issuedAt: 1, sourceType: 1, sourceCode: 1, modelVersionId: 1 },
@@ -318,7 +500,8 @@ define('daily_forecasts',
   ]);
 
 // Time-series, giữ lâu dài (dùng để đánh giá mô phỏng, huấn luyện mô hình). Không có validator (như trên).
-// { observedAt: date, meta: { regionCode, granularity: "HOURLY"|"DAILY", sourceCode }, metrics: {...} }
+// { observedAt: date, meta: { regionCode, granularity: "HOURLY"|"DAILY", sourceCode }, metrics: {...}, metricsVersion: int }
+// (metricsVersion 2 = pressure là áp suất mực nước biển; thiếu = phiên bản 1, pressure là áp suất bề mặt).
 define('observed_weather_history', null, [
   [{ 'meta.regionCode': 1, 'meta.granularity': 1, observedAt: -1 }, { name: 'ix_history_region_time' }]
 ], {
@@ -520,7 +703,7 @@ define('user_notifications', schema(['userId', 'eventId', 'isRead'], {
 
 // ======================= Hệ thống: khóa job, nhật ký =======================
 
-// Khóa lượt chạy job của service1 (job thời tiết tỉnh / lưới): _id = "<job>:<mốc bắt đầu lượt ISO-8601>", chỉ instance
+// Khóa lượt chạy job của service1 (thời tiết tỉnh, dự báo lưới, cảnh báo, biển, bão, lũ, ngưỡng lũ): _id = "<job>:<mốc bắt đầu lượt ISO-8601>", chỉ instance
 // chèn được bản ghi đầu tiên mới chạy lượt đó. Tự xóa sau 2 ngày theo createdAt (TTL cùng tên với MongoIndexInitializer).
 define('job_locks', schema(['job', 'slotStart', 'createdAt'], {
   _id: { bsonType: 'string', minLength: 1 },

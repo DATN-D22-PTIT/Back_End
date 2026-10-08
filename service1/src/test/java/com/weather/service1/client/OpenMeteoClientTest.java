@@ -68,50 +68,44 @@ class OpenMeteoClientTest {
     }
 
     @Test
-    void parsesHourlyArrayResponse() {
-        // Rút gọn từ phản hồi thật (POST hourly=...&past_hours=2&forecast_hours=1, 2 điểm).
-        String body = """
-                [{"latitude":20.984182,"longitude":105.79108,"utc_offset_seconds":25200,"timezone":"Asia/Ho_Chi_Minh",
-                  "hourly":{"time":["2026-10-05T13:00","2026-10-05T14:00","2026-10-05T15:00"],
-                  "temperature_2m":[24.3,25.0,25.8],"apparent_temperature":[27.0,27.8,28.3],"relative_humidity_2m":[77,74,69],
-                  "dew_point_2m":[20.1,20.1,19.7],"precipitation":[0.30,0.20,0.10],"precipitation_probability":[39,27,null],
-                  "weather_code":[51,51,51],"wind_speed_10m":[7.5,7.2,8.0],"wind_gusts_10m":[20.2,19.8,21.6],
-                  "visibility":[5920.00,7020.00,9680.00]}},
-                 {"latitude":10.790861,"longitude":106.71088,"utc_offset_seconds":25200,
-                  "hourly":{"time":["2026-10-05T13:00","2026-10-05T14:00","2026-10-05T15:00"],
-                  "temperature_2m":[32.6,31.6,26.1],"relative_humidity_2m":[61,64,94],"precipitation":[0.00,0.10,5.10]}}]""";
-        List<OpenMeteoClient.HourlySeries> result = client.parseHourly(body, List.of(
-                new OpenMeteoClient.Location("01", 21.0, 105.8), new OpenMeteoClient.Location("79", 10.8, 106.7)));
-        assertThat(result).hasSize(2);
-        OpenMeteoClient.HourlySeries hn = result.get(0);
-        assertThat(hn.location().id()).isEqualTo("01");
-        assertThat(hn.points()).hasSize(3);
-        assertThat(hn.points().get(0).time()).isEqualTo(Instant.parse("2026-10-05T06:00:00Z"));
-        var m = hn.points().get(0).metrics();
-        assertThat(m.temp()).isEqualTo(24.3);
-        assertThat(m.feelsLike()).isEqualTo(27.0);
-        assertThat(m.humidity()).isEqualTo(77.0);
-        assertThat(m.dewPoint()).isEqualTo(20.1);
-        assertThat(m.precipitation()).isEqualTo(0.3);
-        assertThat(m.precipitationProbability()).isEqualTo(39.0);
-        assertThat(m.weatherCode()).isEqualTo(51);
-        assertThat(m.windSpeed()).isEqualTo(7.5);
-        assertThat(m.windGusts()).isEqualTo(20.2);
-        assertThat(m.visibility()).isEqualTo(5920.0);
-        assertThat(hn.points().get(2).metrics().precipitationProbability()).isNull();
-        // Biến thiếu trong phản hồi -> null.
-        var hcm = result.get(1).points().get(2).metrics();
-        assertThat(hcm.precipitation()).isEqualTo(5.1);
-        assertThat(hcm.visibility()).isNull();
-        assertThat(hcm.weatherCode()).isNull();
-        assertThatThrownBy(() -> client.parseHourly("{\"latitude\":21.0}", List.of(new OpenMeteoClient.Location("01", 21.0, 105.8))))
-                .isInstanceOf(OpenMeteoException.class).hasMessageContaining("hourly");
+    void usesAtMostTenVariables() {
+        assertThat(OpenMeteoClient.CURRENT_VARIABLES).hasSizeLessThanOrEqualTo(10);
+        assertThat(OpenMeteoClient.GRID_VARIABLES).hasSize(16).doesNotHaveDuplicates();
     }
 
     @Test
-    void usesAtMostTenVariables() {
-        assertThat(OpenMeteoClient.CURRENT_VARIABLES).hasSizeLessThanOrEqualTo(10);
-        assertThat(OpenMeteoClient.HOURLY_VARIABLES).hasSize(10);
+    void parsesHourlyGridForecastInServiceUnits() {
+        String body = """
+                {"latitude":21.0,"longitude":105.75,"utc_offset_seconds":25200,"timezone":"Asia/Ho_Chi_Minh",
+                 "hourly":{"time":["2026-10-07T15:00","2026-10-07T16:00"],"temperature_2m":[30.1,null],
+                  "apparent_temperature":[34.0,33.0],"relative_humidity_2m":[65,70],"dew_point_2m":[22.8,23.0],
+                  "precipitation":[0.0,1.2],"precipitation_probability":[10,40],"cloud_cover":[50,80],
+                  "wind_speed_10m":[10.8,12.0],"wind_direction_10m":[120,130],"wind_gusts_10m":[25.2,30.0],
+                  "pressure_msl":[1006.4,1006.0],"visibility":[24140.0,1500.0],"uv_index":[3.15,0.0],"cape":[850.0,null],
+                  "weather_code":[2,95],"is_day":[1,0]}}""";
+        List<OpenMeteoClient.PointForecast> result = client.parseHourly(body, List.of(new OpenMeteoClient.Location("01", 21.0, 105.75)));
+        assertThat(result).hasSize(1);
+        OpenMeteoClient.PointForecast f = result.get(0);
+        assertThat(f.location().id()).isEqualTo("01");
+        assertThat(f.hours()).hasSize(2);
+        OpenMeteoClient.HourlyMetrics h = f.hours().get(0);
+        assertThat(h.time()).isEqualTo(Instant.parse("2026-10-07T08:00:00Z"));
+        assertThat(h.metrics().temp()).isEqualTo(30.1);
+        assertThat(h.metrics().feelsLike()).isEqualTo(34.0);
+        assertThat(h.metrics().dewPoint()).isEqualTo(22.8);
+        assertThat(h.metrics().pressure()).isEqualTo(1006.4);
+        // Tầm nhìn m -> km.
+        assertThat(h.metrics().visibility()).isEqualTo(24.14);
+        assertThat(h.metrics().uvIndex()).isEqualTo(3.15);
+        assertThat(h.metrics().cape()).isEqualTo(850.0);
+        assertThat(h.metrics().windGusts()).isEqualTo(25.2);
+        assertThat(h.metrics().isDay()).isTrue();
+        OpenMeteoClient.HourlyMetrics h2 = f.hours().get(1);
+        assertThat(h2.metrics().temp()).isNull();
+        assertThat(h2.metrics().cape()).isNull();
+        assertThat(h2.metrics().visibility()).isEqualTo(1.5);
+        assertThat(h2.metrics().weatherCode()).isEqualTo(95);
+        assertThat(h2.metrics().isDay()).isFalse();
     }
 
     @Test

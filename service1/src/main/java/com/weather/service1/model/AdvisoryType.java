@@ -23,7 +23,17 @@ public enum AdvisoryType {
     /** Nồm ẩm. */
     HUMID("humid", false),
     /** Sương mù. */
-    FOG("fog", false);
+    FOG("fog", false),
+    /** Dông sét: nguy cơ dông của service2 HIGH (WARNING) / VERY_HIGH (DANGER). */
+    THUNDERSTORM("thunderstorm", true),
+    /** Sương muối / băng giá: nhiệt độ ban đêm &le; app.advisory.frost.temp hoặc có tuyết. */
+    FROST("frost", false),
+    /** Biển động (tỉnh ven biển, theo điểm ngoài khơi COAST): sóng &ge; app.marine.warning-height (WARNING) / danger-height (DANGER). */
+    ROUGH_SEA("roughSea", true),
+    /** Bão / áp thấp nhiệt đới ảnh hưởng (WARNING trong 72 giờ; DANGER khi dự báo cách đất liền / Hoàng Sa / Trường Sa &le; 200 km trong 48 giờ). */
+    STORM("storm", true),
+    /** Lũ sông: lưu lượng trạm của tỉnh đạt HIGH (&ge; P90, WARNING) / VERY_HIGH (&ge; P98, DANGER) trong 7 ngày tới. */
+    FLOOD("flood", true);
 
     private final String key;
     private final boolean dangerTitle;

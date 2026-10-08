@@ -7,8 +7,15 @@ import com.weather.service1.model.AdvisoryType;
 import com.weather.service1.model.CommuteOutlook;
 import com.weather.service1.model.CommuteVerdict;
 import com.weather.service1.model.CommuteWindow;
+import com.weather.service1.model.FloodOutlook;
 import com.weather.service1.model.ForecastMetrics;
-import com.weather.service1.model.HourlyForecast;
+import com.weather.service1.model.ForecastPoint;
+import com.weather.service1.model.MarineForecast;
+import com.weather.service1.model.RiverDischarge;
+import com.weather.service1.model.RiverStation;
+import com.weather.service1.model.StormCategory;
+import com.weather.service1.model.ThunderRisk;
+import com.weather.service1.model.TropicalCyclone;
 import com.weather.service1.util.CommuteWindowUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -21,6 +28,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BiConsumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -202,11 +210,11 @@ class AdvisoryRulesTest {
     @Test
     void humidOnlyInTheNorthDuringNomSeason() {
         // Cùng chuỗi độ ẩm: TP. Hồ Chí Minh không có nồm ẩm.
-        List<HourlyForecast> south = humid(3, 95.0, 20.0, 19.0).stream().map(f -> f.toBuilder().regionCode("79").build()).toList();
+        List<ForecastPoint> south = humid(3, 95.0, 20.0, 19.0).stream().map(f -> f.toBuilder().regionCode("79").build()).toList();
         assertThat(rules.evaluate(south, NOW)).isEmpty();
         // Hà Nội tháng 10 (ngoài mùa nồm): không cảnh báo.
         Duration shift = Duration.ofDays(270);
-        List<HourlyForecast> october = humid(3, 95.0, 20.0, 19.0).stream()
+        List<ForecastPoint> october = humid(3, 95.0, 20.0, 19.0).stream()
                 .map(f -> f.toBuilder().forecastTime(f.getForecastTime().plus(shift)).build()).toList();
         assertThat(rules.evaluate(october, NOW.plus(shift))).isEmpty();
     }
@@ -320,9 +328,189 @@ class AdvisoryRulesTest {
         assertThat(AdvisoryType.HEAT_EXTREME.titleKey(AdvisoryLevel.DANGER)).isEqualTo("advisory.heatExtreme.title");
     }
 
+    // ---------------------------------------------------------------- dông sét, sương muối
+
+    @Test
+    void thunderstormFollowsServiceRisk() {
+        // HIGH không cảnh báo; VERY_HIGH 14-15h -> WARNING (CAPE 3800 < 4000), đỉnh CAPE lớn nhất của các giờ nguy cơ.
+        List<Advisory> result = rules.evaluate(series((t, m) -> {
+            if (t.toLocalDate().equals(TOMORROW) && t.getHour() >= 13 && t.getHour() <= 16) {
+                m.risk = t.getHour() == 14 || t.getHour() == 15 ? ThunderRisk.VERY_HIGH : ThunderRisk.HIGH;
+                m.cape = t.getHour() == 15 ? 3800.0 : 2600.0;
+            }
+            if (t.toLocalDate().equals(TOMORROW) && t.getHour() == 20) {
+                m.risk = ThunderRisk.MODERATE;
+                m.cape = 1200.0;
+            }
+        }), NOW);
+        assertThat(result).containsExactly(new Advisory(AdvisoryType.THUNDERSTORM, AdvisoryLevel.WARNING, at(TOMORROW, 14),
+                at(TOMORROW, 16), 3800.0, "J/kg"));
+        // Chỉ HIGH -> không có cảnh báo.
+        assertThat(rules.evaluate(series((t, m) -> {
+            if (t.equals(TOMORROW.atTime(9, 0))) {
+                m.risk = ThunderRisk.HIGH;
+                m.cape = 3000.0;
+            }
+        }), NOW)).isEmpty();
+        // VERY_HIGH + CAPE >= 4000 -> DANGER; VERY_HIGH + mưa đá (mã 96) dù CAPE thấp -> DANGER; thiếu CAPE -> đỉnh 0.
+        assertThat(rules.evaluate(series((t, m) -> {
+            if (t.equals(TOMORROW.atTime(15, 0))) {
+                m.risk = ThunderRisk.VERY_HIGH;
+                m.cape = 4200.0;
+            }
+        }), NOW)).containsExactly(new Advisory(AdvisoryType.THUNDERSTORM, AdvisoryLevel.DANGER, at(TOMORROW, 15),
+                at(TOMORROW, 16), 4200.0, "J/kg"));
+        assertThat(rules.evaluate(series((t, m) -> {
+            if (t.equals(TOMORROW.atTime(9, 0))) {
+                m.risk = ThunderRisk.VERY_HIGH;
+                m.code = 96;
+            }
+        }), NOW)).containsExactly(new Advisory(AdvisoryType.THUNDERSTORM, AdvisoryLevel.DANGER, at(TOMORROW, 9),
+                at(TOMORROW, 10), 0.0, "J/kg"));
+        assertThat(AdvisoryType.THUNDERSTORM.titleKey(AdvisoryLevel.DANGER)).isEqualTo("advisory.thunderstorm.danger.title");
+    }
+
+    @Test
+    void thunderstormMergesSeparateBurstsOfTheSameDay() {
+        // Hai đợt VERY_HIGH cùng ngày (13-14h và 19h) -> một mục 13:00-20:00; đợt ngày kia tách mục riêng.
+        List<Advisory> result = rules.evaluate(series((t, m) -> {
+            boolean burst = t.toLocalDate().equals(TOMORROW) && (t.getHour() == 13 || t.getHour() == 14 || t.getHour() == 19);
+            if (burst) {
+                m.risk = ThunderRisk.VERY_HIGH;
+                m.cape = t.getHour() == 19 ? 2600.0 : 1800.0;
+            }
+            if (t.toLocalDate().equals(TOMORROW.plusDays(1)) && t.getHour() == 2) {
+                m.risk = ThunderRisk.VERY_HIGH;
+                m.cape = 1500.0;
+            }
+        }), NOW);
+        assertThat(result).containsExactly(
+                new Advisory(AdvisoryType.THUNDERSTORM, AdvisoryLevel.WARNING, at(TOMORROW, 13), at(TOMORROW, 20), 2600.0, "J/kg"),
+                new Advisory(AdvisoryType.THUNDERSTORM, AdvisoryLevel.WARNING, at(TOMORROW.plusDays(1), 2),
+                        at(TOMORROW.plusDays(1), 3), 1500.0, "J/kg"));
+    }
+
+    @Test
+    void frostAtNightOrWithSnow() {
+        List<Advisory> result = rules.evaluate(series((t, m) -> {
+            // Đêm mai 02-04 giờ (isDay thiếu: theo giờ địa phương) 1,5 °C; trưa 12 giờ 1 °C nhưng ban ngày (isDay = true).
+            if (t.toLocalDate().equals(TOMORROW) && t.getHour() >= 2 && t.getHour() <= 4) {
+                m.temp = t.getHour() == 3 ? 1.2 : 1.5;
+                m.dew = -3.0;
+            }
+            if (t.toLocalDate().equals(TOMORROW) && t.getHour() == 12) {
+                m.temp = 1.0;
+                m.dew = -3.0;
+                m.isDay = true;
+            }
+        }), NOW);
+        assertThat(result).containsExactly(new Advisory(AdvisoryType.FROST, AdvisoryLevel.WARNING, at(TOMORROW, 2),
+                at(TOMORROW, 5), 1.2, "°C"));
+        // Có tuyết: FROST dù nhiệt độ 3 °C; isDay = false thì 2 °C lúc 19 giờ cũng tính.
+        assertThat(rules.evaluate(series((t, m) -> {
+            if (t.equals(TOMORROW.atTime(13, 0))) {
+                m.temp = 3.0;
+                m.dew = 0.0;
+                m.snowfall = 0.4;
+            }
+        }), NOW)).containsExactly(new Advisory(AdvisoryType.FROST, AdvisoryLevel.WARNING, at(TOMORROW, 13), at(TOMORROW, 14),
+                3.0, "°C"));
+        assertThat(rules.evaluate(series((t, m) -> {
+            if (t.equals(TODAY.atTime(19, 0))) {
+                m.temp = 2.0;
+                m.dew = -1.0;
+                m.isDay = false;
+            }
+        }), NOW)).extracting(Advisory::type).containsExactly(AdvisoryType.FROST);
+    }
+
+    // ---------------------------------------------------------------- biển động, bão, lũ
+
+    @Test
+    void roughSeaFromOffshoreWaves() {
+        List<MarineForecast.Hour> hours = new ArrayList<>();
+        for (int h = 0; h < 72; h++) {
+            LocalDateTime t = TODAY.atStartOfDay().plusHours(h);
+            double wave = t.toLocalDate().equals(TOMORROW) && t.getHour() >= 3 && t.getHour() <= 5
+                    ? (t.getHour() == 4 ? 4.2 : 2.6) : 1.0;
+            // Ngoài khung 48 giờ (ngày kia 12 giờ): bỏ qua.
+            if (t.equals(TOMORROW.plusDays(1).atTime(12, 0))) {
+                wave = 5.0;
+            }
+            hours.add(new MarineForecast.Hour(t.atZone(VN).toInstant(), wave, 90.0, 6.0, null, null, null, null, 28.0, 0.5,
+                    10.0, 0.2));
+        }
+        assertThat(rules.roughSea(hours, NOW)).containsExactly(new Advisory(AdvisoryType.ROUGH_SEA, AdvisoryLevel.DANGER,
+                at(TOMORROW, 3), at(TOMORROW, 6), 4.2, "m"));
+        assertThat(rules.roughSea(hours.stream().map(h -> new MarineForecast.Hour(h.time(), Math.min(2.4, h.waveHeight()),
+                null, null, null, null, null, null, null, null, null, null)).toList(), NOW)).isEmpty();
+    }
+
+    @Test
+    void stormWarningAndDangerByForecastDistance() {
+        Instant now = NOW;
+        Instant pos = NOW.minus(Duration.ofHours(2));
+        TropicalCyclone danger = storm(true, true, List.of(
+                track(pos.minus(Duration.ofHours(6)), 900.0, false, List.of(), 100),
+                track(pos, 650.0, false, List.of(), 110),
+                track(pos.plus(Duration.ofHours(12)), 600.0, false, List.of(), 120),
+                track(pos.plus(Duration.ofHours(24)), 350.0, true, List.of("48"), 135),
+                track(pos.plus(Duration.ofHours(36)), 150.0, true, List.of("46", "48"), 125),
+                track(pos.plus(Duration.ofHours(80)), 0.0, false, List.of("44"), 60)));
+        Map<String, List<Advisory>> result = rules.storms(List.of(danger), now);
+        Advisory expected = new Advisory(AdvisoryType.STORM, AdvisoryLevel.DANGER, pos.plus(Duration.ofHours(24)),
+                pos.plus(Duration.ofHours(42)), 135.0, "km/h");
+        // Điểm +80 giờ ngoài khung 72 giờ: tỉnh 44 không nhận cảnh báo.
+        assertThat(result).containsOnlyKeys("46", "48");
+        assertThat(result.get("46")).containsExactly(expected);
+
+        // Gần nhất 180 km nhưng ngoài khung 48 giờ -> WARNING.
+        TropicalCyclone warning = storm(true, true, List.of(
+                track(pos, 700.0, false, List.of(), 90),
+                track(pos.plus(Duration.ofHours(30)), 400.0, false, List.of("56"), 100),
+                track(pos.plus(Duration.ofHours(60)), 180.0, false, List.of("56", "66"), 110)));
+        assertThat(rules.storms(List.of(warning), now).get("66")).extracting(Advisory::level)
+                .containsExactly(AdvisoryLevel.WARNING);
+        // Không còn hoạt động / không ảnh hưởng -> không cảnh báo.
+        assertThat(rules.storms(List.of(storm(false, false, danger.getTrack()), storm(true, false, danger.getTrack())), now))
+                .isEmpty();
+    }
+
+    @Test
+    void floodLevelsFromStationThresholds() {
+        RiverStation.Thresholds t = new RiverStation.Thresholds(500.0, 1000.0, 2000.0, null, null, null, null);
+        List<RiverDischarge.Day> days = new ArrayList<>();
+        double[] values = {3000, 900, 1200, 2500, 1100, 500, 1500, 400, 5000};
+        for (int i = 0; i < values.length; i++) {
+            // Ngày hôm qua (3000) và ngày thứ 8 trở đi (5000) nằm ngoài khung 7 ngày.
+            days.add(new RiverDischarge.Day(TODAY.plusDays(i - 1L).toString(), values[i], null, null));
+        }
+        Map<String, List<Advisory>> result = rules.floods(List.of(
+                new FloodOutlook("a", "01", t, days),
+                new FloodOutlook("b", "01", null, days),
+                new FloodOutlook("c", "15", t, List.of(new RiverDischarge.Day(TODAY.toString(), 900.0, null, null)))), NOW);
+        assertThat(result).containsOnlyKeys("01");
+        assertThat(result.get("01")).containsExactly(
+                new Advisory(AdvisoryType.FLOOD, AdvisoryLevel.DANGER, at(TOMORROW, 0), at(TODAY.plusDays(4), 0), 2500.0, "m³/s"),
+                new Advisory(AdvisoryType.FLOOD, AdvisoryLevel.WARNING, at(TODAY.plusDays(5), 0), at(TODAY.plusDays(6), 0), 1500.0,
+                        "m³/s"));
+    }
+
+    private static TropicalCyclone storm(boolean active, boolean affects, List<TropicalCyclone.TrackPoint> track) {
+        TropicalCyclone.TrackPoint position = track.stream().filter(p -> !p.forecast()).reduce((a, b) -> b).orElseThrow();
+        return TropicalCyclone.builder().id("x").active(active).affectsVietnam(affects).position(position).track(track).build();
+    }
+
+    /** Điểm đường đi; forecast = sau thời điểm hiện tại. */
+    private static TropicalCyclone.TrackPoint track(Instant time, double distanceKm, boolean inEastSea, List<String> regions,
+                                                    double wind) {
+        return new TropicalCyclone.TrackPoint(time, 16.0, 110.0, wind, StormCategory.STORM, time.isAfter(NOW), distanceKm,
+                inEastSea, regions);
+    }
+
     // ---------------------------------------------------------------- dữ liệu thử
 
-    private static List<HourlyForecast> humid(int hours, double humidity, double temp, double dew) {
+    private static List<ForecastPoint> humid(int hours, double humidity, double temp, double dew) {
         return series((t, m) -> {
             if (t.toLocalDate().equals(TOMORROW) && t.getHour() >= 1 && t.getHour() < 1 + hours) {
                 m.humidity = humidity;
@@ -332,7 +520,7 @@ class AdvisoryRulesTest {
         });
     }
 
-    private static List<HourlyForecast> fog(double visibility) {
+    private static List<ForecastPoint> fog(double visibility) {
         return series((t, m) -> {
             if (t.equals(TOMORROW.atTime(5, 0))) {
                 m.vis = visibility;
@@ -341,15 +529,15 @@ class AdvisoryRulesTest {
     }
 
     /** 72 giờ từ 00:00 hôm nay (giờ VN), chỉ số nền không vượt ngưỡng nào; {@code tweak} sửa theo giờ địa phương. */
-    private static List<HourlyForecast> series(BiConsumer<LocalDateTime, M> tweak) {
-        List<HourlyForecast> out = new ArrayList<>();
+    private static List<ForecastPoint> series(BiConsumer<LocalDateTime, M> tweak) {
+        List<ForecastPoint> out = new ArrayList<>();
         Instant issuedAt = TODAY.atTime(10, 0).atZone(VN).toInstant();
         LocalDateTime t = TODAY.atStartOfDay();
         for (int h = 0; h < 72; h++, t = t.plusHours(1)) {
             M m = new M();
             tweak.accept(t, m);
-            out.add(HourlyForecast.builder().regionCode("01").forecastTime(t.atZone(VN).toInstant()).issuedAt(issuedAt)
-                    .metrics(m.build()).sourceType(HourlyForecast.SOURCE_EXTERNAL_API).sourceCode("OPEN_METEO").build());
+            out.add(ForecastPoint.builder().regionCode("01").forecastTime(t.atZone(VN).toInstant()).issuedAt(issuedAt)
+                    .metrics(m.build()).build());
         }
         return out;
     }
@@ -368,9 +556,14 @@ class AdvisoryRulesTest {
         double precip = 0.0;
         Double prob = 10.0;
         double vis = 20_000.0;
+        Double cape = null;
+        Double snowfall = null;
+        ThunderRisk risk = null;
+        Boolean isDay = null;
+        int code = 1;
 
         ForecastMetrics build() {
-            return new ForecastMetrics(temp, temp + 2, humidity, dew, wind, gust, precip, prob, vis, 1);
+            return new ForecastMetrics(temp, temp + 2, humidity, dew, wind, gust, precip, prob, vis, code, cape, snowfall, risk, isDay);
         }
     }
 }

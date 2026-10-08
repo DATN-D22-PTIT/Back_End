@@ -6,9 +6,20 @@
 Script, cách chạy và ánh xạ từ bảng SQL cũ: xem [`mongodb/README.md`](mongodb/README.md).
 
 Thay đổi gần nhất của `02_init_weather_db.js` (chạy lại script để cập nhật validator, không mất dữ liệu):
-`user_preferences.commuteWindows` (`[{ start: "HH:mm", end: "HH:mm" }]`, khung giờ đi làm của người dùng). service1 ghi
-`hourly_forecasts` (dự báo Open-Meteo theo giờ, nguồn của cảnh báo 48 giờ tới) và `user_preferences` (`watchedRegionCodes`,
-`commuteWindows`, `updatedAt`); index của hai collection này trùng tên với script (`config/MongoIndexInitializer`).
+
+- 5 collection mới của service1: `weather_grid_forecast` (dự báo 48 giờ của lưới + 34 điểm tỉnh, TTL theo `time`),
+  `marine_forecasts` (Open-Meteo Marine), `tropical_cyclones` (bão GDACS), `river_stations` (trạm sông + ngưỡng P50 / P90 / P98),
+  `river_discharge` (lưu lượng GloFAS theo ngày); validator + index + TTL, index trùng tên với `config/MongoIndexInitializer`.
+- `METRICS` liệt kê đủ tên trường đang dùng (service1: `dewPoint`, `visibility` km, `cape`...; service2 giờ / ngày: `wetBulb`,
+  `snowfall`, `cloudCoverLow`..., `thunderRisk` chuỗi, `sunrise` / `sunset` kiểu date, `moonPhaseKey` chuỗi); vẫn cho phép trường
+  khác. `hourly_forecasts` / `daily_forecasts` (và `observed_weather_history`, time-series không validator) có thêm `metricsVersion`
+  (int; 2 = `pressure` là áp suất mực nước biển, thiếu = phiên bản 1, áp suất bề mặt).
+- Trước đó: `user_preferences.commuteWindows` (`[{ start: "HH:mm", end: "HH:mm" }]`). `hourly_forecasts` / `daily_forecasts` chỉ do
+  service2 ghi (cảnh báo của service1 lấy dự báo qua API service2). service1 ghi `user_preferences` (`watchedRegionCodes`,
+  `commuteWindows`, `updatedAt`).
+
+`03_seed_weather_db.js`: 12 lớp bản đồ (thêm `humidity`, `pressure`, `visibility`, `uv`, `dewPoint`, `gusts`, `thunder`,
+`feelsLike`), nguồn `OPEN_METEO_MARINE`, `OPEN_METEO_FLOOD`, `GDACS`.
 
 ```bash
 mongosh "mongodb://localhost:27017" --file database/mongodb/01_init_weather_auth_db.js

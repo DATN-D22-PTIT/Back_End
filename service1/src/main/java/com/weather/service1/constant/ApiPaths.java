@@ -12,14 +12,29 @@ public final class ApiPaths {
     public static final String MAP_WEATHER = MAP + "/weather";
     /** Giá trị mới nhất của một lớp tại các điểm lưới (bản đồ nhiệt), tương đối với {@link #MAP_WEATHER}. */
     public static final String MAP_WEATHER_GRID = "/grid";
+    /** Các mốc giờ có dự báo lưới (thanh thời gian 48 giờ), tương đối với {@link #MAP_WEATHER}. */
+    public static final String MAP_WEATHER_TIMES = "/times";
+    /** Dự báo biển: danh sách điểm (giờ hiện tại), /{id}: chuỗi theo giờ + theo ngày của một điểm. */
+    public static final String MAP_MARINE = MAP + "/marine";
+    /** Điểm ngoài khơi (COAST) của một tỉnh ven biển, tương đối với {@link #MAP_MARINE}. */
+    public static final String MAP_MARINE_NEAREST = "/nearest";
+    /** Bão / áp thấp nhiệt đới (GDACS): danh sách, /{id}: một cơn bão. */
+    public static final String MAP_STORMS = MAP + "/storms";
+    /** Lũ sông (GloFAS): danh sách trạm, /{id}: lưu lượng theo ngày của một trạm. */
+    public static final String MAP_FLOODS = MAP + "/floods";
     /** Style basemap đã vá, tương đối với {@link #MAP}. */
     public static final String MAP_STYLE = "/style.json";
     /** Cảnh báo 48 giờ tới (34 tỉnh; /{regionCode}: một tỉnh kèm mưa giờ đi làm). */
     public static final String MAP_ADVISORIES = MAP + "/advisories";
+    /** Chất lượng không khí của một tỉnh (/{regionCode}: hiện tại + theo giờ, nguồn Open-Meteo Air Quality / CAMS). */
+    public static final String MAP_AIR_QUALITY = MAP + "/air-quality";
     /** Địa điểm yêu thích của người dùng đăng nhập, tương đối với {@link #GEO}. */
     public static final String GEO_FAVORITES = "/favorites";
     /** Khung giờ đi làm / tan làm của người dùng, tương đối với {@link #GEO}. */
     public static final String GEO_FAVORITES_COMMUTE = GEO_FAVORITES + "/commute";
+
+    /** Dự báo theo giờ của service2 (gọi qua Eureka bằng client/ForecastServiceClient). */
+    public static final String SERVICE2_FORECAST_HOURLY = "/api/v1/forecast/hourly";
 
     private ApiPaths() {
     }

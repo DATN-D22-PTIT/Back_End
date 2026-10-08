@@ -48,7 +48,8 @@ public class LayerConfigServiceImpl implements LayerConfigService {
     public Optional<LayerConfigResponse> layer(String key) {
         // layers() đã gồm lớp đang bật trong DB + lớp mặc định chưa có trong DB (DB lỗi: cả bộ mặc định),
         // nên lớp mặc định bị quản trị viên tắt (active = false) không còn được trả về.
-        return layers().stream().filter(l -> l.key().equals(key)).findFirst();
+        // Khóa không phân biệt hoa thường (dewPoint = dewpoint), trả lớp với khóa gốc.
+        return key == null ? Optional.empty() : layers().stream().filter(l -> l.key().equalsIgnoreCase(key.trim())).findFirst();
     }
 
     private List<LayerConfigResponse> load() {

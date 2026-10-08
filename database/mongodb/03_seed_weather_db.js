@@ -1,5 +1,5 @@
 /*
- * Dữ liệu ban đầu cho weather_db: nguồn dữ liệu, 4 lớp bản đồ, 34 tỉnh/thành (ranh giới sau 01/07/2025).
+ * Dữ liệu ban đầu cho weather_db: nguồn dữ liệu, 12 lớp bản đồ, 34 tỉnh/thành (ranh giới sau 01/07/2025).
  *   mongosh "mongodb://localhost:27017" --file database/mongodb/03_seed_weather_db.js
  * Chạy sau 02_init_weather_db.js. Đổi tên DB bằng biến môi trường WF_DB.
  *
@@ -37,6 +37,33 @@ const sources = [
     config: { timezone: 'Asia/Bangkok' }
   },
   {
+    _id: 'OPEN_METEO_MARINE',
+    name: 'Open-Meteo Marine Weather API',
+    type: 'EXTERNAL_API',
+    connectionMethod: 'REST',
+    endpointUrl: 'https://marine-api.open-meteo.com/v1/marine',
+    coverageArea: 'Toàn cầu',
+    config: { timezone: 'Asia/Ho_Chi_Minh', forecastDays: 7 }
+  },
+  {
+    _id: 'OPEN_METEO_FLOOD',
+    name: 'Open-Meteo Flood API (GloFAS)',
+    type: 'EXTERNAL_API',
+    connectionMethod: 'REST',
+    endpointUrl: 'https://flood-api.open-meteo.com/v1/flood',
+    coverageArea: 'Toàn cầu',
+    config: { pastDays: 7, forecastDays: 30, thresholdYears: 3 }
+  },
+  {
+    _id: 'GDACS',
+    name: 'GDACS Tropical Cyclones',
+    type: 'EXTERNAL_API',
+    connectionMethod: 'REST',
+    endpointUrl: 'https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH',
+    coverageArea: 'Toàn cầu',
+    config: { eventList: 'TC', box: [95, 0, 140, 30] }
+  },
+  {
     _id: 'RAINVIEWER',
     name: 'RainViewer Radar',
     type: 'RADAR',
@@ -57,7 +84,7 @@ const sourceResult = target.weather_data_sources.bulkWrite(sources.map(({ _id, c
   }
 })));
 
-// ---------- Lớp bản đồ (thang màu dùng chung với frontend) ----------
+// ---------- Lớp bản đồ (thang màu dùng chung với frontend, trùng service1 component/DefaultLayerCatalog) ----------
 // active chỉ đặt khi thêm mới để lớp đã bị quản trị viên tắt không bị bật lại.
 const layers = [
   {
@@ -79,6 +106,54 @@ const layers = [
     _id: 'rain', displayName: 'Mưa', metricField: 'precipitation', unit: 'mm', sortOrder: 4,
     stops: [[0, '#eef2f7'], [1, '#bae6fd'], [5, '#38bdf8'], [15, '#2563eb'], [30, '#7c3aed'], [50, '#be185d']],
     ticks: [0, 5, 15, 30, 50]
+  },
+  // Độ ẩm: khô (vàng nâu) -> ẩm (xanh lam); mốc 90 % là ngưỡng nồm ẩm.
+  {
+    _id: 'humidity', displayName: 'Độ ẩm', metricField: 'humidity', unit: '%', sortOrder: 5,
+    stops: [[0, '#fef3c7'], [30, '#fde68a'], [50, '#a7f3d0'], [70, '#5eead4'], [90, '#38bdf8'], [100, '#1d4ed8']],
+    ticks: [0, 25, 50, 75, 100]
+  },
+  // Khí áp mực biển: thấp (áp thấp / bão) tím - lam, 1013 hPa chuẩn xám nhạt, cao (không khí lạnh) cam - đỏ.
+  {
+    _id: 'pressure', displayName: 'Khí áp', metricField: 'pressure', unit: 'hPa', sortOrder: 6,
+    stops: [[980, '#7c3aed'], [995, '#3b82f6'], [1005, '#67e8f9'], [1013, '#e5e7eb'], [1020, '#fbbf24'], [1030, '#ef4444']],
+    ticks: [980, 1000, 1013, 1030]
+  },
+  // Tầm nhìn: < 1 km sương mù dày (ngưỡng cảnh báo FOG), 1-4 km mù, > 10 km quang.
+  {
+    _id: 'visibility', displayName: 'Tầm nhìn', metricField: 'visibility', unit: 'km', sortOrder: 7,
+    stops: [[0, '#4b5563'], [1, '#9ca3af'], [4, '#cbd5e1'], [10, '#bae6fd'], [20, '#e0f2fe']],
+    ticks: [0, 4, 10, 20]
+  },
+  // UV: thang màu WHO (0-2 thấp, 3-5 trung bình, 6-7 cao, 8-10 rất cao, 11+ cực cao).
+  {
+    _id: 'uv', displayName: 'Chỉ số UV', metricField: 'uvIndex', unit: 'UV', sortOrder: 8,
+    stops: [[0, '#4ade80'], [3, '#facc15'], [6, '#f97316'], [8, '#ef4444'], [11, '#a855f7']],
+    ticks: [0, 3, 6, 8, 11]
+  },
+  // Điểm sương: < 10 °C khô, 16-18 dễ chịu, > 21 oi bức, > 24 rất ngột ngạt.
+  {
+    _id: 'dewPoint', displayName: 'Điểm sương', metricField: 'dewPoint', unit: '°C', sortOrder: 9,
+    stops: [[-5, '#93c5fd'], [10, '#a7f3d0'], [18, '#facc15'], [22, '#fb923c'], [25, '#ef4444'], [28, '#9f1239']],
+    ticks: [0, 10, 18, 24, 28]
+  },
+  // Gió giật theo cấp Beaufort: 39 km/h (cấp 6), 62 (cấp 8), 89 (cấp 10), 118 (cấp 12).
+  {
+    _id: 'gusts', displayName: 'Gió giật', metricField: 'windGusts', unit: 'km/h', sortOrder: 10,
+    stops: [[0, '#d1fae5'], [20, '#34d399'], [39, '#0ea5e9'], [62, '#6366f1'], [89, '#a21caf'], [118, '#be123c']],
+    ticks: [0, 20, 39, 62, 89, 118]
+  },
+  // Nguy cơ dông theo CAPE: 300 / 1000 / 2500 / 3500 J/kg = mức thunderRisk LOW / MODERATE / HIGH / VERY_HIGH.
+  {
+    _id: 'thunder', displayName: 'Nguy cơ dông', metricField: 'cape', unit: 'J/kg', sortOrder: 11,
+    stops: [[0, '#f1f5f9'], [300, '#fde68a'], [1000, '#fb923c'], [2500, '#ef4444'], [3500, '#a21caf']],
+    ticks: [0, 1000, 2500, 3500]
+  },
+  // Cảm giác nhiệt: như nhiệt độ, kéo dài phía nóng (chỉ số nhiệt > 41 °C nguy hiểm).
+  {
+    _id: 'feelsLike', displayName: 'Cảm giác nhiệt', metricField: 'feelsLike', unit: '°C', sortOrder: 12,
+    stops: [[-10, '#3b82f6'], [0, '#22d3ee'], [15, '#4ade80'], [25, '#facc15'], [32, '#f97316'], [41, '#dc2626'], [50, '#7f1d1d']],
+    ticks: [-10, 0, 15, 30, 41, 50]
   }
 ];
 const layerResult = target.weather_layer_configs.bulkWrite(layers.map(({ _id, ...fields }) => ({

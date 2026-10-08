@@ -2,29 +2,25 @@ package com.weather.service1.service.impl;
 
 import com.weather.service1.client.OpenMeteoClient;
 import com.weather.service1.client.OpenMeteoClient.CurrentWeather;
-import com.weather.service1.client.OpenMeteoClient.HourlySeries;
 import com.weather.service1.client.OpenMeteoClient.Location;
+import com.weather.service1.client.OpenMeteoClient.PointForecast;
+import com.weather.service1.component.IngestionRecorder;
 import com.weather.service1.component.SpecialZones;
 import com.weather.service1.component.UnitCatalog;
 import com.weather.service1.config.AppProperties;
 import com.weather.service1.constant.WeatherJobs;
-import com.weather.service1.mapper.HourlyForecastMapper;
 import com.weather.service1.mapper.RegionWeatherMapper;
 import com.weather.service1.mapper.WeatherGridDataMapper;
+import com.weather.service1.mapper.WeatherGridForecastMapper;
 import com.weather.service1.model.GridPoint;
-import com.weather.service1.model.HourlyForecast;
-import com.weather.service1.model.RawWeatherIngestion;
 import com.weather.service1.model.RegionWeatherCurrent;
 import com.weather.service1.model.WeatherDataSource;
 import com.weather.service1.model.WeatherGridData;
-import com.weather.service1.model.WeatherSnapshotEntry;
-import com.weather.service1.repository.HourlyForecastRepository;
-import com.weather.service1.repository.RawWeatherIngestionRepository;
+import com.weather.service1.model.WeatherGridForecast;
 import com.weather.service1.repository.RegionWeatherCurrentRepository;
-import com.weather.service1.repository.WeatherDataSourceRepository;
 import com.weather.service1.repository.WeatherGridDataRepository;
+import com.weather.service1.repository.WeatherGridForecastRepository;
 import com.weather.service1.repository.support.BulkResult;
-import com.weather.service1.service.AdvisoryService;
 import com.weather.service1.service.GridService;
 import com.weather.service1.service.WeatherIngestionService;
 import com.weather.service1.service.WeatherSnapshotService;
@@ -33,21 +29,23 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 
 /**
- * Gọi {@link OpenMeteoClient}, ghi region_weather_current / weather_grid_data / hourly_forecasts, làm mới
- * {@link WeatherSnapshotService} / {@link AdvisoryService}, ghi raw_weather_ingestions và trạng thái
- * weather_data_sources.OPEN_METEO. Mỗi job không chạy chồng (AtomicBoolean).
+ * Gọi {@link OpenMeteoClient}, ghi region_weather_current / weather_grid_forecast / weather_grid_data, làm mới
+ * {@link WeatherSnapshotService}, ghi raw_weather_ingestions và trạng thái weather_data_sources.OPEN_METEO
+ * ({@link IngestionRecorder}). Mỗi job không chạy chồng (AtomicBoolean).
  */
 @Slf4j
 @Service
@@ -57,8 +55,7 @@ public class WeatherIngestionServiceImpl implements WeatherIngestionService {
     private final OpenMeteoClient client;
     private final RegionWeatherCurrentRepository regionRepository;
     private final WeatherGridDataRepository gridDataRepository;
-    private final RawWeatherIngestionRepository rawRepository;
-    private final WeatherDataSourceRepository dataSourceRepository;
+    private final WeatherGridForecastRepository forecastRepository;
     private final UnitCatalog catalog;
     private final SpecialZones zones;
     private final GridService grid;
@@ -66,13 +63,11 @@ public class WeatherIngestionServiceImpl implements WeatherIngestionService {
     private final WeatherSnapshotService snapshots;
     private final RegionWeatherMapper regionWeatherMapper;
     private final WeatherGridDataMapper gridDataMapper;
-    private final HourlyForecastRepository forecastRepository;
-    private final HourlyForecastMapper forecastMapper;
-    private final AdvisoryService advisories;
+    private final WeatherGridForecastMapper forecastMapper;
+    private final IngestionRecorder recorder;
 
     private final AtomicBoolean provinceRunning = new AtomicBoolean();
     private final AtomicBoolean gridRunning = new AtomicBoolean();
-    private final AtomicBoolean forecastRunning = new AtomicBoolean();
 
     @Override
     public int runProvinceJob() {
@@ -81,8 +76,7 @@ public class WeatherIngestionServiceImpl implements WeatherIngestionService {
         }
         Instant started = Instant.now();
         try {
-            List<Location> land = catalog.provinces().stream()
-                    .map(p -> new Location(p.code(), p.lat(), p.lon())).toList();
+            List<Location> land = provinceLocations();
             List<Location> sea = new ArrayList<>();
             for (SpecialZones.Zone z : zones.zones()) {
                 catalog.commune(z.communeCode()).ifPresent(c -> sea.add(new Location(c.code(), c.lat(), c.lon())));
@@ -99,7 +93,7 @@ public class WeatherIngestionServiceImpl implements WeatherIngestionService {
             regionRepository.replaceAll(regions);
             snapshots.refreshRegions();
             Instant observedAt = results.stream().map(CurrentWeather::observedAt).max(Comparator.naturalOrder()).orElse(null);
-            logIngestion(WeatherJobs.PROVINCE_CURRENT, started, "PROCESSED", null,
+            recorder.record(WeatherDataSource.OPEN_METEO, WeatherJobs.PROVINCE_CURRENT, started, IngestionRecorder.PROCESSED, null,
                     Map.of("requested", land.size() + sea.size(), "received", results.size(), "written", regions.size(),
                             "observedAt", observedAt == null ? "" : observedAt.toString()));
             markSource(true);
@@ -107,7 +101,8 @@ public class WeatherIngestionServiceImpl implements WeatherIngestionService {
             return regions.size();
         } catch (RuntimeException e) {
             log.warn("Job thời tiết tỉnh lỗi: {}", e.toString());
-            logIngestion(WeatherJobs.PROVINCE_CURRENT, started, "FAILED", e.getMessage(), Map.of());
+            recorder.record(WeatherDataSource.OPEN_METEO, WeatherJobs.PROVINCE_CURRENT, started, IngestionRecorder.FAILED,
+                    e.getMessage(), Map.of());
             markSource(false);
             return 0;
         } finally {
@@ -116,40 +111,61 @@ public class WeatherIngestionServiceImpl implements WeatherIngestionService {
     }
 
     @Override
-    public int runGridJob() {
+    public int runGridForecastJob() {
         if (!gridRunning.compareAndSet(false, true)) {
             return -1;
         }
         Instant started = Instant.now();
         try {
+            AppProperties.Weather w = props.getWeather();
             List<GridPoint> points = grid.points();
-            List<Location> land = points.stream().filter(p -> !p.sea()).map(p -> new Location(p.getId(), p.lat(), p.lon())).toList();
+            List<Location> provinces = provinceLocations();
+            Set<String> provinceIds = provinces.stream().map(Location::id).collect(Collectors.toSet());
+            List<Location> land = new ArrayList<>(points.stream().filter(p -> !p.sea())
+                    .map(p -> new Location(p.getId(), p.lat(), p.lon())).toList());
+            land.addAll(provinces);
             List<Location> sea = points.stream().filter(GridPoint::sea).map(p -> new Location(p.getId(), p.lat(), p.lon())).toList();
-            List<CurrentWeather> results = new ArrayList<>(client.current(land, false));
+            List<PointForecast> results = new ArrayList<>(client.hourly(land, false, w.getGridForecastPastHours(),
+                    w.getGridForecastHours()));
             if (!sea.isEmpty()) {
-                results.addAll(client.current(sea, true));
+                results.addAll(client.hourly(sea, true, w.getGridForecastPastHours(), w.getGridForecastHours()));
             }
-            Map<String, WeatherSnapshotEntry> latest = snapshots.loadGrid().values();
-            List<WeatherGridData> records = new ArrayList<>();
-            for (CurrentWeather r : results) {
-                WeatherSnapshotEntry prev = latest.get(r.location().id());
-                if (prev != null && Objects.equals(prev.observedAt(), r.observedAt())) {
-                    continue;
+            Instant issuedAt = Instant.now();
+            Instant hourStart = issuedAt.truncatedTo(ChronoUnit.HOURS);
+            List<WeatherGridForecast> records = new ArrayList<>();
+            List<WeatherGridData> current = new ArrayList<>();
+            Map<String, Instant> latestObserved = latestGridObservations();
+            TreeSet<Instant> hours = new TreeSet<>();
+            for (PointForecast f : results) {
+                String id = f.location().id();
+                String kind = provinceIds.contains(id) ? WeatherGridForecast.KIND_PROVINCE : WeatherGridForecast.KIND_GRID;
+                for (OpenMeteoClient.HourlyMetrics h : f.hours()) {
+                    records.add(forecastMapper.toModel(id, kind, h.time(), issuedAt, h.metrics()));
+                    hours.add(h.time());
+                    if (kind.equals(WeatherGridForecast.KIND_GRID) && h.time().equals(hourStart)
+                            && !Objects.equals(latestObserved.get(id), hourStart)) {
+                        current.add(gridDataMapper.toModel(id, h.time(), h.metrics(), WeatherDataSource.OPEN_METEO));
+                    }
                 }
-                records.add(gridDataMapper.toModel(r, WeatherDataSource.OPEN_METEO));
             }
-            if (!records.isEmpty()) {
-                gridDataRepository.insertAll(records);
+            BulkResult written = forecastRepository.upsertAll(records);
+            if (!current.isEmpty()) {
+                gridDataRepository.insertAll(current);
             }
             snapshots.refreshGrid();
-            logIngestion(WeatherJobs.GRID_CURRENT, started, "PROCESSED", null,
-                    Map.of("requested", land.size() + sea.size(), "received", results.size(), "written", records.size()));
+            snapshots.refreshForecast(hours);
+            recorder.record(WeatherDataSource.OPEN_METEO, WeatherJobs.GRID_FORECAST, started, IngestionRecorder.PROCESSED, null,
+                    Map.of("requested", land.size() + sea.size(), "received", results.size(), "forecastRecords", records.size(),
+                            "upserted", written.upserted(), "modified", written.modified(), "rejected", written.rejected(),
+                            "gridData", current.size()));
             markSource(true);
-            log.info("Thời tiết lưới: {} điểm, ghi {} bản ghi weather_grid_data", results.size(), records.size());
+            log.info("Dự báo lưới: {} điểm, ghi {} giờ dự báo (từ chối {}), {} bản ghi weather_grid_data", results.size(),
+                    records.size(), written.rejected(), current.size());
             return records.size();
         } catch (RuntimeException e) {
-            log.warn("Job thời tiết lưới lỗi: {}", e.toString());
-            logIngestion(WeatherJobs.GRID_CURRENT, started, "FAILED", e.getMessage(), Map.of());
+            log.warn("Job dự báo lưới lỗi: {}", e.toString());
+            recorder.record(WeatherDataSource.OPEN_METEO, WeatherJobs.GRID_FORECAST, started, IngestionRecorder.FAILED,
+                    e.getMessage(), Map.of());
             markSource(false);
             return 0;
         } finally {
@@ -158,109 +174,33 @@ public class WeatherIngestionServiceImpl implements WeatherIngestionService {
     }
 
     @Override
-    public int runForecastJob(Instant issuedAt) {
-        if (!forecastRunning.compareAndSet(false, true)) {
-            return -1;
-        }
-        Instant started = Instant.now();
-        try {
-            AppProperties.AdvisoryProps ap = props.getAdvisory();
-            List<Location> points = catalog.provinces().stream()
-                    .map(p -> new Location(p.code(), p.lat(), p.lon())).toList();
-            // Các giờ đã qua của hôm nay (Open-Meteo tính past_hours từ giờ hiện tại): luật theo ngày cần đủ 24 giờ.
-            int pastHours = ZonedDateTime.now(ZoneId.of(props.getWeather().getTimezone())).getHour();
-            List<HourlySeries> series = client.hourly(points, pastHours, Math.max(1, ap.getHorizonHours()));
-            Instant now = Instant.now();
-            List<HourlyForecast> records = new ArrayList<>();
-            for (HourlySeries s : series) {
-                for (OpenMeteoClient.HourlyPoint p : s.points()) {
-                    records.add(forecastMapper.toModel(s.location().id(), p, issuedAt, WeatherDataSource.OPEN_METEO, now));
-                }
-            }
-            BulkResult result = forecastRepository.upsertAll(records);
-            int written = result.upserted() + result.modified();
-            long removed = forecastRepository.deleteOlderIssuances(HourlyForecast.SOURCE_EXTERNAL_API,
-                    WeatherDataSource.OPEN_METEO, ap.getKeepIssuances());
-            advisories.refresh();
-            if (result.rejected() > 0) {
-                BulkResult.Rejection first = result.rejections().get(0);
-                log.warn("hourly_forecasts từ chối {} bản ghi, vd. {} (mã {}): {}", result.rejected(), first.id(), first.code(),
-                        first.message());
-            }
-            boolean ok = !records.isEmpty() && result.rejected() < records.size();
-            Map<String, Object> summary = new LinkedHashMap<>();
-            summary.put("requested", points.size());
-            summary.put("received", series.size());
-            summary.put("points", records.size());
-            summary.put("upserted", result.upserted());
-            summary.put("modified", result.modified());
-            summary.put("rejected", result.rejected());
-            summary.put("removed", removed);
-            summary.put("issuedAt", issuedAt.toString());
-            logIngestion(WeatherJobs.PROVINCE_HOURLY_FORECAST, started, ok ? "PROCESSED" : "FAILED",
-                    ok ? null : "Không ghi được bản ghi hourly_forecasts nào", summary);
-            markSource(ok);
-            log.info("Dự báo theo giờ: {} tỉnh, {} mốc giờ -> hourly_forecasts thêm {}, cập nhật {}, lỗi {}; xóa {} bản ghi lượt cũ "
-                    + "(issuedAt {})", series.size(), records.size(), result.upserted(), result.modified(), result.rejected(),
-                    removed, issuedAt);
-            return written;
-        } catch (RuntimeException e) {
-            log.warn("Job dự báo theo giờ lỗi: {}", e.toString());
-            logIngestion(WeatherJobs.PROVINCE_HOURLY_FORECAST, started, "FAILED", e.getMessage(), Map.of());
-            markSource(false);
-            return 0;
-        } finally {
-            forecastRunning.set(false);
-        }
-    }
-
-    @Override
-    public Optional<Instant> latestForecastIssuance() {
-        return forecastRepository.findFirstBySourceTypeAndSourceCodeOrderByIssuedAtDesc(HourlyForecast.SOURCE_EXTERNAL_API,
-                WeatherDataSource.OPEN_METEO).map(HourlyForecastRepository.IssuedAtView::getIssuedAt);
-    }
-
-    @Override
     public Optional<Instant> latestProvinceUpdate() {
         return regionRepository.findFirstByOrderByUpdatedAtDesc().map(RegionWeatherCurrentRepository.UpdatedAtView::getUpdatedAt);
     }
 
     @Override
-    public Optional<Instant> latestGridObservation() {
-        return gridDataRepository.findFirstByOrderByObservedAtDesc().map(WeatherGridDataRepository.ObservedAtView::getObservedAt);
+    public Optional<Instant> latestGridForecastIssue() {
+        return forecastRepository.findFirstByOrderByIssuedAtDesc().map(WeatherGridForecastRepository.IssuedAtView::getIssuedAt);
     }
 
-    private void logIngestion(String job, Instant started, String status, String error, Map<String, Object> summary) {
+    /** Tâm 34 tỉnh (cùng điểm cho job tỉnh 15 phút và điểm tỉnh của dự báo lưới). */
+    private List<Location> provinceLocations() {
+        return catalog.provinces().stream().map(p -> new Location(p.code(), p.lat(), p.lon())).toList();
+    }
+
+    /** observedAt mới nhất của mỗi điểm lưới trong weather_grid_data (trong app.weather.grid-lookback); lỗi -> rỗng. */
+    private Map<String, Instant> latestGridObservations() {
+        Map<String, Instant> out = new HashMap<>();
         try {
-            Instant now = Instant.now();
-            rawRepository.insert(RawWeatherIngestion.builder()
-                    .sourceCode(WeatherDataSource.OPEN_METEO)
-                    .dataType("JSON")
-                    .collectedAt(started)
-                    .regionCode(null)
-                    .status(status)
-                    .dataPath(null)
-                    .errorMessage(error == null ? null : truncate(error, 500))
-                    .processedAt(now)
-                    .createdAt(now)
-                    .content(new RawWeatherIngestion.Content(job, "service1", now.toEpochMilli() - started.toEpochMilli(), summary))
-                    .build());
+            Instant since = Instant.now().minus(props.getWeather().getGridLookback());
+            gridDataRepository.findLatestPerGridSince(since).forEach(l -> out.put(l.gridId(), l.observedAt()));
         } catch (RuntimeException e) {
-            log.warn("Không ghi được raw_weather_ingestions: {}", e.getMessage());
+            log.debug("Không đọc được weather_grid_data mới nhất: {}", e.getMessage());
         }
+        return out;
     }
 
     private void markSource(boolean ok) {
-        try {
-            Instant now = Instant.now();
-            dataSourceRepository.updateSyncStatus(WeatherDataSource.openMeteo(props.getWeather().getOpenMeteoUrl(), now),
-                    ok ? "ACTIVE" : "ERROR", ok, now);
-        } catch (RuntimeException e) {
-            log.warn("Không cập nhật được weather_data_sources: {}", e.getMessage());
-        }
-    }
-
-    private static String truncate(String s, int max) {
-        return s.length() <= max ? s : s.substring(0, max);
+        recorder.markSource(WeatherDataSource.openMeteo(props.getWeather().getOpenMeteoUrl(), Instant.now()), ok);
     }
 }

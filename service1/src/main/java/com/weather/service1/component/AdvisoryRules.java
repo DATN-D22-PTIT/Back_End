@@ -7,8 +7,13 @@ import com.weather.service1.model.AdvisoryType;
 import com.weather.service1.model.CommuteOutlook;
 import com.weather.service1.model.CommuteVerdict;
 import com.weather.service1.model.CommuteWindow;
+import com.weather.service1.model.FloodLevel;
+import com.weather.service1.model.FloodOutlook;
 import com.weather.service1.model.ForecastMetrics;
-import com.weather.service1.model.HourlyForecast;
+import com.weather.service1.model.ForecastPoint;
+import com.weather.service1.model.MarineForecast;
+import com.weather.service1.model.RiverDischarge;
+import com.weather.service1.model.TropicalCyclone;
 import com.weather.service1.util.CommuteWindowUtils;
 import org.springframework.stereotype.Component;
 
@@ -21,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -28,6 +34,7 @@ import java.util.OptionalDouble;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.DoubleBinaryOperator;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.ToDoubleFunction;
 
@@ -46,7 +53,13 @@ import java.util.function.ToDoubleFunction;
  *       WARNING), gió &ge; 62 km/h (cấp 8, DANGER).</li>
  * </ul>
  * Nồm ẩm (HUMID: độ ẩm &ge; 90 % và nhiệt độ − điểm sương &le; 1,5 °C trong &ge; 3 giờ liên tiếp) và sương mù (FOG: tầm nhìn
- * &lt; 1000 m trong &ge; 1 giờ) là gợi ý INFO theo ngưỡng kinh nghiệm.
+ * &lt; 1000 m trong &ge; 1 giờ) là gợi ý INFO theo ngưỡng kinh nghiệm. Dông sét (THUNDERSTORM: thunderRisk của service2 &ge;
+ * VERY_HIGH là WARNING, kèm CAPE &ge; 4000 J/kg hoặc mưa đá là DANGER) gộp mỗi ngày địa phương một mục như bản tin ("chiều tối nay
+ * có dông"): từ giờ nguy cơ đầu tiên tới
+ * hết giờ nguy cơ cuối cùng trong ngày, mức cao nhất, đỉnh CAPE lớn nhất. Sương muối / băng giá (FROST: nhiệt độ ban đêm
+ * &le; 2 °C hoặc có tuyết, WARNING) theo đoạn giờ liên tiếp.
+ * <p>Ngoài chuỗi dự báo của tỉnh: biển động ({@link #roughSea}, điểm ngoài khơi của tỉnh ven biển), bão ({@link #storms}, theo
+ * đường đi GDACS đã tính khoảng cách), lũ sông ({@link #floods}, lưu lượng GloFAS so với ngưỡng P90 / P98 của trạm).
  * <p>Khung đánh giá: các giờ từ giờ hiện tại tới app.advisory.horizon-hours giờ sau. Luật theo ngày (nắng nóng, rét) dùng mọi
  * giờ của ngày địa phương có giờ nằm trong khung (lượt dự báo gồm cả các giờ đã qua của hôm nay). Lượng mưa của Open-Meteo
  * tại mốc T là tổng của giờ trước đó (T−1h, T]. Chỉ trả cảnh báo chưa kết thúc (to &gt; now), sắp theo level giảm dần rồi from.
@@ -60,28 +73,36 @@ public class AdvisoryRules {
             .thenComparing(Advisory::type);
 
     private final AppProperties.AdvisoryProps props;
+    private final AppProperties.MarineProps marine;
+    private final AppProperties.StormProps storm;
+    private final AppProperties.FloodProps flood;
+    private final HazardScales scales;
     private final ZoneId zone;
 
     public AdvisoryRules(AppProperties props) {
         this.props = props.getAdvisory();
+        this.marine = props.getMarine();
+        this.storm = props.getStorm();
+        this.flood = props.getFlood();
+        this.scales = new HazardScales(props);
         this.zone = ZoneId.of(props.getWeather().getTimezone());
     }
 
     /** Cảnh báo đang hiệu lực / sắp tới của một vùng; {@code series}: một lượt phát hành, mỗi giờ một điểm. */
-    public List<Advisory> evaluate(List<HourlyForecast> series, Instant now) {
-        List<HourlyForecast> all = sorted(series);
+    public List<Advisory> evaluate(List<ForecastPoint> series, Instant now) {
+        List<ForecastPoint> all = sorted(series);
         Instant hourStart = now.truncatedTo(ChronoUnit.HOURS);
         Instant horizonEnd = hourStart.plus(Math.max(1, props.getHorizonHours()), ChronoUnit.HOURS);
         // Chỉ số tức thời (nhiệt độ, gió, độ ẩm, tầm nhìn): mốc T đại diện cho giờ [T, T+1h).
-        List<HourlyForecast> upcoming = all.stream()
+        List<ForecastPoint> upcoming = all.stream()
                 .filter(f -> !f.getForecastTime().isBefore(hourStart) && f.getForecastTime().isBefore(horizonEnd)).toList();
         // Lượng mưa: mốc T là tổng của (T−1h, T].
-        List<HourlyForecast> rain = all.stream()
+        List<ForecastPoint> rain = all.stream()
                 .filter(f -> f.getForecastTime().isAfter(hourStart) && !f.getForecastTime().isAfter(horizonEnd)).toList();
         TreeSet<LocalDate> days = new TreeSet<>();
         upcoming.forEach(f -> days.add(localDate(f)));
         // Luật theo ngày: mọi giờ của ngày (kể cả giờ đã qua của hôm nay) nhưng không quá cuối khung.
-        Map<LocalDate, List<HourlyForecast>> byDay = new TreeMap<>();
+        Map<LocalDate, List<ForecastPoint>> byDay = new TreeMap<>();
         all.stream().filter(f -> f.getForecastTime().isBefore(horizonEnd))
                 .forEach(f -> byDay.computeIfAbsent(localDate(f), d -> new ArrayList<>()).add(f));
 
@@ -92,7 +113,143 @@ public class AdvisoryRules {
         out.addAll(strongWind(upcoming));
         out.addAll(humid(upcoming));
         out.addAll(fog(upcoming));
-        return out.stream().filter(a -> a.to().isAfter(now)).sorted(ORDER).toList();
+        out.addAll(thunderstorm(upcoming));
+        out.addAll(frost(upcoming));
+        return finish(out, now);
+    }
+
+    /** Chỉ giữ cảnh báo chưa kết thúc (to &gt; now), sắp theo level giảm dần rồi from, loại. */
+    public List<Advisory> finish(Collection<Advisory> advisories, Instant now) {
+        return advisories.stream().filter(a -> a.to().isAfter(now)).sorted(ORDER).toList();
+    }
+
+    /**
+     * Biển động (ROUGH_SEA) của một tỉnh ven biển theo các giờ dự báo của điểm ngoài khơi (COAST): các giờ trong khung
+     * horizon-hours có sóng &ge; app.marine.warning-height liên tiếp &ge; app.advisory.rough-sea.min-hours giờ; DANGER khi có giờ
+     * &ge; danger-height. peakValue = sóng lớn nhất (m).
+     */
+    public List<Advisory> roughSea(List<MarineForecast.Hour> hours, Instant now) {
+        Instant hourStart = now.truncatedTo(ChronoUnit.HOURS);
+        Instant horizonEnd = hourStart.plus(Math.max(1, props.getHorizonHours()), ChronoUnit.HOURS);
+        List<MarineForecast.Hour> upcoming = hours.stream()
+                .filter(h -> h.time() != null && !h.time().isBefore(hourStart) && h.time().isBefore(horizonEnd))
+                .sorted(Comparator.comparing(MarineForecast.Hour::time)).toList();
+        List<Advisory> out = new ArrayList<>();
+        for (List<MarineForecast.Hour> run : runs(upcoming, MarineForecast.Hour::time,
+                h -> h.waveHeight() != null && h.waveHeight() >= marine.getWarningHeight(), props.getRoughSea().getMinHours())) {
+            double peak = run.stream().mapToDouble(MarineForecast.Hour::waveHeight).max().orElseThrow();
+            AdvisoryLevel level = peak >= marine.getDangerHeight() ? AdvisoryLevel.DANGER : AdvisoryLevel.WARNING;
+            out.add(new Advisory(AdvisoryType.ROUGH_SEA, level, run.get(0).time(), run.get(run.size() - 1).time().plus(HOUR),
+                    round1(peak), "m"));
+        }
+        return finish(out, now);
+    }
+
+    /**
+     * Bão / áp thấp nhiệt đới (STORM) theo mã tỉnh: với mỗi cơn bão còn hoạt động và affectsVietnam, xét vị trí hiện tại + các
+     * điểm dự báo tới now + app.storm.warning-window; điểm thỏa khi cách đất liền / Hoàng Sa / Trường Sa &le; affect-km hoặc
+     * nằm trong Biển Đông. Có điểm thỏa -> WARNING cho các tỉnh ven biển gần đường đi (regionCodes của điểm, &le; region-km);
+     * DANGER khi có điểm dự báo trong danger-window cách &le; danger-km. from / to = điểm thỏa đầu / cuối (+ advisory-tail),
+     * peakValue = gió lớn nhất (km/h) trong các điểm thỏa.
+     */
+    public Map<String, List<Advisory>> storms(List<TropicalCyclone> storms, Instant now) {
+        Map<String, List<Advisory>> out = new TreeMap<>();
+        Instant warningEnd = now.plus(storm.getWarningWindow());
+        Instant dangerEnd = now.plus(storm.getDangerWindow());
+        for (TropicalCyclone s : storms) {
+            if (!s.isActive() || !s.isAffectsVietnam() || s.getTrack() == null || s.getPosition() == null) {
+                continue;
+            }
+            Instant from = s.getPosition().time();
+            List<TropicalCyclone.TrackPoint> candidates = s.getTrack().stream()
+                    .filter(p -> p.time() != null && !p.time().isBefore(from) && !p.time().isAfter(warningEnd))
+                    .sorted(Comparator.comparing(TropicalCyclone.TrackPoint::time)).toList();
+            List<TropicalCyclone.TrackPoint> hits = candidates.stream()
+                    .filter(p -> p.inEastSea() || (p.distanceKm() != null && p.distanceKm() <= storm.getAffectKm())).toList();
+            if (hits.isEmpty()) {
+                continue;
+            }
+            boolean danger = candidates.stream().anyMatch(p -> !p.time().isAfter(dangerEnd)
+                    && p.distanceKm() != null && p.distanceKm() <= storm.getDangerKm());
+            double peak = hits.stream().mapToDouble(p -> value(p.windKmh())).max().orElse(0);
+            Advisory a = new Advisory(AdvisoryType.STORM, danger ? AdvisoryLevel.DANGER : AdvisoryLevel.WARNING,
+                    hits.get(0).time(), hits.get(hits.size() - 1).time().plus(storm.getAdvisoryTail()), round1(peak), "km/h");
+            if (!a.to().isAfter(now)) {
+                continue;
+            }
+            TreeSet<String> regions = new TreeSet<>();
+            hits.forEach(p -> regions.addAll(p.regionCodes() == null ? List.of() : p.regionCodes()));
+            regions.forEach(code -> out.computeIfAbsent(code, k -> new ArrayList<>()).add(a));
+        }
+        return out;
+    }
+
+    /**
+     * Lũ sông (FLOOD) theo mã tỉnh: mỗi ngày trong app.flood.outlook-days ngày từ hôm nay lấy mức cao nhất trong các trạm của
+     * tỉnh (lưu lượng so với ngưỡng P90 / P98 của trạm, trạm chưa có ngưỡng bị bỏ); các ngày liên tiếp đạt HIGH gộp một đợt,
+     * DANGER khi có ngày VERY_HIGH. from / to = đầu ngày đầu / đầu ngày sau ngày cuối, peakValue = lưu lượng lớn nhất (m³/s) của
+     * trạm đạt mức cao nhất.
+     */
+    public Map<String, List<Advisory>> floods(List<FloodOutlook> stations, Instant now) {
+        LocalDate today = LocalDate.ofInstant(now, zone);
+        LocalDate end = today.plusDays(Math.max(1, flood.getOutlookDays()));
+        // tỉnh -> ngày -> (mức, lưu lượng) cao nhất
+        Map<String, TreeMap<LocalDate, DayLevel>> byProvince = new LinkedHashMap<>();
+        for (FloodOutlook st : stations) {
+            if (st.provinceCode() == null || st.thresholds() == null || st.days() == null) {
+                continue;
+            }
+            for (RiverDischarge.Day d : st.days()) {
+                LocalDate date = parseDate(d.date());
+                FloodLevel level = scales.floodLevel(d.discharge(), st.thresholds());
+                if (date == null || level == null || level == FloodLevel.NORMAL || date.isBefore(today) || !date.isBefore(end)) {
+                    continue;
+                }
+                byProvince.computeIfAbsent(st.provinceCode(), k -> new TreeMap<>())
+                        .merge(date, new DayLevel(level, d.discharge()), DayLevel::higher);
+            }
+        }
+        Map<String, List<Advisory>> out = new TreeMap<>();
+        byProvince.forEach((code, days) -> {
+            List<Advisory> list = new ArrayList<>();
+            LocalDate runStart = null;
+            LocalDate prev = null;
+            DayLevel top = null;
+            for (Map.Entry<LocalDate, DayLevel> e : days.entrySet()) {
+                if (prev != null && !prev.plusDays(1).equals(e.getKey())) {
+                    list.add(floodAdvisory(runStart, prev, top));
+                    runStart = null;
+                    top = null;
+                }
+                if (runStart == null) {
+                    runStart = e.getKey();
+                }
+                top = top == null ? e.getValue() : top.higher(e.getValue());
+                prev = e.getKey();
+            }
+            if (runStart != null) {
+                list.add(floodAdvisory(runStart, prev, top));
+            }
+            List<Advisory> active = finish(list, now);
+            if (!active.isEmpty()) {
+                out.put(code, active);
+            }
+        });
+        return out;
+    }
+
+    private Advisory floodAdvisory(LocalDate first, LocalDate last, DayLevel top) {
+        return new Advisory(AdvisoryType.FLOOD, top.level() == FloodLevel.VERY_HIGH ? AdvisoryLevel.DANGER : AdvisoryLevel.WARNING,
+                first.atStartOfDay(zone).toInstant(), last.plusDays(1).atStartOfDay(zone).toInstant(), round1(top.discharge()),
+                "m³/s");
+    }
+
+    private static LocalDate parseDate(String date) {
+        try {
+            return date == null ? null : LocalDate.parse(date);
+        } catch (RuntimeException e) {
+            return null;
+        }
     }
 
     /**
@@ -100,8 +257,8 @@ public class AdvisoryRules {
      * với start &lt; T &le; end (bỏ phần đã qua của khung đang diễn ra); khung đã kết thúc hoặc không có dữ liệu bị bỏ.
      * {@code windows} đã hợp lệ ("HH:mm", start &lt; end).
      */
-    public List<CommuteOutlook> commute(List<HourlyForecast> series, List<CommuteWindow> windows, Instant now) {
-        List<HourlyForecast> all = sorted(series);
+    public List<CommuteOutlook> commute(List<ForecastPoint> series, List<CommuteWindow> windows, Instant now) {
+        List<ForecastPoint> all = sorted(series);
         Instant hourStart = now.truncatedTo(ChronoUnit.HOURS);
         LocalDate today = LocalDate.ofInstant(now, zone);
         List<CommuteOutlook> out = new ArrayList<>();
@@ -114,7 +271,7 @@ public class AdvisoryRules {
                     continue;
                 }
                 Instant lower = start.isAfter(hourStart) ? start : hourStart;
-                List<HourlyForecast> pts = all.stream()
+                List<ForecastPoint> pts = all.stream()
                         .filter(f -> f.getForecastTime().isAfter(lower) && !f.getForecastTime().isAfter(end)).toList();
                 if (pts.isEmpty()) {
                     continue;
@@ -141,11 +298,11 @@ public class AdvisoryRules {
 
     // ---------------------------------------------------------------- luật theo ngày
 
-    private List<Advisory> heat(Collection<LocalDate> days, Map<LocalDate, List<HourlyForecast>> byDay) {
+    private List<Advisory> heat(Collection<LocalDate> days, Map<LocalDate, List<ForecastPoint>> byDay) {
         AppProperties.Heat h = props.getHeat();
         List<DayHit> hits = new ArrayList<>();
         for (LocalDate d : days) {
-            List<HourlyForecast> hot = byDay.getOrDefault(d, List.of()).stream()
+            List<ForecastPoint> hot = byDay.getOrDefault(d, List.of()).stream()
                     .filter(f -> f.getMetrics().temp() != null && f.getMetrics().temp() >= h.getWarning()).toList();
             if (!hot.isEmpty()) {
                 double max = hot.stream().mapToDouble(f -> f.getMetrics().temp()).max().orElseThrow();
@@ -160,7 +317,7 @@ public class AdvisoryRules {
         }).toList();
     }
 
-    private List<Advisory> cold(Collection<LocalDate> days, Map<LocalDate, List<HourlyForecast>> byDay) {
+    private List<Advisory> cold(Collection<LocalDate> days, Map<LocalDate, List<ForecastPoint>> byDay) {
         AppProperties.Cold c = props.getCold();
         List<DayHit> hits = new ArrayList<>();
         for (LocalDate d : days) {
@@ -197,7 +354,7 @@ public class AdvisoryRules {
 
     // ---------------------------------------------------------------- luật theo giờ
 
-    private List<Advisory> heavyRain(List<HourlyForecast> pts) {
+    private List<Advisory> heavyRain(List<ForecastPoint> pts) {
         AppProperties.HeavyRain r = props.getHeavyRain();
         Duration window = Duration.ofHours(Math.max(1, r.getWindowHours()));
         int n = pts.size();
@@ -253,12 +410,12 @@ public class AdvisoryRules {
         return out;
     }
 
-    private List<Advisory> strongWind(List<HourlyForecast> pts) {
+    private List<Advisory> strongWind(List<ForecastPoint> pts) {
         AppProperties.StrongWind w = props.getStrongWind();
         Predicate<ForecastMetrics> windy = m -> (m.windSpeed() != null && m.windSpeed() >= w.getSpeed())
                 || (m.windGusts() != null && m.windGusts() >= w.getGust());
         List<Advisory> out = new ArrayList<>();
-        for (List<HourlyForecast> run : runs(pts, windy, w.getMinHours())) {
+        for (List<ForecastPoint> run : runs(pts, windy, w.getMinHours())) {
             boolean danger = run.stream().anyMatch(f -> f.getMetrics().windSpeed() != null
                     && f.getMetrics().windSpeed() >= w.getDangerSpeed());
             // Đỉnh: gió giật lớn nhất (giờ không có gió giật thì lấy tốc độ gió).
@@ -269,7 +426,7 @@ public class AdvisoryRules {
         return out;
     }
 
-    private List<Advisory> humid(List<HourlyForecast> pts) {
+    private List<Advisory> humid(List<ForecastPoint> pts) {
         AppProperties.Humid h = props.getHumid();
         // Chỉ miền Bắc / Bắc Trung Bộ, đúng mùa nồm (xem AppProperties.Humid).
         if (pts.isEmpty() || !h.getRegionCodes().contains(pts.get(0).getRegionCode())) {
@@ -283,7 +440,54 @@ public class AdvisoryRules {
                 .toList();
     }
 
-    private List<Advisory> fog(List<HourlyForecast> pts) {
+    /**
+     * Dông có tính cục bộ, nguy cơ lên xuống từng giờ nên gộp theo ngày địa phương (tránh mỗi tỉnh nhiều mục rời rạc): các giờ
+     * nguy cơ &ge; warning-risk của một ngày (tối thiểu min-hours giờ) thành một mục [giờ đầu, giờ cuối + 1h).
+     */
+    private List<Advisory> thunderstorm(List<ForecastPoint> pts) {
+        AppProperties.Thunderstorm t = props.getThunderstorm();
+        Map<LocalDate, List<ForecastPoint>> riskyByDay = new TreeMap<>();
+        pts.stream().filter(f -> f.getMetrics().thunderRisk() != null && f.getMetrics().thunderRisk().atLeast(t.getWarningRisk()))
+                .forEach(f -> riskyByDay.computeIfAbsent(localDate(f), d -> new ArrayList<>()).add(f));
+        return riskyByDay.values().stream().filter(day -> day.size() >= Math.max(1, t.getMinHours())).map(day -> {
+            boolean danger = day.stream().anyMatch(f -> severeThunder(f.getMetrics(), t));
+            // Đỉnh: CAPE lớn nhất (J/kg); giờ không có CAPE tính 0.
+            return span(AdvisoryType.THUNDERSTORM, danger ? AdvisoryLevel.DANGER : AdvisoryLevel.WARNING, day,
+                    peak(day, f -> value(f.getMetrics().cape()), true), "J/kg");
+        }).toList();
+    }
+
+    /** Giờ dông rất mạnh: mức &ge; danger-risk và (CAPE &ge; danger-cape hoặc mã mưa đá). */
+    private static boolean severeThunder(ForecastMetrics m, AppProperties.Thunderstorm t) {
+        boolean energetic = m.cape() != null && m.cape() >= t.getDangerCape();
+        boolean hail = m.weatherCode() != null && t.getHailCodes().contains(m.weatherCode());
+        return m.thunderRisk().atLeast(t.getDangerRisk()) && (energetic || hail);
+    }
+
+    private List<Advisory> frost(List<ForecastPoint> pts) {
+        AppProperties.Frost fr = props.getFrost();
+        Predicate<ForecastPoint> frosty = f -> {
+            ForecastMetrics m = f.getMetrics();
+            boolean snow = m.snowfall() != null && m.snowfall() > fr.getSnowfall();
+            boolean cold = m.temp() != null && m.temp() <= fr.getTemp() && night(f);
+            return snow || cold;
+        };
+        return runs(pts, ForecastPoint::getForecastTime, frosty, fr.getMinHours()).stream()
+                .map(run -> span(AdvisoryType.FROST, AdvisoryLevel.WARNING, run, run.stream().map(f -> f.getMetrics().temp())
+                        .filter(Objects::nonNull).mapToDouble(Double::doubleValue).min().orElse(0), "°C"))
+                .toList();
+    }
+
+    /** Ban đêm theo isDay của service2; thiếu thì theo giờ địa phương ngoài [day-start-hour, day-end-hour). */
+    private boolean night(ForecastPoint f) {
+        if (f.getMetrics().isDay() != null) {
+            return !f.getMetrics().isDay();
+        }
+        int hour = f.getForecastTime().atZone(zone).getHour();
+        return hour < props.getFrost().getDayStartHour() || hour >= props.getFrost().getDayEndHour();
+    }
+
+    private List<Advisory> fog(List<ForecastPoint> pts) {
         AppProperties.Fog fg = props.getFog();
         Predicate<ForecastMetrics> foggy = m -> m.visibility() != null && m.visibility() < fg.getVisibility();
         return runs(pts, foggy, fg.getMinHours()).stream()
@@ -291,15 +495,20 @@ public class AdvisoryRules {
                 .toList();
     }
 
-    /** Các đoạn giờ liên tiếp (cách nhau đúng 1 giờ) thỏa {@code hit}, dài tối thiểu {@code minHours} giờ. */
-    private static List<List<HourlyForecast>> runs(List<HourlyForecast> pts, Predicate<ForecastMetrics> hit, int minHours) {
-        List<List<HourlyForecast>> out = new ArrayList<>();
-        List<HourlyForecast> current = null;
-        HourlyForecast prev = null;
-        for (HourlyForecast f : pts) {
-            if (hit.test(f.getMetrics())) {
+    /** Các đoạn giờ liên tiếp (cách nhau đúng 1 giờ) có chỉ số thỏa {@code hit}, dài tối thiểu {@code minHours} giờ. */
+    private static List<List<ForecastPoint>> runs(List<ForecastPoint> pts, Predicate<ForecastMetrics> hit, int minHours) {
+        return runs(pts, ForecastPoint::getForecastTime, f -> hit.test(f.getMetrics()), minHours);
+    }
+
+    /** Các đoạn liên tiếp (mốc cách nhau đúng 1 giờ, {@code items} đã sắp theo thời gian) thỏa {@code hit}, dài tối thiểu {@code minHours}. */
+    private static <T> List<List<T>> runs(List<T> items, Function<T, Instant> time, Predicate<T> hit, int minHours) {
+        List<List<T>> out = new ArrayList<>();
+        List<T> current = null;
+        T prev = null;
+        for (T f : items) {
+            if (hit.test(f)) {
                 boolean contiguous = prev != null && current != null
-                        && Duration.between(prev.getForecastTime(), f.getForecastTime()).equals(HOUR);
+                        && Duration.between(time.apply(prev), time.apply(f)).equals(HOUR);
                 if (!contiguous) {
                     current = new ArrayList<>();
                     out.add(current);
@@ -315,12 +524,12 @@ public class AdvisoryRules {
     }
 
     /** Khoảng [mốc đầu, mốc cuối + 1h) của một đoạn chỉ số tức thời. */
-    private static Advisory span(AdvisoryType type, AdvisoryLevel level, List<HourlyForecast> run, double peak, String unit) {
+    private static Advisory span(AdvisoryType type, AdvisoryLevel level, List<ForecastPoint> run, double peak, String unit) {
         return new Advisory(type, level, run.get(0).getForecastTime(), run.get(run.size() - 1).getForecastTime().plus(HOUR),
                 round1(peak), unit);
     }
 
-    private static double peak(List<HourlyForecast> run, ToDoubleFunction<HourlyForecast> value, boolean max) {
+    private static double peak(List<ForecastPoint> run, ToDoubleFunction<ForecastPoint> value, boolean max) {
         var stream = run.stream().mapToDouble(value);
         return (max ? stream.max() : stream.min()).orElseThrow();
     }
@@ -329,13 +538,13 @@ public class AdvisoryRules {
         return new Advisory(type, level, e.from(), e.to(), round1(e.peak()), unit);
     }
 
-    private LocalDate localDate(HourlyForecast f) {
+    private LocalDate localDate(ForecastPoint f) {
         return LocalDate.ofInstant(f.getForecastTime(), zone);
     }
 
-    private static List<HourlyForecast> sorted(List<HourlyForecast> series) {
+    private static List<ForecastPoint> sorted(List<ForecastPoint> series) {
         return series.stream().filter(f -> f.getForecastTime() != null && f.getMetrics() != null)
-                .sorted(Comparator.comparing(HourlyForecast::getForecastTime)).toList();
+                .sorted(Comparator.comparing(ForecastPoint::getForecastTime)).toList();
     }
 
     private static double value(Double v) {
@@ -349,4 +558,17 @@ public class AdvisoryRules {
     /** Một ngày (hoặc đợt nhiều ngày liên tiếp, lastDay = ngày cuối) vượt ngưỡng. */
     private record DayHit(LocalDate lastDay, Instant from, Instant to, double peak) {
     }
+
+    /** Mức lũ của một ngày và lưu lượng ứng với mức đó. */
+    private record DayLevel(FloodLevel level, Double discharge) {
+
+        DayLevel higher(DayLevel other) {
+            int cmp = level.compareTo(other.level);
+            if (cmp != 0) {
+                return cmp > 0 ? this : other;
+            }
+            return value(discharge) >= value(other.discharge) ? this : other;
+        }
+    }
+
 }

@@ -10,16 +10,22 @@ import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiConsumer;
 
 /**
- * HTTP stub cục bộ thay cho Open-Meteo / Photon / Nominatim / OpenFreeMap trong test (không gọi mạng ngoài).
+ * HTTP stub cục bộ thay cho Open-Meteo (forecast, Air Quality, Marine, Flood) / GDACS / Photon / Nominatim / OpenFreeMap và
+ * service2 (GET /api/v1/forecast/hourly) trong test (không gọi mạng ngoài). Phản hồi dự báo lưới / biển / lũ / bão ở
+ * {@link HazardStub}.
  */
 public final class StubServer {
 
@@ -30,6 +36,34 @@ public final class StubServer {
     public volatile Map<String, String> lastHourlyForm = Map.of();
     public final AtomicInteger nominatimCalls = new AtomicInteger();
     public final AtomicInteger photonCalls = new AtomicInteger();
+    /** Số request dự báo theo giờ tới service2 và các locationId đã hỏi. */
+    public final AtomicInteger service2Calls = new AtomicInteger();
+    public final Set<String> service2Locations = ConcurrentHashMap.newKeySet();
+    public volatile Map<String, String> lastService2Query = Map.of();
+    /** true: service2 trả 503 (mô phỏng service2 lỗi). */
+    public volatile boolean service2Down = false;
+    /** generatedAt mà service2 trả. */
+    public volatile Instant service2GeneratedAt = Instant.now().truncatedTo(ChronoUnit.HOURS);
+    /** Kịch bản theo mã tỉnh: sửa chỉ số (đơn vị service2) theo giờ VN của mốc. */
+    public final Map<String, BiConsumer<LocalDateTime, Map<String, Object>>> service2Scenarios = new ConcurrentHashMap<>();
+    /** Số request Open-Meteo Air Quality và query của request gần nhất. */
+    public final AtomicInteger airQualityCalls = new AtomicInteger();
+    public volatile Map<String, String> lastAirQualityQuery = Map.of();
+    /** true: Open-Meteo Air Quality trả 503 (mô phỏng nguồn lỗi). */
+    public volatile boolean airQualityDown = false;
+    /** Số request Open-Meteo Marine và form của request gần nhất. */
+    public final AtomicInteger marineCalls = new AtomicInteger();
+    public volatile Map<String, String> lastMarineForm = Map.of();
+    /** Số request Open-Meteo Flood (dự báo / lịch sử) và query gần nhất. */
+    public final AtomicInteger floodCalls = new AtomicInteger();
+    public final AtomicInteger floodHistoryCalls = new AtomicInteger();
+    public volatile Map<String, String> lastFloodQuery = Map.of();
+    /** Số request GDACS (event list / đường đi) và query event list gần nhất. */
+    public final AtomicInteger gdacsEventCalls = new AtomicInteger();
+    public final AtomicInteger gdacsTrackCalls = new AtomicInteger();
+    public volatile Map<String, String> lastGdacsQuery = Map.of();
+    /** true: GDACS trả 204 (không có sự kiện nào). */
+    public volatile boolean gdacsEmpty = false;
     private final HttpServer server;
 
     private StubServer(HttpServer server) {
@@ -41,9 +75,15 @@ public final class StubServer {
             HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             StubServer stub = new StubServer(server);
             server.createContext("/om/v1/forecast", stub::openMeteo);
+            server.createContext("/aq/v1/air-quality", stub::airQuality);
             server.createContext("/photon/api", stub::photon);
             server.createContext("/nominatim/search", stub::nominatimSearch);
             server.createContext("/nominatim/reverse", stub::nominatimReverse);
+            server.createContext("/api/v1/forecast/hourly", stub::service2Hourly);
+            server.createContext("/marine/v1/marine", stub::marine);
+            server.createContext("/flood/v1/flood", stub::flood);
+            server.createContext("/gdacs/events", stub::gdacsEvents);
+            server.createContext("/gdacs/track/", stub::gdacsTrack);
             server.createContext("/ofm/styles/positron", ex -> send(ex, 200, resource("/stub/style-light.json")));
             server.createContext("/ofm/styles/dark", ex -> send(ex, 503, "{\"error\":\"down\"}"));
             server.start();
@@ -91,54 +131,168 @@ public final class StubServer {
     }
 
     /**
-     * Dự báo theo giờ như Open-Meteo: past_hours giờ trước giờ hiện tại (giờ VN) + forecast_hours giờ tới. Giá trị không vượt
-     * ngưỡng cảnh báo nào: nhiệt độ 22 + lat % 6 (+3 °C lúc 12–15 giờ), độ ẩm 75 %, điểm sương thấp hơn 4 °C, không mưa
-     * (xác suất 10 %), gió 12 km/h, giật 25 km/h, tầm nhìn 24 km (mốc cuối không có tầm nhìn: null).
+     * Dự báo theo giờ như Open-Meteo: past_hours giờ trước giờ hiện tại (giờ VN) + forecast_hours giờ tới, 16 biến của dự báo
+     * lưới (giá trị ở {@link HazardStub#hourly}).
      */
     private void openMeteoHourly(HttpExchange ex, Map<String, String> form, String[] lats) throws IOException {
         openMeteoHourlyCalls.incrementAndGet();
         lastHourlyForm = Map.copyOf(form);
-        int past = Integer.parseInt(form.getOrDefault("past_hours", "0"));
-        int hours = past + Integer.parseInt(form.getOrDefault("forecast_hours", "24"));
-        LocalDateTime start = LocalDateTime.now(ZoneOffset.ofHours(7)).truncatedTo(ChronoUnit.HOURS).minusHours(past);
-        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm");
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < lats.length; i++) {
-            double lat = Double.parseDouble(lats[i]);
-            StringBuilder time = new StringBuilder();
-            StringBuilder temp = new StringBuilder();
-            StringBuilder feels = new StringBuilder();
-            StringBuilder dew = new StringBuilder();
-            StringBuilder visibility = new StringBuilder();
-            for (int h = 0; h < hours; h++) {
-                LocalDateTime t = start.plusHours(h);
-                double v = Math.round((22 + lat % 6 + (t.getHour() >= 12 && t.getHour() <= 15 ? 3 : 0)) * 10) / 10.0;
-                String sep = h == 0 ? "" : ",";
-                time.append(sep).append('"').append(t.format(fmt)).append('"');
-                temp.append(sep).append(v);
-                feels.append(sep).append(Math.round((v + 2) * 10) / 10.0);
-                dew.append(sep).append(Math.round((v - 4) * 10) / 10.0);
-                visibility.append(sep).append(h == hours - 1 ? "null" : "24000.00");
-            }
-            sb.append(i > 0 ? "," : "").append("{\"latitude\":").append(lat).append(",\"longitude\":105.0,")
-                    .append("\"utc_offset_seconds\":25200,\"timezone\":\"Asia/Ho_Chi_Minh\",\"hourly\":{")
-                    .append("\"time\":[").append(time).append("],")
-                    .append("\"temperature_2m\":[").append(temp).append("],")
-                    .append("\"apparent_temperature\":[").append(feels).append("],")
-                    .append("\"relative_humidity_2m\":[").append(repeat("75", hours)).append("],")
-                    .append("\"dew_point_2m\":[").append(dew).append("],")
-                    .append("\"precipitation\":[").append(repeat("0.00", hours)).append("],")
-                    .append("\"precipitation_probability\":[").append(repeat("10", hours)).append("],")
-                    .append("\"weather_code\":[").append(repeat("2", hours)).append("],")
-                    .append("\"wind_speed_10m\":[").append(repeat("12.0", hours)).append("],")
-                    .append("\"wind_gusts_10m\":[").append(repeat("25.0", hours)).append("],")
-                    .append("\"visibility\":[").append(visibility).append("]}}");
+        send(ex, 200, HazardStub.hourly(form, lats, form.getOrDefault("longitude", "").split(",")));
+    }
+
+    // ------------------------------------------------------------------ Open-Meteo Marine / Flood, GDACS
+
+    private void marine(HttpExchange ex) throws IOException {
+        marineCalls.incrementAndGet();
+        Map<String, String> form = parseQuery(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+        lastMarineForm = Map.copyOf(form);
+        send(ex, 200, HazardStub.marine(form));
+    }
+
+    private void flood(HttpExchange ex) throws IOException {
+        Map<String, String> q = parseQuery(ex.getRequestURI().getRawQuery());
+        lastFloodQuery = Map.copyOf(q);
+        (q.containsKey("start_date") ? floodHistoryCalls : floodCalls).incrementAndGet();
+        send(ex, 200, HazardStub.flood(q));
+    }
+
+    private void gdacsEvents(HttpExchange ex) throws IOException {
+        gdacsEventCalls.incrementAndGet();
+        lastGdacsQuery = Map.copyOf(parseQuery(ex.getRequestURI().getRawQuery()));
+        if (gdacsEmpty) {
+            ex.sendResponseHeaders(204, -1);
+            ex.close();
+            return;
         }
-        send(ex, 200, lats.length == 1 ? sb.toString() : "[" + sb + "]");
+        send(ex, 200, HazardStub.events());
+    }
+
+    /** /gdacs/track/&lt;eventId&gt;/geojson_&lt;eventId&gt;_&lt;episode&gt;.geojson; lượt không có -> 403 như GDACS. */
+    private void gdacsTrack(HttpExchange ex) throws IOException {
+        gdacsTrackCalls.incrementAndGet();
+        String[] parts = ex.getRequestURI().getPath().split("/");
+        String body = parts.length >= 4 ? HazardStub.track(parts[3]) : null;
+        if (body == null) {
+            send(ex, 403, "{}");
+            return;
+        }
+        send(ex, 200, body);
     }
 
     private static String repeat(String value, int times) {
         return String.join(",", java.util.Collections.nCopies(times, value));
+    }
+
+    // ------------------------------------------------------------------ Open-Meteo Air Quality
+
+    /** US AQI của các giờ 1..11 (sau giờ hiện tại): hai phía mọi ngưỡng mức; giờ 0 = 87, từ giờ 12 = 42. */
+    public static final int[] AQI_STEPS = {50, 51, 100, 101, 150, 151, 200, 201, 300, 301, 500};
+
+    /**
+     * Như Open-Meteo Air Quality API (GET, một điểm): forecast_hours giờ từ giờ hiện tại (giờ VN), mỗi biến một mảng; hai giờ cuối
+     * toàn null (ngoài khung dự báo CAMS). Nồng độ như ví dụ của spec (PM2.5 28,4, PM10 41, O₃ 52,1, NO₂ 18,3, SO₂ 6,2,
+     * CO 410, bụi 3,1 µg/m³). Chỉ số thành phần: PM2.5 = us_aqi, O₃ = 35, các chất khác thấp hơn; điểm có vĩ độ &lt; 15 (miền
+     * Nam) thì O₃ = us_aqi + 5 (O₃ chi phối).
+     */
+    private void airQuality(HttpExchange ex) throws IOException {
+        airQualityCalls.incrementAndGet();
+        Map<String, String> q = parseQuery(ex.getRequestURI().getRawQuery());
+        lastAirQualityQuery = Map.copyOf(q);
+        if (airQualityDown) {
+            send(ex, 503, "{\"error\":true,\"reason\":\"down\"}");
+            return;
+        }
+        int hours = Integer.parseInt(q.getOrDefault("forecast_hours", "24"));
+        double lat = Double.parseDouble(q.getOrDefault("latitude", "0"));
+        LocalDateTime start = LocalDateTime.now(ZoneOffset.ofHours(7)).truncatedTo(ChronoUnit.HOURS);
+        DateTimeFormatter fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm");
+        Map<String, StringBuilder> vars = new LinkedHashMap<>();
+        for (String v : q.getOrDefault("hourly", "").split(",")) {
+            vars.put(v, new StringBuilder());
+        }
+        StringBuilder time = new StringBuilder();
+        for (int h = 0; h < hours; h++) {
+            String sep = h == 0 ? "" : ",";
+            time.append(sep).append('"').append(start.plusHours(h).format(fmt)).append('"');
+            boolean empty = h >= hours - 2;
+            int aqi = h == 0 ? 87 : h <= AQI_STEPS.length ? AQI_STEPS[h - 1] : 42;
+            for (Map.Entry<String, StringBuilder> e : vars.entrySet()) {
+                e.getValue().append(sep).append(empty ? "null" : airQualityValue(e.getKey(), aqi, h, lat));
+            }
+        }
+        StringBuilder hourly = new StringBuilder("\"time\":[").append(time).append(']');
+        vars.forEach((k, v) -> hourly.append(",\"").append(k).append("\":[").append(v).append(']'));
+        send(ex, 200, "{\"latitude\":" + lat + ",\"longitude\":" + q.getOrDefault("longitude", "0")
+                + ",\"generationtime_ms\":0.5,\"utc_offset_seconds\":25200,\"timezone\":\"Asia/Ho_Chi_Minh\","
+                + "\"timezone_abbreviation\":\"GMT+7\",\"elevation\":19.0,\"hourly\":{" + hourly + "}}");
+    }
+
+    private static String airQualityValue(String variable, int aqi, int hour, double lat) {
+        return switch (variable) {
+            case "us_aqi", "us_aqi_pm2_5" -> String.valueOf(aqi);
+            case "us_aqi_ozone" -> String.valueOf(lat < 15 ? aqi + 5 : 35);
+            case "us_aqi_pm10" -> "40";
+            case "us_aqi_nitrogen_dioxide" -> "15";
+            case "us_aqi_sulphur_dioxide" -> "8";
+            case "us_aqi_carbon_monoxide" -> "5";
+            case "pm2_5" -> "28.4";
+            case "pm10" -> "41.0";
+            case "ozone" -> "52.1";
+            case "nitrogen_dioxide" -> "18.3";
+            case "sulphur_dioxide" -> "6.2";
+            case "carbon_monoxide" -> "410.0";
+            case "dust" -> "3.1";
+            case "uv_index" -> hour == 0 ? "0.0" : "4.35";
+            default -> "null";
+        };
+    }
+
+    // ------------------------------------------------------------------ service2
+
+    /**
+     * Như service2 (không truyền date): {@code hours} mốc từ giờ hiện tại (giờ VN), envelope ApiResponse, đơn vị service2 (gió m/s,
+     * xác suất mưa 0–1), không có dewPoint / windGusts. Chỉ số nền không vượt ngưỡng nào: 28 °C, độ ẩm 70 %, khô (xác suất 0,1),
+     * gió 2,8 m/s, tầm nhìn 20 km.
+     */
+    private void service2Hourly(HttpExchange ex) throws IOException {
+        service2Calls.incrementAndGet();
+        Map<String, String> q = parseQuery(ex.getRequestURI().getRawQuery());
+        lastService2Query = Map.copyOf(q);
+        String location = q.getOrDefault("locationId", "");
+        service2Locations.add(location);
+        if (service2Down) {
+            send(ex, 503, "{\"success\":false,\"code\":\"error.internal\",\"message\":\"down\"}");
+            return;
+        }
+        int hours = Integer.parseInt(q.getOrDefault("hours", "24"));
+        ZoneOffset vn = ZoneOffset.ofHours(7);
+        LocalDateTime start = LocalDateTime.now(vn).truncatedTo(ChronoUnit.HOURS);
+        BiConsumer<LocalDateTime, Map<String, Object>> tweak = service2Scenarios.get(location);
+        StringBuilder items = new StringBuilder();
+        for (int h = 0; h < hours; h++) {
+            LocalDateTime t = start.plusHours(h);
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("time", "\"" + t.atOffset(vn).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME) + "\"");
+            m.put("temperature", 28.0);
+            m.put("feelsLike", 31.0);
+            m.put("humidity", 70.0);
+            m.put("precipitationMm", 0.0);
+            m.put("precipitationProbability", 0.1);
+            m.put("windSpeed", 2.8);
+            m.put("visibility", 20000.0);
+            m.put("isCurrent", h == 0);
+            if (tweak != null) {
+                tweak.accept(t, m);
+            }
+            StringBuilder item = new StringBuilder("{");
+            m.forEach((k, v) -> item.append(item.length() > 1 ? "," : "").append('"').append(k).append("\":").append(v));
+            items.append(h > 0 ? "," : "").append(item).append('}');
+        }
+        String generated = service2GeneratedAt.atOffset(vn).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
+        send(ex, 200, "{\"success\":true,\"message\":\"OK\",\"data\":{\"locationId\":\"" + location
+                + "\",\"timezone\":\"Asia/Ho_Chi_Minh\",\"generatedAt\":\"" + generated + "\",\"source\":\"OPEN_METEO\","
+                + "\"items\":[" + items + "],\"meta\":{\"requestedHours\":" + hours + ",\"returnedHours\":" + hours
+                + ",\"warnings\":[]}}}");
     }
 
     // ------------------------------------------------------------------ Photon

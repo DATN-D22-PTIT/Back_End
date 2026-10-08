@@ -2,15 +2,15 @@ package com.weather.service1;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.mongodb.MongoWriteException;
 import com.mongodb.client.MongoDatabase;
 import com.mongodb.client.model.CreateCollectionOptions;
 import com.mongodb.client.model.ValidationAction;
 import com.mongodb.client.model.ValidationLevel;
 import com.mongodb.client.model.ValidationOptions;
-import com.weather.service1.client.OpenMeteoClient;
+import com.weather.service1.cache.GeoCache;
 import com.weather.service1.component.UnitCatalog;
-import com.weather.service1.scheduler.JobLockManager;
+import com.weather.service1.model.ForecastMetrics;
+import com.weather.service1.model.ForecastSeries;
 import com.weather.service1.service.AdvisoryService;
 import com.weather.service1.service.WeatherIngestionService;
 import com.weather.service1.support.AbstractIntegrationTest;
@@ -26,18 +26,15 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
-import java.util.function.BiConsumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -47,9 +44,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Dự báo theo giờ (job + hourly_forecasts), cảnh báo 48 giờ tới, mưa giờ đi làm và địa điểm yêu thích. Collection
- * hourly_forecasts / user_preferences của DB thử được gắn đúng validator của database/mongodb/02_init_weather_db.js để mọi
- * bản ghi service1 ghi phải hợp lệ như trên weather_db thật.
+ * Job làm mới cảnh báo từ dự báo theo giờ của service2 (stub qua RestClient @LoadBalanced + SimpleDiscoveryClient), cảnh báo 48
+ * giờ tới, mưa giờ đi làm và địa điểm yêu thích. Collection user_preferences của DB thử được gắn đúng validator của
+ * database/mongodb/02_init_weather_db.js. service1 không ghi hourly_forecasts (thuộc service2).
  */
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class AdvisoryApiTest extends AbstractIntegrationTest {
@@ -57,40 +54,7 @@ class AdvisoryApiTest extends AbstractIntegrationTest {
     private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final String USER = "65f0000000000000000000a1";
     private static final String NEW_USER = "65f0000000000000000000a2";
-    private static final String HOURLY = "hourly_forecasts";
     private static final String PREFS = "user_preferences";
-
-    /** Bản sao validator hourly_forecasts của 02_init_weather_db.js (forecastProps + FORECAST_SOURCE_RULE). */
-    private static final String HOURLY_VALIDATOR = """
-            {"$jsonSchema": {"bsonType": "object",
-              "required": ["regionCode", "forecastTime", "issuedAt", "metrics", "sourceType"],
-              "properties": {
-                "regionCode": {"bsonType": "string"},
-                "forecastTime": {"bsonType": "date"},
-                "issuedAt": {"bsonType": "date"},
-                "metrics": {"bsonType": "object", "properties": {
-                  "temp": {"bsonType": ["double", "int", "long", "decimal", "null"]},
-                  "feelsLike": {"bsonType": ["double", "int", "long", "decimal", "null"]},
-                  "humidity": {"bsonType": ["double", "int", "long", "decimal", "null"]},
-                  "cloudCover": {"bsonType": ["double", "int", "long", "decimal", "null"]},
-                  "windSpeed": {"bsonType": ["double", "int", "long", "decimal", "null"]},
-                  "windDirection": {"bsonType": ["double", "int", "long", "decimal", "null"]},
-                  "windGusts": {"bsonType": ["double", "int", "long", "decimal", "null"]},
-                  "precipitation": {"bsonType": ["double", "int", "long", "decimal", "null"]},
-                  "rain": {"bsonType": ["double", "int", "long", "decimal", "null"]},
-                  "pressure": {"bsonType": ["double", "int", "long", "decimal", "null"]},
-                  "uvIndex": {"bsonType": ["double", "int", "long", "decimal", "null"]},
-                  "weatherCode": {"bsonType": ["double", "int", "long", "decimal", "null"]},
-                  "isDay": {"bsonType": ["bool", "int", "null"]}}},
-                "sourceType": {"bsonType": "string", "enum": ["AI_MODEL", "EXTERNAL_API"]},
-                "sourceCode": {"bsonType": ["string", "null"]},
-                "modelVersionId": {"bsonType": ["objectId", "string", "null"]},
-                "createdAt": {"bsonType": "date"}},
-              "anyOf": [
-                {"properties": {"sourceType": {"enum": ["AI_MODEL"]}, "modelVersionId": {"bsonType": ["objectId", "string"]}},
-                 "required": ["modelVersionId"]},
-                {"properties": {"sourceType": {"enum": ["EXTERNAL_API"]}, "sourceCode": {"bsonType": "string"}},
-                 "required": ["sourceCode"]}]}}""";
 
     /** Bản sao validator user_preferences của 02_init_weather_db.js (kèm commuteWindows). */
     private static final String PREFS_VALIDATOR = """
@@ -108,10 +72,6 @@ class AdvisoryApiTest extends AbstractIntegrationTest {
                   "end": {"bsonType": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"}}}},
               "updatedAt": {"bsonType": "date"}}}}""";
 
-    /** Lượt phát hành đầu tiên của job (các lượt sau: +1 giờ, +2 giờ; dữ liệu dựng sẵn: +3 giờ). */
-    private static Instant issued;
-    private static int pointsPerRegion;
-
     @Autowired
     WeatherIngestionService ingestion;
     @Autowired
@@ -120,107 +80,40 @@ class AdvisoryApiTest extends AbstractIntegrationTest {
     UnitCatalog catalog;
     @Autowired
     ObjectMapper json;
+    @Autowired
+    GeoCache cache;
 
-    // ---------------------------------------------------------------- job dự báo theo giờ
+    // ---------------------------------------------------------------- job làm mới cảnh báo (service2)
 
     @Test
     @Order(1)
-    void forecastJobFetchesAllProvincesInOneRequestAndUpserts() {
-        applyValidator(HOURLY, HOURLY_VALIDATOR);
-        var coll = mongo.getCollection(HOURLY);
-        Map<String, Document> indexes = new java.util.HashMap<>();
-        coll.listIndexes().forEach(d -> indexes.put(d.getString("name"), d));
-        assertThat(indexes.get("ux_hourly_forecast").get("key", Document.class)).isEqualTo(Document.parse(
-                "{regionCode: 1, forecastTime: 1, issuedAt: 1, sourceType: 1, sourceCode: 1, modelVersionId: 1}"));
-        assertThat(indexes.get("ux_hourly_forecast").getBoolean("unique")).isTrue();
-        assertThat(indexes.get("ix_hourly_latest").get("key", Document.class))
-                .isEqualTo(Document.parse("{regionCode: 1, forecastTime: 1, issuedAt: -1}"));
-        // Validator đang bật: EXTERNAL_API thiếu sourceCode bị từ chối.
-        assertThatThrownBy(() -> coll.insertOne(new Document("regionCode", "01").append("forecastTime", new Date())
-                .append("issuedAt", new Date()).append("metrics", new Document()).append("sourceType", "EXTERNAL_API")))
-                .isInstanceOf(MongoWriteException.class);
+    void refreshJobReadsHourlyForecastsFromService2() throws Exception {
+        STUB.service2GeneratedAt = Instant.now().truncatedTo(ChronoUnit.HOURS).minus(1, ChronoUnit.HOURS);
+        int calls = STUB.service2Calls.get();
+        assertThat(advisoryService.runRefreshJob()).isEqualTo(34);
 
-        issued = JobLockManager.slotStart(Duration.ofHours(1), Instant.now()).minus(3, ChronoUnit.HOURS);
-        int calls = STUB.openMeteoHourlyCalls.get();
-        int written = ingestion.runForecastJob(issued);
+        // Tuần tự 34 tỉnh, mỗi tỉnh một request: locationId = mã tỉnh, 48 + 1 mốc từ giờ hiện tại (không truyền date).
+        assertThat(STUB.service2Calls.get()).isEqualTo(calls + 34);
+        assertThat(STUB.service2Locations).containsExactlyInAnyOrderElementsOf(
+                catalog.provinces().stream().map(UnitCatalog.ProvinceInfo::code).toList());
+        assertThat(STUB.lastService2Query).containsEntry("hours", "49").doesNotContainKey("date");
+        // service1 không còn ghi / tạo hourly_forecasts.
+        assertThat(mongo.getDb().listCollectionNames().into(new ArrayList<>())).doesNotContain("hourly_forecasts");
 
-        // Một request gộp 34 tâm tỉnh, 10 biến, 48 giờ tới + các giờ đã qua của hôm nay.
-        assertThat(STUB.openMeteoHourlyCalls.get()).isEqualTo(calls + 1);
-        Map<String, String> form = STUB.lastHourlyForm;
-        assertThat(form.get("latitude").split(",")).hasSize(34);
-        assertThat(form.get("longitude").split(",")).hasSize(34);
-        assertThat(form.get("hourly")).isEqualTo(String.join(",", OpenMeteoClient.HOURLY_VARIABLES));
-        assertThat(form.get("forecast_hours")).isEqualTo("48");
-        assertThat(form.get("timezone")).isEqualTo("Asia/Ho_Chi_Minh");
-        assertThat(form.get("cell_selection")).isEqualTo("land");
-        int past = Integer.parseInt(form.get("past_hours"));
-        assertThat(past).isBetween(0, 23);
-        pointsPerRegion = past + 48;
-        assertThat(written).isEqualTo(34 * pointsPerRegion);
-        assertThat(coll.countDocuments(new Document("issuedAt", Date.from(issued)))).isEqualTo(34L * pointsPerRegion);
+        ForecastSeries hn = cache.getJson("advisories", "series:01", ForecastSeries.class).orElseThrow();
+        assertThat(hn.issuedAt()).isEqualTo(STUB.service2GeneratedAt);
+        assertThat(hn.points()).hasSize(49);
+        ForecastMetrics m = hn.points().get(0).getMetrics();
+        // Điểm sương Magnus từ 28 °C / 70 %, gió 2,8 m/s -> km/h, xác suất mưa 0,1 -> %.
+        assertThat(m.dewPoint()).isEqualTo(22.0);
+        assertThat(m.windSpeed()).isEqualTo(10.1);
+        assertThat(m.precipitationProbability()).isEqualTo(10.0);
+        assertThat(m.temp()).isEqualTo(28.0);
 
-        Document first = coll.find(new Document("regionCode", "01").append("issuedAt", Date.from(issued)))
-                .sort(new Document("forecastTime", 1)).first();
-        assertThat(first.keySet()).containsExactlyInAnyOrder("_id", "regionCode", "forecastTime", "issuedAt", "sourceType",
-                "sourceCode", "metrics", "createdAt");
-        assertThat(first.getString("sourceType")).isEqualTo("EXTERNAL_API");
-        assertThat(first.getString("sourceCode")).isEqualTo("OPEN_METEO");
-        assertThat(first.getDate("createdAt")).isNotNull();
-        // past_hours = giờ hiện tại: mốc đầu là 00:00 giờ VN.
-        assertThat(first.getDate("forecastTime").toInstant().atZone(VN).getHour()).isZero();
-        Document metrics = first.get("metrics", Document.class);
-        assertThat(metrics.keySet()).containsExactly("temp", "feelsLike", "humidity", "dewPoint", "windSpeed", "windGusts",
-                "precipitation", "precipitationProbability", "visibility", "weatherCode");
-        assertThat(metrics.get("weatherCode")).isInstanceOf(Integer.class);
-        assertThat(metrics.getDouble("humidity")).isEqualTo(75.0);
-        // Mốc cuối của stub không có tầm nhìn: trường bị bỏ, không ghi null.
-        Document last = coll.find(new Document("regionCode", "01").append("issuedAt", Date.from(issued)))
-                .sort(new Document("forecastTime", -1)).first();
-        assertThat(last.get("metrics", Document.class)).doesNotContainKey("visibility");
-
-        // Chạy lại cùng lượt: upsert theo khóa ux_hourly_forecast, không nhân đôi, không đổi gì.
-        assertThat(ingestion.runForecastJob(issued)).isZero();
-        assertThat(coll.countDocuments(new Document("issuedAt", Date.from(issued)))).isEqualTo(34L * pointsPerRegion);
-
-        Document raw = mongo.getCollection("raw_weather_ingestions")
-                .find(new Document("content.job", "PROVINCE_HOURLY_FORECAST")).sort(new Document("createdAt", -1)).first();
-        assertThat(raw.getString("status")).isEqualTo("PROCESSED");
-        Document summary = raw.get("content", Document.class).get("summary", Document.class);
-        assertThat(summary.getInteger("requested")).isEqualTo(34);
-        assertThat(summary.getInteger("points")).isEqualTo(34 * pointsPerRegion);
-        assertThat(summary.getInteger("upserted")).isZero();
-        assertThat(summary.getInteger("rejected")).isZero();
-        assertThat(mongo.getCollection("weather_data_sources").find(new Document("_id", "OPEN_METEO")).first()
-                .getString("status")).isEqualTo("ACTIVE");
-        assertThat(ingestion.latestForecastIssuance()).contains(issued);
-    }
-
-    @Test
-    @Order(2)
-    void forecastJobKeepsTwoLatestIssuancesPerRegion() throws Exception {
-        ingestion.runForecastJob(issued.plus(1, ChronoUnit.HOURS));
-        ingestion.runForecastJob(issued.plus(2, ChronoUnit.HOURS));
-        var coll = mongo.getCollection(HOURLY);
-        for (String code : List.of("01", "79", "96")) {
-            assertThat(coll.distinct("issuedAt", new Document("regionCode", code), Date.class).into(new ArrayList<>()))
-                    .containsExactlyInAnyOrder(Date.from(issued.plus(1, ChronoUnit.HOURS)), Date.from(issued.plus(2, ChronoUnit.HOURS)));
-        }
-        assertThat(coll.countDocuments(new Document("issuedAt", Date.from(issued)))).isZero();
-        long second = coll.countDocuments(new Document("issuedAt", Date.from(issued.plus(1, ChronoUnit.HOURS))));
-        long third = coll.countDocuments(new Document("issuedAt", Date.from(issued.plus(2, ChronoUnit.HOURS))));
-        assertThat(second).isPositive().isEqualTo(third);
-        assertThat(coll.countDocuments()).isEqualTo(second + third);
-        Document raw = mongo.getCollection("raw_weather_ingestions")
-                .find(new Document("content.job", "PROVINCE_HOURLY_FORECAST")).sort(new Document("createdAt", -1)).first();
-        assertThat(raw.get("content", Document.class).get("summary", Document.class).get("removed", Number.class).longValue())
-                .isEqualTo(34L * pointsPerRegion);
-        assertThat(ingestion.latestForecastIssuance()).contains(issued.plus(2, ChronoUnit.HOURS));
-
-        // Dữ liệu stub không vượt ngưỡng nào.
         mvc.perform(get("/api/v1/map/advisories"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
-                .andExpect(jsonPath("$.data.issuedAt").value(TimeUtils.iso(issued.plus(2, ChronoUnit.HOURS))))
+                .andExpect(jsonPath("$.data.issuedAt").value(TimeUtils.iso(STUB.service2GeneratedAt)))
                 .andExpect(jsonPath("$.data.horizonHours").value(48))
                 .andExpect(jsonPath("$.data.items.length()").value(0));
     }
@@ -228,19 +121,19 @@ class AdvisoryApiTest extends AbstractIntegrationTest {
     // ---------------------------------------------------------------- cảnh báo
 
     @Test
-    @Order(3)
+    @Order(2)
     void advisoriesListIsSortedByLevelThenStartAndTranslated() throws Exception {
         seedAdvisoryScenario();
         LocalDate tomorrow = LocalDate.now(VN).plusDays(1);
         ResultActions vi = mvc.perform(get("/api/v1/map/advisories"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.issuedAt").value(TimeUtils.iso(issued.plus(3, ChronoUnit.HOURS))))
+                .andExpect(jsonPath("$.data.issuedAt").value(TimeUtils.iso(STUB.service2GeneratedAt)))
                 .andExpect(jsonPath("$.data.horizonHours").value(48))
                 .andExpect(jsonPath("$.data.items.length()").value(5));
         expectItem(vi, 0, "08", "COLD_SEVERE", "DANGER", at(tomorrow, 0), at(tomorrow.plusDays(1), 0), 12.5, "°C",
                 "Rét hại, nhiệt độ trung bình ngày 12,5°C");
-        expectItem(vi, 1, "56", "STRONG_WIND", "DANGER", at(tomorrow, 9), at(tomorrow, 11), 90.0, "km/h",
-                "Gió rất mạnh (cấp 8 trở lên), giật 90 km/h");
+        expectItem(vi, 1, "56", "STRONG_WIND", "DANGER", at(tomorrow, 9), at(tomorrow, 11), 64.8, "km/h",
+                "Gió rất mạnh (cấp 8 trở lên), giật 64,8 km/h");
         expectItem(vi, 2, "01", "HEAT_EXTREME", "DANGER", at(tomorrow, 12), at(tomorrow, 16), 39.5, "°C",
                 "Nắng nóng đặc biệt gay gắt, cao nhất 39,5°C");
         expectItem(vi, 3, "79", "HEAVY_RAIN", "WARNING", at(tomorrow, 7), at(tomorrow, 16), 63.0, "mm",
@@ -252,12 +145,34 @@ class AdvisoryApiTest extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[0].type").value("COLD_SEVERE"))
                 .andExpect(jsonPath("$.data.items[0].title").value("Damaging cold, daily mean 12.5°C"))
-                .andExpect(jsonPath("$.data.items[1].title").value("Very strong wind (Beaufort 8+), gusts 90 km/h"))
+                .andExpect(jsonPath("$.data.items[1].title").value("Very strong wind (Beaufort 8+), gusts 64.8 km/h"))
                 .andExpect(jsonPath("$.data.items[2].title").value("Extreme heat, high of 39.5°C"))
                 .andExpect(jsonPath("$.data.items[3].title").value("Heavy rain, 63 mm in 24 hours"))
                 .andExpect(jsonPath("$.data.items[4].title").value("Fog, visibility 800 m"))
                 // Tên tỉnh là dữ liệu, giữ tiếng Việt.
                 .andExpect(jsonPath("$.data.items[0].regionName").value(name("08")));
+    }
+
+    @Test
+    @Order(3)
+    void service2DownKeepsPreviousSnapshot() throws Exception {
+        Instant issuedAt = STUB.service2GeneratedAt;
+        STUB.service2Down = true;
+        try {
+            int calls = STUB.service2Calls.get();
+            assertThat(advisoryService.runRefreshJob()).isZero();
+            assertThat(STUB.service2Calls.get()).isEqualTo(calls + 34);
+            // Mọi tỉnh lỗi: giữ chuỗi trước, cảnh báo không đổi.
+            mvc.perform(get("/api/v1/map/advisories"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.issuedAt").value(TimeUtils.iso(issuedAt)))
+                    .andExpect(jsonPath("$.data.items.length()").value(5))
+                    .andExpect(jsonPath("$.data.items[3].type").value("HEAVY_RAIN"));
+            assertThat(cache.getJson("advisories", "series:79", ForecastSeries.class).orElseThrow().issuedAt())
+                    .isEqualTo(issuedAt);
+        } finally {
+            STUB.service2Down = false;
+        }
     }
 
     @Test
@@ -267,7 +182,7 @@ class AdvisoryApiTest extends AbstractIntegrationTest {
         JsonNode data = data(mvc.perform(get("/api/v1/map/advisories/79")).andExpect(status().isOk()));
         assertThat(data.path("regionCode").asText()).isEqualTo("79");
         assertThat(data.path("regionName").asText()).isEqualTo(name("79"));
-        assertThat(data.path("issuedAt").asText()).isEqualTo(TimeUtils.iso(issued.plus(3, ChronoUnit.HOURS)));
+        assertThat(data.path("issuedAt").asText()).isEqualTo(TimeUtils.iso(STUB.service2GeneratedAt));
         assertThat(data.path("items")).hasSize(1);
         assertThat(data.path("items").get(0).path("type").asText()).isEqualTo("HEAVY_RAIN");
         assertThat(data.path("items").get(0).path("title").asText()).isEqualTo("Mưa lớn, 63 mm trong 24 giờ");
@@ -305,7 +220,7 @@ class AdvisoryApiTest extends AbstractIntegrationTest {
         // Tỉnh chỉ có dữ liệu stub: không cảnh báo, giờ đi làm khô ráo.
         JsonNode quiet = data(mvc.perform(get("/api/v1/map/advisories/96")).andExpect(status().isOk()));
         assertThat(quiet.path("items")).isEmpty();
-        assertThat(quiet.path("issuedAt").asText()).isEqualTo(TimeUtils.iso(issued.plus(2, ChronoUnit.HOURS)));
+        assertThat(quiet.path("issuedAt").asText()).isEqualTo(TimeUtils.iso(STUB.service2GeneratedAt));
         assertThat(quiet.path("commute").findValuesAsText("verdict")).isNotEmpty().containsOnly("DRY");
     }
 
@@ -506,87 +421,65 @@ class AdvisoryApiTest extends AbstractIntegrationTest {
     // ---------------------------------------------------------------- dữ liệu thử
 
     /**
-     * Lượt phát hành mới hơn (issued + 3 giờ) cho 5 tỉnh, mỗi tỉnh một kịch bản vào ngày mai (giờ VN): 01 nắng nóng đặc biệt
-     * gay gắt, 08 rét hại, 56 gió cấp 8, 79 mưa lớn + mưa giờ đi làm buổi sáng, 48 nồm ẩm rồi sương mù.
+     * Lượt mới của service2 (generatedAt + 1 giờ), 5 tỉnh có kịch bản vào ngày mai (giờ VN, đơn vị service2: gió m/s, xác suất
+     * 0–1): 01 nắng nóng đặc biệt gay gắt, 08 rét hại, 56 gió cấp 8, 79 mưa lớn + mưa giờ đi làm buổi sáng, 48 sương mù.
      */
     private void seedAdvisoryScenario() {
-        Instant at = issued.plus(3, ChronoUnit.HOURS);
         LocalDate tomorrow = LocalDate.now(VN).plusDays(1);
-        seed("01", at, (t, m) -> {
+        STUB.service2GeneratedAt = STUB.service2GeneratedAt.plus(1, ChronoUnit.HOURS);
+        STUB.service2Scenarios.put("01", (t, m) -> {
             if (t.toLocalDate().equals(tomorrow)) {
                 switch (t.getHour()) {
-                    case 12 -> m.put("temp", 36.0);
-                    case 13 -> m.put("temp", 37.5);
-                    case 14 -> m.put("temp", 39.5);
-                    case 15 -> m.put("temp", 38.0);
+                    case 12 -> m.put("temperature", 36.0);
+                    case 13 -> m.put("temperature", 37.5);
+                    case 14 -> m.put("temperature", 39.5);
+                    case 15 -> m.put("temperature", 38.0);
                     default -> {
                     }
                 }
             }
         });
-        seed("08", at, (t, m) -> {
+        STUB.service2Scenarios.put("08", (t, m) -> {
             if (t.toLocalDate().equals(tomorrow)) {
-                m.put("temp", 12.5);
-                m.put("dewPoint", 7.0);
+                m.put("temperature", 12.5);
             }
         });
-        seed("56", at, (t, m) -> {
+        STUB.service2Scenarios.put("56", (t, m) -> {
             if (t.equals(tomorrow.atTime(9, 0))) {
-                m.put("windSpeed", 65.0);
-                m.put("windGusts", 90.0);
+                m.put("windSpeed", 18.0);
             } else if (t.equals(tomorrow.atTime(10, 0))) {
-                m.put("windSpeed", 45.0);
-                m.put("windGusts", 70.0);
+                m.put("windSpeed", 12.5);
             }
         });
-        seed("79", at, (t, m) -> {
+        STUB.service2Scenarios.put("79", (t, m) -> {
             if (!t.toLocalDate().equals(tomorrow)) {
                 return;
             }
             int h = t.getHour();
             if (h == 8 || h == 9) {
-                m.put("precipitationProbability", 70.0);
-                m.put("precipitation", 1.5);
+                m.put("precipitationProbability", 0.7);
+                m.put("precipitationMm", 1.5);
             } else if (h == 11) {
-                m.put("precipitationProbability", 45.0);
+                m.put("precipitationProbability", 0.45);
             } else if (h >= 13 && h <= 16) {
-                m.put("precipitationProbability", 90.0);
-                m.put("precipitation", 15.0);
+                m.put("precipitationProbability", 0.9);
+                m.put("precipitationMm", 15.0);
             }
         });
-        seed("48", at, (t, m) -> {
+        STUB.service2Scenarios.put("48", (t, m) -> {
             if (!t.toLocalDate().equals(tomorrow)) {
                 return;
             }
             int h = t.getHour();
             if (h >= 1 && h <= 4) {
                 m.put("humidity", 95.0);
-                m.put("temp", 22.0);
-                m.put("dewPoint", 21.0);
+                m.put("temperature", 22.0);
             } else if (h == 5 || h == 6) {
                 m.put("humidity", 85.0);
                 m.put("visibility", 800.0);
             }
         });
-        advisoryService.refresh();
-    }
-
-    /** Một lượt phát hành từ 00:00 hôm nay tới hết 48 giờ tới; chỉ số nền không vượt ngưỡng nào. */
-    private void seed(String region, Instant issuedAt, BiConsumer<LocalDateTime, Document> tweak) {
-        ZonedDateTime midnight = LocalDate.now(VN).atStartOfDay(VN);
-        int hours = (int) Duration.between(midnight.toInstant(), Instant.now()).toHours() + 50;
-        List<Document> docs = new ArrayList<>();
-        for (int h = 0; h < hours; h++) {
-            ZonedDateTime t = midnight.plusHours(h);
-            Document m = new Document("temp", 28.0).append("feelsLike", 31.0).append("humidity", 70.0).append("dewPoint", 20.0)
-                    .append("windSpeed", 10.0).append("windGusts", 20.0).append("precipitation", 0.0)
-                    .append("precipitationProbability", 10.0).append("visibility", 20000.0).append("weatherCode", 1);
-            tweak.accept(t.toLocalDateTime(), m);
-            docs.add(new Document("regionCode", region).append("forecastTime", Date.from(t.toInstant()))
-                    .append("issuedAt", Date.from(issuedAt)).append("metrics", m).append("sourceType", "EXTERNAL_API")
-                    .append("sourceCode", "OPEN_METEO").append("createdAt", new Date()));
-        }
-        mongo.getCollection(HOURLY).insertMany(docs);
+        assertThat(advisoryService.runRefreshJob()).isEqualTo(34);
     }
 
     private void applyValidator(String collection, String validatorJson) {

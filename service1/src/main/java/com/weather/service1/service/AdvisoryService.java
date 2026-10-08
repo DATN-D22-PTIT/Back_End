@@ -9,8 +9,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Cảnh báo / gợi ý 48 giờ tới (app.advisory.horizon-hours) từ lượt phát hành mới nhất của mỗi tỉnh trong hourly_forecasts
- * (dự báo Open-Meteo, không gọi nguồn ngoài trong luồng request) theo luật của {@link com.weather.service1.component.AdvisoryRules}.
+ * Cảnh báo / gợi ý 48 giờ tới (app.advisory.horizon-hours) từ dự báo theo giờ của service2 (GET /api/v1/forecast/hourly, chuỗi
+ * của từng tỉnh giữ ở Hazelcast advisories) theo luật của {@link com.weather.service1.component.AdvisoryRules}.
  * type / level / verdict là mã cố định; title / message dịch theo Accept-Language.
  */
 public interface AdvisoryService {
@@ -22,7 +22,7 @@ public interface AdvisoryService {
     AdvisoryListResponse all();
 
     /**
-     * Cảnh báo của một tỉnh (đọc thẳng hourly_forecasts) kèm mưa trong khung giờ đi làm của hôm nay / ngày mai. Khung giờ:
+     * Cảnh báo của một tỉnh (chuỗi đã cache, thiếu thì gọi service2 cho tỉnh đó) kèm mưa trong khung giờ đi làm của hôm nay / ngày mai. Khung giờ:
      * tham số {@code commute} ("HH:mm-HH:mm,..."), không có thì khung đã lưu của người dùng {@code userId} (nếu có), không có
      * nữa thì app.advisory.commute.windows. Tỉnh không tồn tại -> 404 boundary.province.notFound; {@code commute} sai -> 400
      * advisory.commute.invalid.
@@ -41,6 +41,12 @@ public interface AdvisoryService {
     /** Khung giờ đi làm mặc định (app.advisory.commute.windows). */
     List<CommuteWindow> defaultWindows();
 
-    /** Đánh giá lại cảnh báo của 34 tỉnh và ghi đè cache (gọi sau khi job dự báo ghi dữ liệu mới); lỗi chỉ ghi log. */
+    /** Đánh giá lại cảnh báo của 34 tỉnh từ chuỗi dự báo đã cache và ghi đè cache; lỗi chỉ ghi log. */
     void refresh();
+
+    /**
+     * Lượt job: lấy dự báo theo giờ của 34 tỉnh từ service2 (tuần tự, nghỉ app.advisory.forecast-service.request-delay giữa hai
+     * tỉnh), tỉnh lỗi giữ chuỗi trước, rồi {@link #refresh()}. Không ném lỗi. Trả số tỉnh lấy được (-1 nếu đang chạy).
+     */
+    int runRefreshJob();
 }

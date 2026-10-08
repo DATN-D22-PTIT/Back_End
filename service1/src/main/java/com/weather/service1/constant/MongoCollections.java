@@ -15,10 +15,18 @@ public final class MongoCollections {
     public static final String USER_LOCATION_CONTEXTS = "user_location_contexts";
     /** Khóa job dùng chung giữa các instance (TTL index trên createdAt). */
     public static final String JOB_LOCKS = "job_locks";
-    /** Dự báo theo giờ (service1 ghi bản Open-Meteo của 34 tỉnh; unique ux_hourly_forecast). */
-    public static final String HOURLY_FORECASTS = "hourly_forecasts";
     /** Tùy chọn người dùng (_id = userId); service1 chỉ ghi watchedRegionCodes, commuteWindows, updatedAt. */
     public static final String USER_PREFERENCES = "user_preferences";
+    /** Dự báo 48 giờ theo giờ của điểm lưới + điểm tỉnh (một bản ghi một điểm một giờ, TTL theo time). */
+    public static final String WEATHER_GRID_FORECAST = "weather_grid_forecast";
+    /** Dự báo biển (Open-Meteo Marine) của điểm ngoài khơi / điểm biển, _id = mã điểm. */
+    public static final String MARINE_FORECASTS = "marine_forecasts";
+    /** Bão / áp thấp nhiệt đới (GDACS), _id = eventid của GDACS. */
+    public static final String TROPICAL_CYCLONES = "tropical_cyclones";
+    /** Trạm sông (GloFAS) và ngưỡng lưu lượng P50 / P90 / P98, _id = mã trạm. */
+    public static final String RIVER_STATIONS = "river_stations";
+    /** Lưu lượng sông theo ngày (7 ngày qua + 30 ngày tới) của từng trạm, _id = mã trạm. */
+    public static final String RIVER_DISCHARGE = "river_discharge";
 
     private MongoCollections() {
     }
