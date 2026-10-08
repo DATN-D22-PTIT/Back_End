@@ -1,0 +1,10 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="service_1" type="Application" factoryName="Application">
+    <option name="MAIN_CLASS_NAME" value="com.weather.service1.Service1Application" />
+    <module name="service1" />
+    <shortenClasspath name="ARGS_FILE" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>
