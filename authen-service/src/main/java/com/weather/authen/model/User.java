@@ -53,6 +53,15 @@ public class User {
     @Builder.Default
     private List<UserRole> roles = new ArrayList<>();
 
+    /** Lý do khóa do quản trị viên nhập (chỉ có khi status = LOCKED). */
+    private String lockReason;
+
+    /** Thời điểm bị khóa (chỉ có khi status = LOCKED). */
+    private Instant lockedAt;
+
+    /** userId của quản trị viên đã khóa (chỉ có khi status = LOCKED). */
+    private String lockedBy;
+
     private Instant lastLoginAt;
 
     private Instant createdAt;
@@ -74,5 +83,9 @@ public class User {
             return List.of();
         }
         return roles.stream().map(r -> r.getRole().name()).distinct().sorted().toList();
+    }
+
+    public boolean hasRole(Role role) {
+        return roles != null && roles.stream().anyMatch(r -> r.getRole() == role);
     }
 }

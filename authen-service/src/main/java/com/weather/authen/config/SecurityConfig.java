@@ -1,7 +1,9 @@
 package com.weather.authen.config;
 
+import com.weather.authen.security.AdminAuthorizationManager;
 import com.weather.authen.security.OAuth2LoginFailureHandler;
 import com.weather.authen.security.OAuth2LoginSuccessHandler;
+import com.weather.authen.security.RestAccessDeniedHandler;
 import com.weather.authen.security.RestAuthenticationEntryPoint;
 import com.weather.security.jwt.JwtAuthenticationFilter;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -21,6 +23,8 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
     public static final String AUTH_BASE = "/api/v1/auth";
+    /** API quản trị: chỉ ADMIN đang hoạt động (AdminAuthorizationManager). */
+    public static final String ADMIN_BASE = AUTH_BASE + "/admin";
     public static final String OAUTH2_AUTHORIZATION_BASE = AUTH_BASE + "/oauth2/authorization";
     public static final String OAUTH2_CALLBACK_BASE = AUTH_BASE + "/login/oauth2/code/*";
 
@@ -28,6 +32,8 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
                                                    JwtAuthenticationFilter jwtAuthenticationFilter,
                                                    RestAuthenticationEntryPoint entryPoint,
+                                                   RestAccessDeniedHandler accessDeniedHandler,
+                                                   AdminAuthorizationManager adminAuthorizationManager,
                                                    OAuth2LoginSuccessHandler successHandler,
                                                    OAuth2LoginFailureHandler failureHandler) throws Exception {
         http
@@ -39,6 +45,8 @@ public class SecurityConfig {
                 // Session chỉ được tạo trong luồng OAuth2 (lưu state/nonce), bị hủy ngay sau khi xong.
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED))
                 .authorizeHttpRequests(auth -> auth
+                        // api-gateway để /api/v1/auth/** public nên authen-service tự bảo vệ API quản trị.
+                        .requestMatchers(ADMIN_BASE + "/**").access(adminAuthorizationManager)
                         .requestMatchers(
                                 AUTH_BASE + "/register",
                                 AUTH_BASE + "/login",
@@ -57,7 +65,7 @@ public class SecurityConfig {
                         .redirectionEndpoint(r -> r.baseUri(OAUTH2_CALLBACK_BASE))
                         .successHandler(successHandler)
                         .failureHandler(failureHandler))
-                .exceptionHandling(e -> e.authenticationEntryPoint(entryPoint))
+                .exceptionHandling(e -> e.authenticationEntryPoint(entryPoint).accessDeniedHandler(accessDeniedHandler))
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

@@ -1,16 +1,21 @@
 package com.weather.authen.mapper;
 
+import com.weather.authen.dto.request.CreateUserRequest;
 import com.weather.authen.dto.request.RegisterRequest;
+import com.weather.authen.dto.response.AdminUserResponse;
 import com.weather.authen.dto.response.UserResponse;
 import com.weather.authen.model.Role;
 import com.weather.authen.model.SocialAccount;
 import com.weather.authen.model.SocialProfile;
 import com.weather.authen.model.User;
+import com.weather.authen.model.UserRole;
 import com.weather.authen.model.UserStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 
 /**
@@ -27,10 +32,7 @@ public class UserMapper {
      * @param hasPassword    user đã có bản ghi user_credentials (đăng nhập được bằng mật khẩu)
      */
     public UserResponse toResponse(User user, List<SocialAccount> linkedAccounts, boolean hasPassword) {
-        List<String> providers = linkedAccounts.stream()
-                .map(sa -> sa.getProvider().name())
-                .distinct()
-                .toList();
+        List<String> providers = providerNames(linkedAccounts);
         return new UserResponse(
                 user.getId(),
                 user.getFullName(),
@@ -44,6 +46,64 @@ public class UserMapper {
                 providers,
                 hasPassword,
                 user.getCreatedAt());
+    }
+
+    /**
+     * User -> AdminUserResponse (trang quản trị).
+     *
+     * @param linkedAccounts các liên kết SSO của user; mỗi nhà cung cấp chỉ liệt kê một lần
+     */
+    public AdminUserResponse toAdminResponse(User user, List<SocialAccount> linkedAccounts) {
+        boolean locked = user.getStatus() == UserStatus.LOCKED;
+        return new AdminUserResponse(
+                user.getId(),
+                user.getFullName(),
+                user.getEmail(),
+                user.getPhone(),
+                user.getOrganization(),
+                user.getAvatarUrl(),
+                user.roleNames(),
+                user.getStatus() != null ? user.getStatus().name() : null,
+                user.isEmailVerified(),
+                user.isPhoneVerified(),
+                providerNames(linkedAccounts),
+                user.getLastLoginAt(),
+                user.getCreatedAt(),
+                locked ? user.getLockReason() : null,
+                locked ? user.getLockedAt() : null);
+    }
+
+    /**
+     * CreateUserRequest -> User mới do quản trị viên tạo (ACTIVE, chưa xác thực email / SĐT, chưa đăng nhập lần nào).
+     *
+     * @param email   email đã chuẩn hóa hoặc null
+     * @param phone   SĐT đã chuẩn hóa E.164 hoặc null
+     * @param roles   vai trò đã bỏ trùng
+     * @param adminId userId của quản trị viên tạo (assignedBy của các vai trò)
+     */
+    public User toNewAdminUser(CreateUserRequest req, String email, String phone, Collection<Role> roles,
+                               String adminId, Instant now) {
+        return User.builder()
+                .fullName(req.fullName().trim())
+                .email(email)
+                .phone(phone)
+                .organization(StringUtils.hasText(req.organization()) ? req.organization().trim() : null)
+                .emailVerified(false)
+                .phoneVerified(false)
+                .status(UserStatus.ACTIVE)
+                .roles(new ArrayList<>(roles.stream()
+                        .map(r -> UserRole.builder().role(r).assignedAt(now).assignedBy(adminId).build())
+                        .toList()))
+                .createdAt(now)
+                .updatedAt(now)
+                .build();
+    }
+
+    private static List<String> providerNames(List<SocialAccount> linkedAccounts) {
+        return linkedAccounts.stream()
+                .map(sa -> sa.getProvider().name())
+                .distinct()
+                .toList();
     }
 
     /**

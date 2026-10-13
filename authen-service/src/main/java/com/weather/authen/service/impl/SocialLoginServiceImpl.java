@@ -1,17 +1,22 @@
 package com.weather.authen.service.impl;
 
 import com.weather.authen.config.SecurityConfig;
+import com.weather.authen.constant.AuditKeys;
 import com.weather.authen.dto.response.AuthResponse;
 import com.weather.authen.dto.response.ProviderResponse;
 import com.weather.authen.mapper.SocialAccountMapper;
 import com.weather.authen.mapper.UserMapper;
+import com.weather.authen.model.AuditAction;
+import com.weather.authen.model.AuditEvent;
 import com.weather.authen.model.AuthProvider;
+import com.weather.authen.model.LoginMethod;
 import com.weather.authen.model.SocialAccount;
 import com.weather.authen.model.SocialProfile;
 import com.weather.authen.model.User;
 import com.weather.authen.model.UserStatus;
 import com.weather.authen.repository.SocialAccountRepository;
 import com.weather.authen.repository.UserRepository;
+import com.weather.authen.service.AuditLogService;
 import com.weather.authen.service.SocialLoginService;
 import com.weather.authen.service.TokenService;
 import com.weather.commons.exception.AppException;
@@ -28,9 +33,13 @@ import org.springframework.util.StringUtils;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
+
+import static com.weather.authen.util.AuditUtils.details;
 
 /**
  * Xử lý đăng nhập SSO qua Google (Gmail) và Microsoft (Outlook / Hotmail / Office 365).
+ * Ghi nhật ký LOGIN (thành công / thất bại) và REGISTER khi tạo tài khoản mới từ hồ sơ SSO.
  */
 @Slf4j
 @Service
@@ -38,6 +47,7 @@ import java.util.List;
 public class SocialLoginServiceImpl implements SocialLoginService {
 
     private static final int MAX_NAME_LENGTH = 150;
+    private static final String LOGIN_FAILED = "auth.social.loginFailed";
 
     private final UserRepository userRepository;
     private final SocialAccountRepository socialAccountRepository;
@@ -46,9 +56,53 @@ public class SocialLoginServiceImpl implements SocialLoginService {
     private final SocialAccountMapper socialAccountMapper;
     private final Messages messages;
     private final ObjectProvider<ClientRegistrationRepository> clientRegistrations;
+    private final AuditLogService auditLogService;
 
     @Override
     public AuthResponse login(SocialProfile profile) {
+        String method = LoginMethod.of(profile.provider()).name();
+        try {
+            AuthResponse auth = doLogin(profile);
+            auditLogService.record(AuditEvent.builder()
+                    .userId(auth.user().id())
+                    .userName(auth.user().fullName())
+                    .action(AuditAction.LOGIN)
+                    .success()
+                    .after(details(AuditKeys.METHOD, method))
+                    .build());
+            return auth;
+        } catch (RuntimeException e) {
+            String code = e instanceof AppException app ? app.getMessageKey() : LOGIN_FAILED;
+            User known = knownUser(profile).orElse(null);
+            auditLogService.record(AuditEvent.builder()
+                    .actor(known)
+                    .userName(known != null ? known.getFullName() : profile.email())
+                    .action(AuditAction.LOGIN)
+                    .failure(code)
+                    .after(details(AuditKeys.METHOD, method, AuditKeys.IDENTIFIER, profile.email()))
+                    .build());
+            throw e;
+        }
+    }
+
+    /** Tài khoản đã liên kết với định danh SSO này, hoặc có cùng email (để ghi nhật ký lần thất bại). */
+    private Optional<User> knownUser(SocialProfile profile) {
+        try {
+            Optional<User> linked = StringUtils.hasText(profile.providerUserId())
+                    ? socialAccountRepository.findByProviderAndProviderUserId(profile.provider(), profile.providerUserId())
+                    .flatMap(a -> userRepository.findById(a.getUserId()))
+                    : Optional.empty();
+            if (linked.isPresent() || !StringUtils.hasText(profile.email())) {
+                return linked;
+            }
+            return userRepository.findByEmail(profile.email().trim().toLowerCase());
+        } catch (RuntimeException e) {
+            log.warn("Không tra được tài khoản cho nhật ký đăng nhập {}: {}", profile.provider(), e.toString());
+            return Optional.empty();
+        }
+    }
+
+    private AuthResponse doLogin(SocialProfile profile) {
         if (!StringUtils.hasText(profile.providerUserId())) {
             throw AppException.badRequest("auth.social.noIdentity", profile.provider().name());
         }
@@ -119,7 +173,15 @@ public class SocialLoginServiceImpl implements SocialLoginService {
         String fullName = truncate(StringUtils.hasText(profile.fullName()) ? profile.fullName().trim() : defaultName(email));
         User user = userMapper.toNewSocialUser(profile, email, fullName, Instant.now());
         try {
-            return userRepository.insert(user);
+            User created = userRepository.insert(user);
+            auditLogService.record(AuditEvent.builder()
+                    .actor(created)
+                    .action(AuditAction.REGISTER)
+                    .targetUser(created)
+                    .success()
+                    .after(details(AuditKeys.METHOD, LoginMethod.of(profile.provider()).name()))
+                    .build());
+            return created;
         } catch (DuplicateKeyException e) {
             // Email vừa được đăng ký bởi request khác: áp dụng cùng quy tắc liên kết.
             User other = userRepository.findByEmail(email).orElseThrow(() -> e);

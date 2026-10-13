@@ -2,11 +2,14 @@
  * Khởi tạo database weather_auth_db (authen-service) trên MongoDB.
  *   mongosh "mongodb://localhost:27017" --file database/mongodb/01_init_weather_auth_db.js
  * Đổi tên DB (vd. để chạy thử): đặt biến môi trường WF_AUTH_DB.
+ * Thời gian giữ nhật ký audit_logs: WF_AUDIT_RETENTION_DAYS (mặc định 180 ngày, khớp app.audit.retention của
+ * authen-service; service khởi động sẽ chỉnh TTL theo cấu hình của nó).
  *
  * Idempotent: collection đã có thì chỉ cập nhật validator (collMod), index trùng tên + key thì bỏ qua.
  * Không xóa dữ liệu.
  */
 const DB_NAME = process.env.WF_AUTH_DB || 'weather_auth_db';
+const AUDIT_RETENTION_DAYS = Number(process.env.WF_AUDIT_RETENTION_DAYS || 180);
 const target = db.getSiblingDB(DB_NAME);
 
 // ---------- Kiểu dùng chung cho $jsonSchema ----------
@@ -16,6 +19,7 @@ const STR_N = { bsonType: ['string', 'null'] };
 const DATE = { bsonType: 'date' };
 const DATE_N = { bsonType: ['date', 'null'] };
 const BOOL = { bsonType: 'bool' };
+const OBJ_N = { bsonType: ['object', 'null'] };
 const enumOf = (values, nullable = false) => ({
   bsonType: nullable ? ['string', 'null'] : 'string',
   enum: nullable ? [...values, null] : values
@@ -81,13 +85,20 @@ define('users', schema(['fullName', 'status', 'roles'], {
       }
     }
   },
+  // Chỉ có khi status = LOCKED (quản trị viên khóa); mở khóa thì $unset.
+  lockReason: { bsonType: ['string', 'null'], maxLength: 500 },
+  lockedAt: DATE_N,
+  lockedBy: STR_N,
   lastLoginAt: DATE_N,
   createdAt: DATE,
   updatedAt: DATE
 }), [
   [{ email: 1 }, { name: 'ux_users_email', unique: true, partialFilterExpression: { email: { $type: 'string' } } }],
   [{ phone: 1 }, { name: 'ux_users_phone', unique: true, partialFilterExpression: { phone: { $type: 'string' } } }],
-  [{ status: 1 }, { name: 'ix_users_status' }]
+  [{ status: 1 }, { name: 'ix_users_status' }],
+  // Trang quản trị: lọc theo vai trò / đếm ADMIN đang hoạt động, mặc định sắp theo ngày tạo.
+  [{ 'roles.role': 1 }, { name: 'ix_users_roles' }],
+  [{ createdAt: -1 }, { name: 'ix_users_created' }]
 ]);
 
 // ---------- user_credentials: _id = userId ----------
@@ -135,6 +146,32 @@ define('otp_codes', schema(['phone', 'codeHash', 'expiresAt'], {
   [{ phone: 1, createdAt: -1 }, { name: 'ix_otp_phone_created' }],
   // Giữ OTP thêm 1 giờ sau khi hết hạn để còn đếm số lần gửi/giới hạn tần suất.
   [{ expiresAt: 1 }, { name: 'ttl_otp_expires', expireAfterSeconds: 3600 }]
+]);
+
+// ---------- audit_logs: nhật ký thao tác (cùng cấu trúc audit_logs của weather_db) ----------
+// action: LOGIN, LOGOUT, REGISTER, PASSWORD_CHANGE, ROLE_CHANGE, USER_LOCK, USER_UNLOCK, USER_CREATE, PROFILE_UPDATE
+// (để chuỗi tự do như 02 để thêm hành động mới không cần đổi validator). userId null = đăng nhập thất bại mà không xác
+// định được tài khoản (userName = email / SĐT đã nhập). before / after: chi tiết (vd. { roles: [...] }, { method: "OTP" }).
+define('audit_logs', schema(['action', 'result', 'createdAt'], {
+  userId: STR_N,
+  userName: STR_N,
+  action: { bsonType: 'string', minLength: 1 },
+  targetEntity: STR_N,
+  targetId: { bsonType: ['string', 'objectId', 'null'] },
+  targetName: STR_N,
+  result: enumOf(['SUCCESS', 'FAILURE']),
+  errorCode: STR_N,
+  before: OBJ_N,
+  after: OBJ_N,
+  ipAddress: STR_N,
+  userAgent: STR_N,
+  createdAt: DATE
+}), [
+  [{ userId: 1, createdAt: -1 }, { name: 'ix_audit_user_time' }],
+  [{ action: 1, createdAt: -1 }, { name: 'ix_audit_action_time' }],
+  [{ targetEntity: 1, targetId: 1, createdAt: -1 }, { name: 'ix_audit_target' }],
+  // TTL theo app.audit.retention; cũng phục vụ sắp createdAt giảm dần.
+  [{ createdAt: 1 }, { name: 'ttl_audit_created', expireAfterSeconds: AUDIT_RETENTION_DAYS * 24 * 3600 }]
 ]);
 
 // ---------- Tóm tắt ----------

@@ -4,6 +4,7 @@ import com.weather.authen.model.AuthProvider;
 import com.weather.authen.model.SocialAccount;
 import org.springframework.data.mongodb.repository.MongoRepository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -16,4 +17,7 @@ public interface SocialAccountRepository extends MongoRepository<SocialAccount, 
     Optional<SocialAccount> findByProviderAndProviderUserId(AuthProvider provider, String providerUserId);
 
     List<SocialAccount> findByUserId(String userId);
+
+    /** Liên kết SSO của nhiều user một lượt (danh sách người dùng của trang quản trị). */
+    List<SocialAccount> findByUserIdIn(Collection<String> userIds);
 }
