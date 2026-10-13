@@ -1,6 +1,7 @@
 package com.weather.gateway.security;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -29,7 +30,9 @@ import java.util.List;
 /**
  * Xác thực JWT tập trung tại gateway. Request hợp lệ được chuyển tiếp kèm các header
  * X-User-Id / X-User-Email / X-User-Roles để service phía sau dùng mà không cần tự giải mã token.
- * Đường dẫn public: xác thực tùy chọn (có token hợp lệ thì gắn header, không có / sai thì là khách).
+ * Mã lỗi: token HẾT HẠN -> 403 gateway.token.expired (client làm mới token rồi gọi lại); thiếu token / token sai -> 401
+ * gateway.token.missing / gateway.token.invalid. Đường dẫn public: xác thực tùy chọn (có token hợp lệ thì gắn header, không có /
+ * sai thì là khách) nhưng token hết hạn vẫn trả 403, trừ selfAuthenticatedPaths (authen-service tự kiểm tra token).
  * Header X-User-* do client tự gửi luôn bị xóa.
  */
 @Component
@@ -73,39 +76,55 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
         boolean hasBearer = header != null && header.startsWith(BEARER_PREFIX);
 
         if (HttpMethod.OPTIONS.equals(request.getMethod()) || isPublic(path)) {
-            // Đường dẫn public: token hợp lệ thì vẫn gắn định danh (vd. lưu vị trí theo user),
-            // token sai/hết hạn hoặc không có token thì coi là khách, không bao giờ trả 401.
+            // Đường dẫn public: token hợp lệ thì vẫn gắn định danh (vd. lưu vị trí theo user), token sai hoặc không có token thì
+            // coi là khách; token hết hạn -> 403 để client làm mới token (trừ đường dẫn service tự kiểm tra token).
             if (hasBearer && !HttpMethod.OPTIONS.equals(request.getMethod())) {
-                Claims claims = parse(header);
-                if (claims != null) {
-                    addIdentity(builder, claims);
+                TokenCheck check = check(header);
+                if (check.expired() && !isSelfAuthenticated(path)) {
+                    return reject(exchange, HttpStatus.FORBIDDEN, "gateway.token.expired");
+                }
+                if (check.claims() != null) {
+                    addIdentity(builder, check.claims());
                 }
             }
             return chain.filter(exchange.mutate().request(builder.build()).build());
         }
 
         if (!hasBearer) {
-            return unauthorized(exchange, "gateway.token.missing");
+            return reject(exchange, HttpStatus.UNAUTHORIZED, "gateway.token.missing");
         }
-        Claims claims = parse(header);
-        if (claims == null || !addIdentity(builder, claims)) {
-            return unauthorized(exchange, "gateway.token.invalid");
+        TokenCheck check = check(header);
+        if (check.expired()) {
+            return reject(exchange, HttpStatus.FORBIDDEN, "gateway.token.expired");
+        }
+        if (check.claims() == null || !addIdentity(builder, check.claims())) {
+            return reject(exchange, HttpStatus.UNAUTHORIZED, "gateway.token.invalid");
         }
         return chain.filter(exchange.mutate().request(builder.build()).build());
     }
 
-    /** Giải mã và kiểm tra chữ ký / issuer / hạn của access token; không hợp lệ thì trả null. */
-    private Claims parse(String authorizationHeader) {
+    /**
+     * Giải mã và kiểm tra chữ ký / issuer / hạn của access token. Hết hạn (chữ ký vẫn đúng) -> expired = true; sai chữ ký /
+     * issuer / định dạng -> claims null, expired = false.
+     */
+    private TokenCheck check(String authorizationHeader) {
         try {
-            return Jwts.parserBuilder()
+            Claims claims = Jwts.parserBuilder()
                     .setSigningKey(key)
                     .requireIssuer(issuer)
                     .build()
                     .parseClaimsJws(authorizationHeader.substring(BEARER_PREFIX.length()).trim())
                     .getBody();
+            return new TokenCheck(claims, false);
+        } catch (ExpiredJwtException e) {
+            return new TokenCheck(null, true);
         } catch (JwtException | IllegalArgumentException e) {
-            return null;
+            return new TokenCheck(null, false);
         }
+    }
+
+    /** Kết quả kiểm tra access token: claims khi hợp lệ, expired khi token đúng chữ ký nhưng đã hết hạn. */
+    private record TokenCheck(Claims claims, boolean expired) {
     }
 
     /** Gắn X-User-* từ claims; token không có subject thì không gắn và trả false. */
@@ -131,11 +150,15 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
         return properties.publicPaths().stream().anyMatch(p -> pathMatcher.match(p, path));
     }
 
-    /** Trả 401 cùng định dạng ApiResponse: {success:false, code, message} với message theo Accept-Language. */
-    private Mono<Void> unauthorized(ServerWebExchange exchange, String code) {
+    private boolean isSelfAuthenticated(String path) {
+        return properties.selfAuthenticatedPaths().stream().anyMatch(p -> pathMatcher.match(p, path));
+    }
+
+    /** Trả lỗi xác thực (401 / 403) cùng định dạng ApiResponse: {success:false, code, message} với message theo Accept-Language. */
+    private Mono<Void> reject(ServerWebExchange exchange, HttpStatus status, String code) {
         String message = messages.get(exchange, code);
         ServerHttpResponse response = exchange.getResponse();
-        response.setStatusCode(HttpStatus.UNAUTHORIZED);
+        response.setStatusCode(status);
         response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
         String body = "{\"success\":false,\"code\":\"" + jsonEscape(code)
                 + "\",\"message\":\"" + jsonEscape(message) + "\"}";

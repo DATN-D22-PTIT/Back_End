@@ -15,9 +15,9 @@ mongosh "mongodb://localhost:27017" --file database/mongodb/03_seed_weather_db.j
 
 | # | File | Nội dung |
 |---|---|---|
-| 1 | `01_init_weather_auth_db.js` | DB `weather_auth_db` (authen-service): 5 collection, validator, index |
+| 1 | `01_init_weather_auth_db.js` | DB `weather_auth_db` (authen-service): 6 collection (gồm nhật ký `audit_logs`), validator, index |
 | 2 | `02_init_weather_db.js` | DB `weather_db`: 32 collection nghiệp vụ (2 time-series), validator, index |
-| 3 | `03_seed_weather_db.js` | Nguồn dữ liệu (Open-Meteo, Open-Meteo Archive, Open-Meteo Marine, Open-Meteo Flood, GDACS, RainViewer), 12 lớp bản đồ, 34 tỉnh/thành kèm ranh giới |
+| 3 | `03_seed_weather_db.js` | Nguồn dữ liệu (Open-Meteo, Open-Meteo Archive, Open-Meteo Marine, Open-Meteo Flood, GDACS, RainViewer), 12 lớp bản đồ, 34 tỉnh/thành kèm ranh giới (tỉnh đã có chỉ `$set` trường thuộc tính, hình học chỉ ghi khi thêm mới; giữ trường do service1 ghi) |
 
 - **Chạy lại bao nhiêu lần cũng được**: collection đã có thì chỉ cập nhật validator (`collMod`), index trùng tên
   thì bỏ qua, seed upsert theo `_id`. Không script nào xóa dữ liệu.
@@ -64,11 +64,12 @@ db.administrative_boundaries.find({ geometry: { $geoIntersects: { $geometry: { t
 
 | Collection | Nội dung | Index |
 |---|---|---|
-| `users` | Tài khoản; `roles` nhúng dạng mảng `{ role, assignedAt, assignedBy }` | `ux_users_email`, `ux_users_phone` (unique, partial: chỉ khi là string), `ix_users_status` |
+| `users` | Tài khoản; `roles` nhúng dạng mảng `{ role, assignedAt, assignedBy }`; `lockReason`, `lockedAt`, `lockedBy` chỉ có khi `status` = `LOCKED` (quản trị viên khóa, mở khóa thì `$unset`) | `ux_users_email`, `ux_users_phone` (unique, partial: chỉ khi là string), `ix_users_status`, `ix_users_roles` (`roles.role`), `ix_users_created` (`createdAt` giảm dần) |
 | `user_credentials` | Mật khẩu BCrypt, `_id` = userId | - |
 | `social_accounts` | Liên kết Google/Microsoft | `ux_social_provider_uid` (unique), `ix_social_user` |
 | `refresh_tokens` | SHA-256 của refresh token | `ux_refresh_token_hash` (unique), `ix_refresh_user`, `ttl_refresh_expires` (xóa khi hết hạn) |
 | `otp_codes` | OTP qua SMS (lưu hash) | `ix_otp_phone_created`, `ttl_otp_expires` (xóa 1 giờ sau khi hết hạn) |
+| `audit_logs` | Nhật ký thao tác (cùng cấu trúc `audit_logs` của `weather_db`, thêm `targetName`, `errorCode`): `userId`, `userName`, `action` (`LOGIN`, `LOGOUT`, `REGISTER`, `PASSWORD_CHANGE`, `ROLE_CHANGE`, `USER_LOCK`, `USER_UNLOCK`, `USER_CREATE`, `PROFILE_UPDATE`), `targetEntity` / `targetId` / `targetName`, `result` `SUCCESS` / `FAILURE`, `errorCode`, `before` / `after`, `ipAddress`, `userAgent`, `createdAt`. Chỉ authen-service ghi (chèn mới, không sửa) | `ix_audit_user_time`, `ix_audit_action_time`, `ix_audit_target`, `ttl_audit_created` (`createdAt`, mặc định 180 ngày = `app.audit.retention`; script đọc `WF_AUDIT_RETENTION_DAYS`, authen-service khi khởi động chỉnh TTL theo cấu hình của nó bằng `collMod`) |
 
 ### weather_db
 
@@ -95,10 +96,12 @@ db.administrative_boundaries.find({ geometry: { $geoIntersects: { $geometry: { t
 | Mô phỏng | `simulation_scenarios` | `customAreas` nhúng (polygon + tham số), index 2dsphere `geo_scenarios_areas` |
 | | `simulation_sessions`, `simulation_results`, `simulation_evaluations` | Lượt chạy, kết quả theo giờ/vùng, sai số so với thực đo |
 | | `export_jobs` | Xuất XLSX/CSV |
-| Người dùng | `user_preferences` | `_id` = userId (chuỗi), `watchedRegionCodes` nhúng (địa điểm yêu thích: mã tỉnh), `commuteWindows` = `[{ start: "HH:mm", end: "HH:mm" }]` (giờ đi làm / tan làm). service1 (`/api/v1/geo/favorites`) chỉ `$set` hai trường này và `updatedAt` |
+| Người dùng | `user_preferences` | `_id` = userId (chuỗi), `watchedRegionCodes` nhúng (địa điểm yêu thích: mã tỉnh), `commuteWindows` = `[{ start: "HH:mm", end: "HH:mm" }]` (giờ đi làm / tan làm), `defaultRegionCode` (vị trí mặc định), `notifications` = phần chung của cài đặt thông báo (`enabled`, `scope` `FAVORITES` \| `DEFAULT`, `minLevel` `INFO` \| `WARNING` \| `DANGER`, `quietHours { enabled, start, end }`, `createdAt` = lần lưu đầu, `updatedAt`). service1 chỉ `$set` `watchedRegionCodes`, `commuteWindows` (`/api/v1/geo/favorites`), `notifications`, `defaultRegionCode` (`PUT /api/v1/notifications/settings`) và `updatedAt` |
 | | `user_location_contexts` | Vị trí gần nhất (user hoặc khách theo `sessionId`), tự xóa sau 30 ngày |
 | | `user_search_histories` | Lịch sử tìm kiếm, tự xóa sau 180 ngày |
-| Thông báo | `notification_settings`, `notification_events`, `user_notifications` | Sự kiện tự xóa khi quá `expiresAt` |
+| Thông báo | `notification_settings` | Bật / tắt từng loại (`SEVERE_WEATHER`, `TEMPERATURE_ALERT`, `RAIN_ALERT`, `DAILY_SUMMARY`, `SYSTEM`; `SIMULATION` giữ chỗ): mỗi (`userId`, `notificationType`, `channel` `IN_APP`, `regionCode` null) một dòng, unique `ux_notify_setting`; chưa có dòng thì dùng mặc định `app.notification.defaults` của service1 |
+| | `notification_events` | Sự kiện dùng chung (một cảnh báo của một tỉnh trong một ngày, mưa giờ đi làm, bản tin sáng, thông báo hệ thống): `dedupeKey` (unique partial `ux_events_dedupe`: `ADVISORY:<loại>:<tỉnh>:<ngày>:<level>`, `RAIN:<tỉnh>:<ngày>:<HH:mm-HH:mm>`, `DAILY:<tỉnh>:<ngày>`, `SYSTEM:<uuid>`), `title` / `content` tiếng Việt, `messageKey` + `params` để dịch, `audience` `ALL` \| `REGION`, `link`, `createdBy`, `expiresAt` (TTL `ttl_events_expires`); index `ix_events_type_time`, `ix_events_region_time` |
+| | `user_notifications` | Thông báo của từng người: unique (`userId`, `eventId`) `ux_user_notification`, `isRead`, `readAt`, `deleted` (ẩn khỏi danh sách), `type` / `eventCreatedAt` / `expiresAt` chép từ sự kiện (TTL `ttl_user_notifications_expires`); index `ix_unread`, `ix_user_notifications_list` |
 | Hệ thống | `audit_logs` | Nhật ký thao tác |
 | | `job_locks` | Khóa lượt chạy job của service1 (thời tiết tỉnh, dự báo lưới, cảnh báo, biển, bão, lũ, ngưỡng lũ) (`_id` = `"<job>:<mốc bắt đầu lượt>"`, chỉ instance chèn được mới chạy lượt đó), tự xóa sau 2 ngày (`ttl_job_locks`) |
 

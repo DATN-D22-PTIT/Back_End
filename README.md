@@ -11,7 +11,7 @@ Lưu trữ MongoDB, cache phân tán Hazelcast, xác thực JWT qua api-gateway.
 | `service-registry` | 8761 | Eureka – đăng ký / tìm service |
 | `config-service` | 8888 | Spring Cloud Config (native): cấu hình tập trung tại `src/main/resources/config/<service>/application.yml` |
 | `api-gateway` | 8080 | Cổng vào duy nhất `/api/v1/**`, kiểm tra JWT, CORS |
-| `authen-service` | 8084 | Đăng ký / đăng nhập (mật khẩu, OTP SMS, SSO Google/Microsoft), refresh token |
+| `authen-service` | 8084 | Đăng ký / đăng nhập (mật khẩu, OTP SMS, SSO Google/Microsoft), refresh token, quản trị người dùng, nhật ký thao tác |
 | `service1` | 8081 | Bản đồ & địa lý: ranh giới 34 tỉnh / 3.321 xã, tìm kiếm địa điểm, vị trí của tôi, 12 lớp thời tiết (hiện tại + 48 giờ dự báo), biển, bão, lũ sông, cảnh báo, chất lượng không khí, địa điểm yêu thích |
 | `service2` | 8082 | (chưa triển khai) – hướng dẫn cho người làm: [`service2/README.md`](service2/README.md) |
 | `hazelcast-service` | 8083 / 5701 | Thành viên Hazelcast + API quản trị cache |
@@ -310,6 +310,70 @@ Nguồn & job (tham số ở `AppProperties.MarineProps` / `StormProps` / `Flood
   gọi / trạm) cho `threshold-batch` (1) trạm mỗi lượt, lưu `river_stations.thresholds`, tính lại sau 365 ngày. Tọa độ trạm đã dò
   một lần (ô có lưu lượng trung bình lớn nhất trong ±0,15° quanh điểm gốc, ghi chú trong cấu hình kèm lưu lượng tham chiếu).
 
+### service1: thông báo
+
+Route gateway `/api/v1/notifications/**` → service1, **không** nằm trong `gateway.security.public-paths`: bắt buộc access token,
+gateway gắn `X-User-Id` / `X-User-Roles` (`USER,ADMIN`, nối bằng dấu phẩy); service1 vẫn kiểm tra (thiếu `X-User-Id` → 401
+`error.unauthorized`, broadcast không phải ADMIN → 403 `error.forbidden`). Người dùng chỉ được biết qua `X-User-Id`; danh sách
+người nhận lấy từ dữ liệu của service1 (`user_preferences`, `user_location_contexts`), không gọi authen-service.
+
+Lớp: `NotificationController` → `NotificationService` (đọc / đánh dấu / xóa, nhận lười thông báo hệ thống),
+`NotificationSettingsService`, `NotificationBroadcastService`, `NotificationDispatchService` (sinh thông báo) (+ `impl/`);
+model `NotificationEvent`, `UserNotification`, `NotificationSetting` (@Document), `NotificationPreference` (nhúng
+`user_preferences.notifications`), `NotificationSettings`, `QuietHours`, `DailyOutlook`, enum `NotificationType`,
+`NotificationScope`, `NotificationAudience`, `NotificationChannel`; `NotificationEventRepository` / `UserNotificationRepository`
+/ `NotificationSettingRepository` (+ `Custom`/`CustomImpl`: bulk upsert theo `dedupeKey` / (`userId`, `eventId`)); mapper
+`NotificationMapper`; component `NotificationTexts` (dịch `messageKey` + `params`); util `UserHeaderUtils`, `PagingUtils`;
+constant `UserHeaders`.
+
+**Lưu trữ** (`weather_db`, script `database/mongodb/02_init_weather_db.js`):
+- `notification_events`: một sự kiện dùng chung, `dedupeKey` unique (`ADVISORY:<loại cảnh báo>:<tỉnh>:<ngày bắt đầu>:<level>`,
+  `RAIN:<tỉnh>:<ngày>:<HH:mm-HH:mm>`, `DAILY:<tỉnh>:<ngày>`, `SYSTEM:<uuid>`), `title` / `content` tiếng Việt, `messageKey` +
+  `params` (API dịch lại theo `Accept-Language`: khóa `<messageKey>.title` / `.content`; phần tử `params` là giá trị hoặc khóa lồng
+  `{ key, args }`, vd. tiêu đề cảnh báo `advisory.heatExtreme.title`), `audience` `ALL` | `REGION`, `link` (FE
+  `/forecast?region=<mã>`), `createdBy`, `expiresAt` = hết hiệu lực + `app.notification.retention` (TTL).
+- `user_notifications`: (`userId`, `eventId`) unique, `isRead`, `readAt`, `deliveredAt`, `deleted` (ẩn khỏi danh sách, giữ bản
+  ghi để job không tạo lại), `type` / `eventCreatedAt` / `expiresAt` chép từ sự kiện (lọc, sắp, TTL dọn cùng sự kiện).
+- Cài đặt: bật / tắt từng loại ở `notification_settings` (mỗi loại một dòng, `channel` `IN_APP`, `regionCode` null); phần chung ở
+  `user_preferences.notifications` (`enabled`, `scope`, `minLevel`, `quietHours`, `createdAt` = lần lưu đầu); vị trí mặc định ở
+  `user_preferences.defaultRegionCode`. Chưa lưu thì dùng `app.notification.defaults`: bật; `SEVERE_WEATHER`,
+  `TEMPERATURE_ALERT`, `RAIN_ALERT`, `SYSTEM` bật, `DAILY_SUMMARY` tắt; `FAVORITES`; `WARNING`; giờ yên lặng tắt `22:00`–`06:00`.
+
+**Sinh thông báo** (`WeatherScheduler`: sau mỗi lượt làm mới cảnh báo và sau job biển / bão / lũ; bản tin sáng theo
+`app.notification.daily-summary-cron` + khóa `job_locks`; chạy lại không tạo trùng nhờ `dedupeKey` và (`userId`, `eventId`)):
+- Người nhận: userId có `user_preferences` hoặc `user_location_contexts`. Vị trí mặc định = `defaultRegionCode` → vị trí gần nhất
+  (`POST /api/v1/geo/my-location`) → tỉnh yêu thích đầu tiên → không có (bỏ qua người dùng). Vùng quan tâm: `FAVORITES` = các tỉnh
+  yêu thích + vị trí mặc định, `DEFAULT` = chỉ vị trí mặc định.
+- Cảnh báo đang / sắp hiệu lực (bắt đầu trong `advisory-lead`, `level` ≥ `minLevel`) ở vùng quan tâm: `TEMPERATURE_ALERT` (`HEAT*`,
+  `COLD*`), `SEVERE_WEATHER` (dông, mưa lớn, gió mạnh, bão, lũ, biển động, băng giá, sương mù — INFO nên chỉ khi `minLevel` =
+  `INFO`); nồm ẩm không báo. Một sự kiện mỗi loại cảnh báo / tỉnh / ngày bắt đầu / mức: mức tăng (WARNING → DANGER) được báo, đã có
+  mức cao hơn thì không báo mức thấp hơn.
+- `RAIN_ALERT` (INFO): khung giờ đi làm của người dùng (hoặc mặc định) tại vị trí mặc định, bắt đầu trong `rain-lead`, kết luận `RAIN`
+  → một thông báo mỗi khung mỗi ngày. `DAILY_SUMMARY` (INFO): nhiệt độ thấp / cao, khả năng mưa, lượng mưa, cảnh báo nổi bật hôm nay
+  của vị trí mặc định (chuỗi dự báo service2), một sự kiện mỗi tỉnh mỗi ngày.
+- Tắt tổng / tắt loại → không tạo; giờ yên lặng (giờ Việt Nam, `start` > `end` là qua nửa đêm) → không tạo mức < DANGER (lượt sau
+  ngoài giờ yên lặng sẽ tạo nếu còn hiệu lực; bản tin sáng rơi vào giờ yên lặng thì bỏ ngày đó).
+- `SYSTEM` (ADMIN gửi, `audience` `ALL`): `user_notifications` tạo lười khi người dùng lấy danh sách / đếm, cho người bật tổng +
+  `SYSTEM`, sự kiện còn hạn, tạo sau lần đầu lưu cài đặt hoặc trong `system-lookback`, giờ yên lặng chỉ nhận DANGER.
+
+| Endpoint | Ghi chú |
+|---|---|
+| `GET /api/v1/notifications?status=all\|unread&type=&page=0&size=20` | `{ items: [{ id, type, severity, title, content, regionCode, regionName, link, createdAt, isRead }], unreadCount, page, size, total }`: mới nhất trước; `id` = id sự kiện; `title` / `content` dịch theo `Accept-Language` (thông báo hệ thống: nguyên văn); `status` khác → 400 `notification.status.invalid`, `type` khác 5 loại → 400 `notification.type.invalid`; `size` kẹp trong [1, `max-page-size`] |
+| `GET /api/v1/notifications/unread-count` | `{ unreadCount }` |
+| `POST /api/v1/notifications/{id}/read` | Một phần tử như trên (đã đọc, `readAt` = lần đầu); không có / đã xóa / của người khác → 404 `notification.notFound` |
+| `POST /api/v1/notifications/read-all` | `{ updated }` |
+| `DELETE /api/v1/notifications/{id}` | 200 `{ success, code: "notification.deleted", message }`; không có → 404 |
+| `GET /api/v1/notifications/settings` | `{ enabled, types: { SEVERE_WEATHER, TEMPERATURE_ALERT, RAIN_ALERT, DAILY_SUMMARY, SYSTEM }, scope: FAVORITES\|DEFAULT, minLevel: INFO\|WARNING\|DANGER, quietHours: { enabled, start: "HH:mm", end: "HH:mm" }, defaultRegionCode }` (không ghi gì) |
+| `PUT /api/v1/notifications/settings` | Cùng body; loại không gửi giữ giá trị hiện tại; lỗi: 400 `error.validation` (thiếu trường, `scope` / `minLevel` / giờ sai), `notification.settings.type.invalid`, `notification.settings.quietHours.invalid` (bật mà `start` = `end`), `notification.settings.defaultRegion.invalid` (không phải mã tỉnh; null / rỗng = bỏ chọn); trả như GET |
+| `POST /api/v1/notifications/broadcast` | Chỉ ADMIN. Body `{ title, content, severity, link?, expiresInHours? }` → `{ id, createdAt }` (code `notification.broadcast.sent`); `link` là đường dẫn FE bắt đầu bằng `/`; lỗi `notification.broadcast.*` |
+| `GET /api/v1/notifications/broadcasts?page=&size=` | Chỉ ADMIN. `{ items: [{ id, title, content, severity, link, createdAt, expiresAt, createdBy }], page, size, total }` |
+
+Tham số (`AppProperties.NotificationProps`, cả hai bản `application.yml`, mặc định trong ngoặc): `app.notification.dispatch-enabled`
+(true), `daily-summary-cron` (`0 30 6 * * *`), `daily-summary-slot` (24h), `retention` (7d), `advisory-lead` (48h), `rain-lead`
+(12h), `system-lookback` (7d), `forecast-link` (`/forecast?region=`), `default-page-size` / `max-page-size` (20 / 100),
+`broadcast.title-max-length` / `content-max-length` / `link-max-length` / `default-expires-in-hours` / `max-expires-in-hours`
+(200 / 2000 / 500 / 72 / 720), `defaults.*` (cài đặt mặc định ở trên).
+
 ## Hạn mức Open-Meteo
 
 Gói miễn phí: **10.000 lượt / ngày** (thêm 5.000 / giờ, 600 / phút), tính theo IP chung của mọi service. Một lượt = 1 điểm × tối đa
@@ -337,16 +401,70 @@ tăng `app.air-quality.cache-ttl`, hoặc giãn `app.flood.threshold-cron`. Dò 
 Các service khác (cùng quy ước, chỉ có package cần dùng):
 
 ```
-authen-service/    controller/ AuthController · service/ AuthService, TokenService, OtpService, SocialLoginService,
-                   UserProfileService, SmsSender (+ impl/) · mapper/ UserMapper, SocialAccountMapper · client/ TwilioClient ·
-                   security/ OAuth2 success/failure handler, RestAuthenticationEntryPoint · model/, repository/, dto/ ·
-                   util/ HashUtils, PhoneUtils, MongoErrorUtils · config/ AppProperties, SecurityConfig, HttpClientConfig,
-                   MongoIndexInitializer
+authen-service/    controller/ AuthController, AdminController · service/ AuthService, TokenService, OtpService,
+                   SocialLoginService, UserProfileService, SmsSender, AdminUserService, AuditLogService (+ impl/) ·
+                   mapper/ UserMapper, SocialAccountMapper, AuditLogMapper · client/ TwilioClient ·
+                   security/ OAuth2 success/failure handler, RestAuthenticationEntryPoint, RestAccessDeniedHandler,
+                   AdminAuthorizationManager · model/ (+ AuditLog, AuditEvent, enum AuditAction, AuditResult, LoginMethod,
+                   Permission), repository/ (+ AuditLogRepository), dto/ · constant/ AuditKeys, HttpHeaderNames, TimeZones ·
+                   util/ HashUtils, PhoneUtils, MongoErrorUtils, SearchUtils, RequestUtils, PagingUtils, TimeUtils, AuditUtils ·
+                   config/ AppProperties, SecurityConfig, HttpClientConfig, MongoIndexInitializer
 api-gateway/       security/ JwtAuthGlobalFilter · component/ GatewayMessages (message i18n theo Accept-Language) ·
                    config/ GatewayI18nConfig, GatewayI18nProperties, GatewaySecurityProperties
 hazelcast-service/ controller/ CacheController · service/ CacheAdminService (+ impl/) · dto/response/ ·
                    security/ AdminGuard · config/ HazelcastMemberConfig, HazelcastMemberProperties
 ```
+
+### authen-service: quản trị người dùng & nhật ký
+
+api-gateway để `/api/v1/auth/**` public nên authen-service tự bảo vệ `/api/v1/auth/admin/**` (`SecurityConfig.ADMIN_BASE`,
+`security/AdminAuthorizationManager`): access token phải có vai trò `ADMIN` (`JwtAuthenticationFilter` của security-common gắn
+`ROLE_<vai trò>`) **và** tài khoản trong DB vẫn `ACTIVE` + còn `ADMIN` (gỡ quyền / khóa có hiệu lực ngay dù token cũ chưa hết hạn).
+Không có / sai token → 401 `error.unauthorized`; token hết hạn → 403 `auth.token.expired`; không đủ quyền → 403
+`error.forbidden` (`RestAccessDeniedHandler`, theo
+`Accept-Language`). Danh sách trả `{ items, page, size, total }` (`page` từ 0; `size` mặc định `app.admin.default-page-size`,
+kẹp về [1, `max-page-size`]).
+
+| Endpoint | Ghi chú |
+|---|---|
+| `GET /api/v1/auth/admin/users?q=&role=&status=&page=0&size=20&sort=createdAt,desc` | `items: [{ id, fullName, email, phone, organization, avatarUrl, roles, status, emailVerified, phoneVerified, providers (GOOGLE / MICROSOFT), lastLoginAt, createdAt, lockReason, lockedAt }]`. `q` (tối đa `max-query-length`): một phần họ tên **không phân biệt hoa thường / dấu tiếng Việt** (regex dựng từ các biến thể có dấu, không cần trường bỏ dấu), một phần email, SĐT theo chữ số (`0353 000 001` khớp `+84353000001`; chỉ khi `q` giống SĐT) hoặc đúng id. `sort`: `createdAt` / `lastLoginAt` / `fullName` (collation `vi`) / `email` / `status` + `asc` / `desc`, sai → 400 `admin.sort.invalid`; `role` / `status` sai → 400 `error.param.invalid` |
+| `GET /api/v1/auth/admin/users/{id}` | Một phần tử như trên; không có → 404 `auth.user.notFound` |
+| `POST /api/v1/auth/admin/users` | Body `{ fullName, email?, phone?, organization?, roles: [...], password }` → 201 + người dùng. Thiếu cả email lẫn SĐT → 400 `admin.user.identifierRequired`; mật khẩu cùng quy tắc đăng ký; trùng → 409 `auth.email.exists` / `auth.phone.exists` |
+| `PUT /api/v1/auth/admin/users/{id}/roles` | Body `{ roles: [...] }` (thay toàn bộ, gộp trùng; vai trò giữ nguyên giữ `assignedAt` / `assignedBy`). Bỏ `ADMIN` của chính mình → 400 `admin.self.adminRemoval`; hệ thống phải còn ≥ 1 ADMIN `ACTIVE` → 409 `admin.lastAdmin`. Vai trò mới vào JWT ở lần cấp token sau (refresh ≤ 15 phút) |
+| `PUT /api/v1/auth/admin/users/{id}/status` | Body `{ status: ACTIVE \| LOCKED, reason? }` (`reason` ≤ `max-lock-reason-length`, lưu `users.lockReason`). Tự khóa → 400 `admin.self.lock`; còn ≥ 1 ADMIN `ACTIVE` → 409 `admin.lastAdmin`. Khóa thu hồi mọi refresh token; đăng nhập (mật khẩu sau khi đúng mật khẩu, OTP, SSO) và refresh của tài khoản `LOCKED` → 403 `auth.account.locked`. Trạng thái không đổi thì không ghi gì |
+| `GET /api/v1/auth/admin/stats` | `{ total, byRole: { USER, RESEARCHER, ADMIN }, byStatus: { ACTIVE, LOCKED }, newLast7Days, activeLast24h }` (một lượt `$facet`; cửa sổ `app.admin.new-users-window` 7d / `active-users-window` 24h) |
+| `GET /api/v1/auth/admin/roles` | `{ roles: [{ role, userCount, permissions: [key...] }], permissions: [{ key, group, guest }] }`: ma trận quyền tĩnh `model/Permission` khớp phân quyền thật của FE / BE (`guest` = khách cũng dùng được); FE dịch nhãn theo `key` / `group` |
+| `GET /api/v1/auth/admin/audit-logs?action=&result=&userId=&q=&from=&to=&page=0&size=20` | `items: [{ id, userId, userName, action, targetEntity, targetId, targetName, result, errorCode, before, after, ipAddress, userAgent, createdAt }]`, mới nhất trước. `q`: một phần họ tên người thực hiện / tên đối tượng (không dấu), đầu IP hoặc đúng id đối tượng. `from` / `to`: ISO-8601 (`...Z`, có offset, giờ địa phương) hoặc ngày `2026-10-09` (đầu / cuối ngày giờ Việt Nam); sai → 400 `admin.date.invalid`, `from` sau `to` → 400 `admin.date.range` |
+
+Quy tắc "còn ≥ 1 ADMIN đang hoạt động": kiểm tra trước khi ghi và kiểm tra lại sau khi ghi (MongoDB standalone không có
+transaction); hai ADMIN gỡ quyền / khóa nhau cùng lúc mà làm hệ thống hết ADMIN thì thay đổi vừa ghi được hoàn tác (409).
+
+Nhật ký `weather_auth_db.audit_logs` (`AuditLogService.record`, ghi đồng bộ, **lỗi khi ghi chỉ log cảnh báo, không bao giờ làm
+hỏng nghiệp vụ**): `LOGIN` (thành công / thất bại, `after.method` = `PASSWORD` / `OTP` / `GOOGLE` / `MICROSOFT`; thất bại có
+`errorCode`, không xác định được tài khoản thì `userId` null, `userName` = email / SĐT đã nhập), `LOGOUT` (`after.allDevices`),
+`REGISTER` (đăng ký mật khẩu, lần đầu OTP / SSO), `PASSWORD_CHANGE` (thành công, sai mật khẩu hiện tại), `PROFILE_UPDATE`
+(`before` / `after`), `ROLE_CHANGE`, `USER_LOCK`, `USER_UNLOCK`, `USER_CREATE` (cả lần bị từ chối do quy tắc an toàn). IP = giá
+trị đầu của `X-Forwarded-For` do gateway gắn (không có thì địa chỉ kết nối), User-Agent cắt còn `app.audit.max-user-agent-length`.
+TTL `ttl_audit_created` = `app.audit.retention` (180d; đổi giá trị thì khởi động lại, `MongoIndexInitializer` chỉnh TTL bằng `collMod`).
+
+### Mã lỗi xác thực (token)
+
+Quy ước chung cho gateway và các service tự kiểm tra token (authen-service, service2):
+
+| Trường hợp | HTTP | `code` |
+|---|---|---|
+| Access token **hết hạn** (đúng chữ ký, quá `exp`) | 403 | `gateway.token.expired` (gateway) / `auth.token.expired` (service) |
+| Thiếu token (đường dẫn bắt buộc đăng nhập) | 401 | `gateway.token.missing` / `error.unauthorized` |
+| Token sai (chữ ký, issuer, định dạng) | 401 | `gateway.token.invalid` / `error.unauthorized` |
+| Đăng nhập nhưng không đủ quyền | 403 | `error.forbidden` |
+
+- api-gateway (`JwtAuthGlobalFilter`): token hết hạn trả 403 ở mọi đường dẫn, kể cả public (client làm mới token rồi gọi lại),
+  trừ `gateway.security.self-authenticated-paths` (`/api/v1/auth/**`: authen-service tự kiểm tra, để đăng nhập / làm mới vẫn
+  chạy khi client còn giữ token cũ). Token sai ở đường dẫn public vẫn coi là khách.
+- security-common: `JwtTokenProvider.inspect` phân biệt hết hạn / sai; `JwtAuthenticationFilter` đánh dấu request
+  (`JwtAuthErrors.TOKEN_EXPIRED_ATTRIBUTE`), `RestAuthenticationEntryPoint` của từng service trả 403 hoặc 401 theo dấu đó.
+- Frontend (`axiosClient`): 401 hoặc 403 có `code` hết hạn → làm mới token rồi gọi lại; không làm mới được thì đăng xuất và gọi
+  lại một lần như khách (trang public vẫn chạy). 403 khác (`error.forbidden`) không làm mới token.
 
 ## Đa ngôn ngữ (i18n)
 
