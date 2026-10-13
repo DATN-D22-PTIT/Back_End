@@ -5,6 +5,39 @@
 **MongoDB là nơi lưu dữ liệu chính** của hệ thống: `weather_auth_db` (authen-service) và `weather_db` (dữ liệu nghiệp vụ).
 Script, cách chạy và ánh xạ từ bảng SQL cũ: xem [`mongodb/README.md`](mongodb/README.md).
 
+Thay đổi gần nhất của `01_init_weather_auth_db.js` (chạy lại script để cập nhật, không mất dữ liệu): collection mới `audit_logs`
+(nhật ký đăng nhập / đăng xuất / đăng ký / đổi mật khẩu / quản trị người dùng của authen-service; validator, index
+`ix_audit_user_time`, `ix_audit_action_time`, `ix_audit_target`, TTL `ttl_audit_created` 180 ngày, đổi bằng
+`WF_AUDIT_RETENTION_DAYS`); `users` thêm trường `lockReason` / `lockedAt` / `lockedBy` và index `ix_users_roles`,
+`ix_users_created` cho trang quản trị.
+
+Thay đổi gần nhất của `02_init_weather_db.js` (chạy lại script để cập nhật validator, không mất dữ liệu):
+
+- Thông báo (service1 `/api/v1/notifications`, chi tiết ở README gốc mục "service1: thông báo"): `notification_events` thêm
+  `dedupeKey` (khóa chống trùng, index unique partial `ux_events_dedupe`), `messageKey` + `params` (dịch lại theo Accept-Language;
+  `title` / `content` vẫn lưu bản tiếng Việt), `audience` (`ALL` | `REGION`), `link` (đường dẫn FE), `createdBy` (quản trị viên gửi),
+  index `ix_events_type_time`; `user_notifications` thêm `type`, `deleted`, `eventCreatedAt`, `expiresAt` (TTL
+  `ttl_user_notifications_expires`, dọn cùng sự kiện), index `ix_user_notifications_list`; `user_preferences.notifications`
+  (phần chung của cài đặt: `enabled`, `scope` `FAVORITES` | `DEFAULT`, `minLevel`, `quietHours { enabled, start, end }`,
+  `createdAt`, `updatedAt`); `notification_settings` giữ nguyên (mỗi loại một dòng, kênh `IN_APP`, `regionCode` null).
+  service1 ghi thêm `user_preferences.notifications` và `defaultRegionCode` (vị trí mặc định chọn trong cài đặt thông báo).
+- 5 collection mới của service1: `weather_grid_forecast` (dự báo 48 giờ của lưới + 34 điểm tỉnh, TTL theo `time`),
+  `marine_forecasts` (Open-Meteo Marine), `tropical_cyclones` (bão GDACS), `river_stations` (trạm sông + ngưỡng P50 / P90 / P98),
+  `river_discharge` (lưu lượng GloFAS theo ngày); validator + index + TTL, index trùng tên với `config/MongoIndexInitializer`.
+- `METRICS` liệt kê đủ tên trường đang dùng (service1: `dewPoint`, `visibility` km, `cape`...; service2 giờ / ngày: `wetBulb`,
+  `snowfall`, `cloudCoverLow`..., `thunderRisk` chuỗi, `sunrise` / `sunset` kiểu date, `moonPhaseKey` chuỗi); vẫn cho phép trường
+  khác. `hourly_forecasts` / `daily_forecasts` (và `observed_weather_history`, time-series không validator) có thêm `metricsVersion`
+  (int; 2 = `pressure` là áp suất mực nước biển, thiếu = phiên bản 1, áp suất bề mặt).
+- Trước đó: `user_preferences.commuteWindows` (`[{ start: "HH:mm", end: "HH:mm" }]`). `hourly_forecasts` / `daily_forecasts` chỉ do
+  service2 ghi (cảnh báo của service1 lấy dự báo qua API service2). service1 ghi `user_preferences` (`watchedRegionCodes`,
+  `commuteWindows`, `updatedAt`).
+
+`03_seed_weather_db.js`: 12 lớp bản đồ (thêm `humidity`, `pressure`, `visibility`, `uv`, `dewPoint`, `gusts`, `thunder`,
+`feelsLike`), nguồn `OPEN_METEO_MARINE`, `OPEN_METEO_FLOOD`, `GDACS`. 34 tỉnh ghi bằng `updateOne` (không còn `replaceOne`):
+`$set` trường thuộc tính (`name`, `searchName`, `unitType`, `areaKm2`, `population`, `headquarters`, `mergedFrom`,
+`effectiveFrom`, `source`), `$setOnInsert` hình học / cấp (`geometry`, `centroid`, `bbox`, `level`, `parentCode`) khi bản ghi chưa
+có; trường do service1 GeoSeeder ghi (`fullName`, `region`, `sourceVersion`, hình học đã cập nhật) được giữ nguyên.
+
 ```bash
 mongosh "mongodb://localhost:27017" --file database/mongodb/01_init_weather_auth_db.js
 mongosh "mongodb://localhost:27017" --file database/mongodb/02_init_weather_db.js

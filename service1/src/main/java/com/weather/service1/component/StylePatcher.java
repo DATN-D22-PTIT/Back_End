@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.weather.service1.config.AppProperties;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -13,11 +14,16 @@ import java.util.Set;
 /**
  * Vá style OpenFreeMap (MapLibre style spec):
  * <ul>
- *   <li>mọi text-field có dùng tên -> ["coalesce", ["get","name:vi"], ["get","name"]] (giữ biển số đường "ref");</li>
+ *   <li>mọi text-field có dùng tên -> tiếng Việt, rồi chữ Latin, rồi tên gốc:
+ *       ["coalesce", ["get","name:vi"], ["get","name:latin"], ["get","name:en"], ["get","name"]] (giữ biển số đường "ref").
+ *       name:latin của OpenMapTiles bằng chính "name" khi tên viết chữ Latin (tên tiếng Việt không có name:vi vẫn giữ nguyên),
+ *       còn tên chữ Lào / Thái / Khmer / Hán thì là tên tiếng Anh hoặc phiên âm Latin;</li>
  *   <li>bỏ boundary_disputed và mọi lớp ranh giới hành chính (source-layer "boundary"): hệ thống tự vẽ ranh giới;</li>
  *   <li>thêm ["!", ["within", HS_TS]] vào filter của mọi lớp symbol: không nhãn basemap nào hiện trong vùng Hoàng Sa / Trường Sa;</li>
- *   <li>bỏ nhãn biển "Biển Đông" / "South China Sea" của basemap (hệ thống tự vẽ nhãn "Biển Đông") và nhãn khu phố
- *       (place=quarter/neighbourhood) gây rối;</li>
+ *   <li>bỏ nhãn biển "Biển Đông" / "South China Sea" / "West Philippine Sea" của basemap (hệ thống tự vẽ nhãn "Biển Đông"),
+ *       nhãn biển / eo biển / địa hình đáy biển chỉ có tên chữ bản địa (vd. tên Hán của các núi ngầm ở Biển Đông) và nhãn
+ *       khu phố (place=quarter/neighbourhood) gây rối;</li>
+ *   <li>ẩn nhãn địa danh trùng lặp của OSM theo id (app.map.basemap.suppressed-place-ids, vd. nhãn "Đặc khu Cát Hải" thứ hai);</li>
  *   <li>thành phố Trường Sa của Trung Quốc (长沙, Hồ Nam) hiển thị "Trường Sa (Hồ Nam)" để không nhầm với quần đảo Trường Sa;</li>
  *   <li>so sánh số trên thuộc tính có thể thiếu (rank, ref_length...) được bọc coalesce để MapLibre không cảnh báo null.</li>
  * </ul>
@@ -26,16 +32,23 @@ import java.util.Set;
 @Component
 public class StylePatcher {
 
+    /** Phiên bản cách vá: tăng khi đổi logic để style đã vá trong cache (Hazelcast) không còn được dùng. */
+    public static final int VERSION = 2;
+
     private static final Set<String> LEGACY_COMPARISON = Set.of("==", "!=", "<", "<=", ">", ">=");
     private static final Set<String> ORDER_COMPARISON = Set.of("<", "<=", ">", ">=");
     /** Tên gốc (chữ Hán) của TP. Trường Sa, Hồ Nam trong OSM. */
     private static final List<String> CHANGSHA = List.of("长沙市", "长沙");
     private static final String CHANGSHA_LABEL = "Trường Sa (Hồ Nam)";
+    /** Thứ tự ưu tiên thuộc tính tên của nhãn: tiếng Việt, chữ Latin (tên Latin gốc / tiếng Anh / phiên âm), tiếng Anh, tên gốc. */
+    private static final List<String> NAME_KEYS = List.of("name:vi", "name:latin", "name:en", "name");
 
     private final ObjectMapper mapper;
+    private final List<Long> suppressedPlaceIds;
 
-    public StylePatcher(ObjectMapper mapper) {
+    public StylePatcher(ObjectMapper mapper, AppProperties props) {
         this.mapper = mapper;
+        this.suppressedPlaceIds = List.copyOf(props.getMap().getBasemap().getSuppressedPlaceIds());
     }
 
     public ObjectNode patch(JsonNode upstream, JsonNode withinGeometry, String theme) {
@@ -58,9 +71,13 @@ public class StylePatcher {
                 String sourceLayer = layer.path("source-layer").asText("");
                 if ("water_name".equals(sourceLayer)) {
                     extra.add(notSouthChinaSea());
+                    extra.add(hasReadableName());
                 }
                 if ("place".equals(sourceLayer)) {
                     extra.add(notClass("quarter", "neighbourhood"));
+                    if (!suppressedPlaceIds.isEmpty()) {
+                        extra.add(notIds(suppressedPlaceIds));
+                    }
                 }
                 JsonNode filter = layer.get("filter");
                 ArrayNode all = mapper.createArrayNode().add("all");
@@ -93,8 +110,7 @@ public class StylePatcher {
 
     private ArrayNode nameExpression() {
         ArrayNode coalesce = mapper.createArrayNode().add("coalesce");
-        coalesce.add(mapper.createArrayNode().add("get").add("name:vi"));
-        coalesce.add(mapper.createArrayNode().add("get").add("name"));
+        NAME_KEYS.forEach(k -> coalesce.add(mapper.createArrayNode().add("get").add(k)));
         ArrayNode names = mapper.createArrayNode();
         CHANGSHA.forEach(names::add);
         return mapper.createArrayNode().add("match")
@@ -102,14 +118,37 @@ public class StylePatcher {
                 .add(names).add(CHANGSHA_LABEL).add(coalesce);
     }
 
-    /** Loại nhãn biển Đông của basemap (trùng với nhãn "Biển Đông" hệ thống tự vẽ). */
+    /**
+     * Loại nhãn Biển Đông của basemap (trùng với nhãn "Biển Đông" hệ thống tự vẽ), kể cả tên nước ngoài đặt cho một phần
+     * Biển Đông ("West Philippine Sea").
+     */
     private ArrayNode notSouthChinaSea() {
         ArrayNode any = mapper.createArrayNode().add("any");
         any.add(eq("name:vi", "Biển Đông"));
         any.add(eq("name:en", "South China Sea"));
         any.add(eq("name_en", "South China Sea"));
+        any.add(eq("name:latin", "South China Sea"));
         any.add(eq("name", "南海"));
+        any.add(eq("name:en", "West Philippine Sea"));
+        any.add(eq("name:latin", "West Philippine Sea"));
         return mapper.createArrayNode().add("!").add(any);
+    }
+
+    /**
+     * Nhãn biển / eo biển / địa hình đáy biển phải có tên tiếng Việt hoặc chữ Latin: bỏ tên chỉ có chữ bản địa (vd. tên Hán
+     * do Trung Quốc đặt cho núi ngầm, sống ngầm ở Biển Đông ngoài vùng Hoàng Sa / Trường Sa).
+     */
+    private ArrayNode hasReadableName() {
+        ArrayNode any = mapper.createArrayNode().add("any");
+        NAME_KEYS.stream().filter(k -> !"name".equals(k)).forEach(k -> any.add(mapper.createArrayNode().add("has").add(k)));
+        return any;
+    }
+
+    /** ["match", ["id"], [ids], false, true]: ẩn feature có id trong danh sách. */
+    private ArrayNode notIds(List<Long> ids) {
+        ArrayNode values = mapper.createArrayNode();
+        ids.forEach(values::add);
+        return mapper.createArrayNode().add("match").add(mapper.createArrayNode().add("id")).add(values).add(false).add(true);
     }
 
     private ArrayNode notClass(String... classes) {

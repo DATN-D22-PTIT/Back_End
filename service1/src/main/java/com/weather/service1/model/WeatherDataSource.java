@@ -14,8 +14,9 @@ import java.time.Instant;
 import java.util.Map;
 
 /**
- * Nguồn dữ liệu thời tiết (collection weather_data_sources). service1 chỉ quản lý bản ghi {@link #OPEN_METEO}:
- * tạo nếu chưa có và cập nhật status / lastSyncAt sau mỗi lượt thu thập.
+ * Nguồn dữ liệu thời tiết (collection weather_data_sources). service1 quản lý các bản ghi {@link #OPEN_METEO},
+ * {@link #OPEN_METEO_MARINE}, {@link #OPEN_METEO_FLOOD}, {@link #GDACS}: tạo nếu chưa có và cập nhật status / lastSyncAt sau
+ * mỗi lượt thu thập.
  */
 @Document(collection = MongoCollections.WEATHER_DATA_SOURCES)
 @Getter
@@ -26,6 +27,9 @@ import java.util.Map;
 public class WeatherDataSource {
 
     public static final String OPEN_METEO = "OPEN_METEO";
+    public static final String OPEN_METEO_MARINE = "OPEN_METEO_MARINE";
+    public static final String OPEN_METEO_FLOOD = "OPEN_METEO_FLOOD";
+    public static final String GDACS = "GDACS";
 
     @MongoId(FieldType.STRING)
     private String id;
@@ -59,9 +63,28 @@ public class WeatherDataSource {
      * URL lấy từ cấu hình app.weather.open-meteo-url.
      */
     public static WeatherDataSource openMeteo(String endpointUrl, Instant now) {
+        return external(OPEN_METEO, "Open-Meteo Forecast API", endpointUrl, now);
+    }
+
+    /** Open-Meteo Marine Weather API (sóng, nhiệt độ nước, dòng chảy, mực nước); URL app.marine.url. */
+    public static WeatherDataSource openMeteoMarine(String endpointUrl, Instant now) {
+        return external(OPEN_METEO_MARINE, "Open-Meteo Marine Weather API", endpointUrl, now);
+    }
+
+    /** Open-Meteo Flood API (lưu lượng sông GloFAS); URL app.flood.url. */
+    public static WeatherDataSource openMeteoFlood(String endpointUrl, Instant now) {
+        return external(OPEN_METEO_FLOOD, "Open-Meteo Flood API (GloFAS)", endpointUrl, now);
+    }
+
+    /** GDACS (EC-JRC / Liên Hợp Quốc): danh sách và đường đi bão; URL app.storm.event-list-url. */
+    public static WeatherDataSource gdacs(String endpointUrl, Instant now) {
+        return external(GDACS, "GDACS Tropical Cyclones", endpointUrl, now);
+    }
+
+    private static WeatherDataSource external(String id, String name, String endpointUrl, Instant now) {
         return WeatherDataSource.builder()
-                .id(OPEN_METEO)
-                .name("Open-Meteo Forecast API")
+                .id(id)
+                .name(name)
                 .type("EXTERNAL_API")
                 .connectionMethod("REST")
                 .endpointUrl(endpointUrl)

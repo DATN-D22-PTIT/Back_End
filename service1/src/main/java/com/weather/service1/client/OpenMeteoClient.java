@@ -8,34 +8,42 @@ import com.weather.service1.model.WeatherMetrics;
 import com.weather.service1.util.TimeUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
-import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientResponseException;
 
-import java.io.IOException;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
 
 /**
- * Client Open-Meteo /v1/forecast (chỉ dùng trong job nền, không bao giờ gọi trong luồng request của người dùng).
- * POST form nhiều tọa độ một lần; phản hồi là mảng (nhiều điểm) hoặc object (1 điểm). Timeout app.weather.timeout (mặc định 10s),
- * thử lại app.weather.retries lần (mặc định 2), lần thử lại thứ n chờ n × app.weather.retry-backoff.
+ * Client Open-Meteo /v1/forecast (chỉ dùng trong job nền, không bao giờ gọi trong luồng request của người dùng): thời tiết
+ * hiện tại (current, job tỉnh 15 phút) và dự báo theo giờ của lưới + điểm tỉnh (hourly, job dự báo lưới 3 giờ); dự báo cho
+ * cảnh báo lấy từ service2 (client/ForecastServiceClient). POST form nhiều tọa độ một lần (tối đa
+ * app.weather.max-locations-per-request); phản hồi là mảng (nhiều điểm) hoặc object (1 điểm). Timeout app.weather.timeout
+ * (mặc định 10s), thử lại app.weather.retries lần (mặc định 2), lần thử lại thứ n chờ n × app.weather.retry-backoff.
  */
 @Slf4j
 @Component
 public class OpenMeteoClient {
 
+    private static final String SOURCE = "Open-Meteo";
+
     /** 10 biến (giới hạn ≤10 biến / request để mỗi điểm chỉ tính 1 lượt gọi). feelsLike tính từ temp/humidity/wind. */
     public static final List<String> CURRENT_VARIABLES = List.of(
             "temperature_2m", "relative_humidity_2m", "cloud_cover", "wind_speed_10m", "wind_direction_10m",
             "wind_gusts_10m", "precipitation", "precipitation_probability", "weather_code", "is_day");
+
+    /**
+     * 16 biến theo giờ của dự báo lưới (1,6 lượt gọi / điểm; 49 giờ &lt; 14 ngày nên không tính thêm): đủ cho 12 lớp bản đồ
+     * (nhiệt, cảm giác, ẩm, điểm sương, mưa, khả năng mưa, mây, gió + hướng, giật, khí áp MSL, tầm nhìn, UV, CAPE, thời tiết, ngày/đêm).
+     */
+    public static final List<String> GRID_VARIABLES = List.of(
+            "temperature_2m", "apparent_temperature", "relative_humidity_2m", "dew_point_2m", "precipitation",
+            "precipitation_probability", "cloud_cover", "wind_speed_10m", "wind_direction_10m", "wind_gusts_10m",
+            "pressure_msl", "visibility", "uv_index", "cape", "weather_code", "is_day");
 
     private final RestClient http;
     private final ObjectMapper mapper;
@@ -55,77 +63,90 @@ public class OpenMeteoClient {
         int chunk = Math.max(1, props.getMaxLocationsPerRequest());
         for (int i = 0; i < locations.size(); i += chunk) {
             List<Location> part = locations.subList(i, Math.min(locations.size(), i + chunk));
-            out.addAll(parse(postWithRetry(form(part, sea)), part));
+            MultiValueMap<String, String> form = OpenMeteoSupport.coordinates(part);
+            form.add("current", String.join(",", CURRENT_VARIABLES));
+            common(form, sea);
+            out.addAll(parse(post(form), part));
         }
         return out;
     }
 
-    private MultiValueMap<String, String> form(List<Location> part, boolean sea) {
-        MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
-        form.add("latitude", part.stream().map(l -> String.valueOf(l.lat())).collect(Collectors.joining(",")));
-        form.add("longitude", part.stream().map(l -> String.valueOf(l.lon())).collect(Collectors.joining(",")));
-        form.add("current", String.join(",", CURRENT_VARIABLES));
+    /**
+     * Dự báo theo giờ ({@link #GRID_VARIABLES}) cho danh sách điểm (giữ đúng thứ tự): {@code pastHours} giờ trước giờ hiện tại +
+     * {@code forecastHours} giờ từ giờ hiện tại. sea=true: cell_selection=sea.
+     */
+    public List<PointForecast> hourly(List<Location> locations, boolean sea, int pastHours, int forecastHours) {
+        List<PointForecast> out = new ArrayList<>();
+        int chunk = Math.max(1, props.getMaxLocationsPerRequest());
+        for (int i = 0; i < locations.size(); i += chunk) {
+            List<Location> part = locations.subList(i, Math.min(locations.size(), i + chunk));
+            MultiValueMap<String, String> form = OpenMeteoSupport.coordinates(part);
+            form.add("hourly", String.join(",", GRID_VARIABLES));
+            form.add("past_hours", String.valueOf(Math.max(0, pastHours)));
+            form.add("forecast_hours", String.valueOf(Math.max(1, forecastHours)));
+            common(form, sea);
+            out.addAll(parseHourly(post(form), part));
+        }
+        return out;
+    }
+
+    private void common(MultiValueMap<String, String> form, boolean sea) {
         form.add("timezone", props.getTimezone());
         form.add("wind_speed_unit", "kmh");
         form.add("cell_selection", sea ? "sea" : "land");
-        return form;
     }
 
-    private String postWithRetry(MultiValueMap<String, String> form) {
-        RuntimeException last = null;
-        int attempts = Math.max(0, props.getRetries()) + 1;
-        for (int attempt = 1; attempt <= attempts; attempt++) {
-            try {
-                return http.post().uri(props.getOpenMeteoUrl())
-                        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
-                        .accept(MediaType.APPLICATION_JSON)
-                        .body(form)
-                        .retrieve()
-                        .body(String.class);
-            } catch (RestClientResponseException e) {
-                // 4xx (vd. tham số sai) không thử lại.
-                if (e.getStatusCode().is4xxClientError()) {
-                    throw new OpenMeteoException("Open-Meteo từ chối yêu cầu (" + e.getStatusCode().value() + "): "
-                            + reason(e.getResponseBodyAsString()), e);
-                }
-                last = e;
-            } catch (RuntimeException e) {
-                last = e;
-            }
-            if (attempt < attempts) {
-                log.debug("Open-Meteo lỗi lần {}/{}: {}", attempt, attempts, last.toString());
-                sleep(props.getRetryBackoff().toMillis() * attempt);
-            }
-        }
-        throw new OpenMeteoException("Open-Meteo không phản hồi sau " + attempts + " lần: " + last, last);
+    private String post(MultiValueMap<String, String> form) {
+        return OpenMeteoSupport.post(http, props.getOpenMeteoUrl(), form, props.getRetries(), props.getRetryBackoff(),
+                mapper, SOURCE);
     }
 
-    /** Phân tích phản hồi: mảng (nhiều điểm) hoặc object (một điểm). */
+    /** Phân tích phản hồi current: mảng (nhiều điểm) hoặc object (một điểm). */
     List<CurrentWeather> parse(String body, List<Location> locations) {
-        JsonNode root;
-        try {
-            root = mapper.readTree(body);
-        } catch (IOException e) {
-            throw new OpenMeteoException("Phản hồi Open-Meteo không phải JSON", e);
-        }
-        if (root == null) {
-            throw new OpenMeteoException("Phản hồi Open-Meteo rỗng", null);
-        }
-        if (root.isObject() && root.path("error").asBoolean(false)) {
-            throw new OpenMeteoException("Open-Meteo báo lỗi: " + root.path("reason").asText(), null);
-        }
-        List<JsonNode> items = new ArrayList<>();
-        if (root.isArray()) {
-            root.forEach(items::add);
-        } else {
-            items.add(root);
-        }
-        if (items.size() != locations.size()) {
-            throw new OpenMeteoException("Open-Meteo trả " + items.size() + " điểm, cần " + locations.size(), null);
-        }
+        List<JsonNode> items = OpenMeteoSupport.items(mapper, body, locations.size(), SOURCE);
         List<CurrentWeather> out = new ArrayList<>(items.size());
         for (int i = 0; i < items.size(); i++) {
             out.add(toCurrent(items.get(i), locations.get(i)));
+        }
+        return out;
+    }
+
+    /** Phân tích phản hồi hourly; điểm thiếu 'hourly.time' -> lỗi, giờ sai định dạng bị bỏ. */
+    List<PointForecast> parseHourly(String body, List<Location> locations) {
+        List<JsonNode> items = OpenMeteoSupport.items(mapper, body, locations.size(), SOURCE);
+        List<PointForecast> out = new ArrayList<>(items.size());
+        for (int i = 0; i < items.size(); i++) {
+            JsonNode item = items.get(i);
+            JsonNode h = item.path("hourly");
+            JsonNode times = h.path("time");
+            if (!times.isArray()) {
+                throw new OpenMeteoException("Phản hồi Open-Meteo thiếu 'hourly.time'", null);
+            }
+            ZoneOffset offset = OpenMeteoSupport.offset(item);
+            List<HourlyMetrics> hours = new ArrayList<>(times.size());
+            for (int t = 0; t < times.size(); t++) {
+                Instant time = OpenMeteoSupport.localTime(times.get(t).asText(), offset);
+                if (time == null) {
+                    continue;
+                }
+                Double visibility = OpenMeteoSupport.dbl(h, "visibility", t);
+                Double code = OpenMeteoSupport.dbl(h, "weather_code", t);
+                Double isDay = OpenMeteoSupport.dbl(h, "is_day", t);
+                hours.add(new HourlyMetrics(time, new WeatherMetrics(
+                        OpenMeteoSupport.dbl(h, "temperature_2m", t), OpenMeteoSupport.dbl(h, "apparent_temperature", t),
+                        OpenMeteoSupport.dbl(h, "relative_humidity_2m", t), OpenMeteoSupport.dbl(h, "cloud_cover", t),
+                        OpenMeteoSupport.dbl(h, "wind_speed_10m", t), OpenMeteoSupport.dbl(h, "wind_direction_10m", t),
+                        OpenMeteoSupport.dbl(h, "wind_gusts_10m", t), OpenMeteoSupport.dbl(h, "precipitation", t),
+                        OpenMeteoSupport.dbl(h, "precipitation_probability", t),
+                        code == null ? null : code.intValue(), isDay == null ? null : isDay != 0,
+                        OpenMeteoSupport.dbl(h, "dew_point_2m", t), OpenMeteoSupport.dbl(h, "pressure_msl", t),
+                        // Tầm nhìn: m (Open-Meteo) -> km (đơn vị lớp bản đồ của service1).
+                        visibility == null ? null : Math.round(visibility / 10.0) / 100.0,
+                        OpenMeteoSupport.dbl(h, "uv_index", t), OpenMeteoSupport.dbl(h, "cape", t))));
+            }
+            Location location = locations.get(i);
+            out.add(new PointForecast(location, item.path("latitude").asDouble(location.lat()),
+                    item.path("longitude").asDouble(location.lon()), hours));
         }
         return out;
     }
@@ -137,12 +158,13 @@ public class OpenMeteoClient {
         }
         int offset = item.path("utc_offset_seconds").asInt(TimeUtils.VN_OFFSET.getTotalSeconds());
         Instant observedAt = LocalDateTime.parse(c.path("time").asText()).toInstant(ZoneOffset.ofTotalSeconds(offset));
-        Double temp = dbl(c, "temperature_2m");
-        Double humidity = dbl(c, "relative_humidity_2m");
-        Double wind = dbl(c, "wind_speed_10m");
+        Double temp = OpenMeteoSupport.dbl(c, "temperature_2m");
+        Double humidity = OpenMeteoSupport.dbl(c, "relative_humidity_2m");
+        Double wind = OpenMeteoSupport.dbl(c, "wind_speed_10m");
         WeatherMetrics metrics = new WeatherMetrics(temp, apparentTemperature(temp, humidity, wind), humidity,
-                dbl(c, "cloud_cover"), wind, dbl(c, "wind_direction_10m"), dbl(c, "wind_gusts_10m"),
-                dbl(c, "precipitation"), dbl(c, "precipitation_probability"),
+                OpenMeteoSupport.dbl(c, "cloud_cover"), wind, OpenMeteoSupport.dbl(c, "wind_direction_10m"),
+                OpenMeteoSupport.dbl(c, "wind_gusts_10m"), OpenMeteoSupport.dbl(c, "precipitation"),
+                OpenMeteoSupport.dbl(c, "precipitation_probability"),
                 c.hasNonNull("weather_code") ? c.get("weather_code").asInt() : null,
                 c.hasNonNull("is_day") ? c.get("is_day").asInt() != 0 : null);
         return new CurrentWeather(location, item.path("latitude").asDouble(location.lat()),
@@ -162,34 +184,20 @@ public class OpenMeteoClient {
         return Math.round(at * 10) / 10.0;
     }
 
-    private static Double dbl(JsonNode node, String field) {
-        JsonNode v = node.get(field);
-        return v == null || v.isNull() || !v.isNumber() ? null : v.asDouble();
-    }
-
-    private String reason(String body) {
-        try {
-            return mapper.readTree(body).path("reason").asText(body);
-        } catch (IOException | RuntimeException e) {
-            return body;
-        }
-    }
-
-    private static void sleep(long millis) {
-        try {
-            Thread.sleep(millis);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new OpenMeteoException("Bị ngắt khi chờ thử lại Open-Meteo", e);
-        }
-    }
-
-    /** Điểm cần lấy thời tiết: id = mã vùng hoặc gridId. */
+    /** Điểm cần lấy thời tiết: id = mã vùng hoặc gridId (hoặc mã điểm biển / trạm sông). */
     public record Location(String id, double lat, double lon) {
     }
 
     /** Thời tiết hiện tại của một điểm; gridLat/gridLon là ô lưới Open-Meteo thực sự dùng. */
     public record CurrentWeather(Location location, double gridLat, double gridLon, Instant observedAt,
                                  WeatherMetrics metrics) {
+    }
+
+    /** Dự báo theo giờ của một điểm (đơn vị service1: gió km/h, tầm nhìn km, khí áp hPa MSL). */
+    public record PointForecast(Location location, double gridLat, double gridLon, List<HourlyMetrics> hours) {
+    }
+
+    /** Một mốc giờ dự báo (đầu giờ). */
+    public record HourlyMetrics(Instant time, WeatherMetrics metrics) {
     }
 }

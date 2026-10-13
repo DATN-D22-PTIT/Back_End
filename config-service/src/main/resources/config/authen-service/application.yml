@@ -8,7 +8,7 @@ spring:
     name: authen-service
   data:
     mongodb:
-      # Database weather_auth_db (users, user_credentials, social_accounts, refresh_tokens, otp_codes).
+      # Database weather_auth_db (users, user_credentials, social_accounts, refresh_tokens, otp_codes, audit_logs).
       uri: ${AUTH_MONGODB_URI:mongodb://localhost:27017/weather_auth_db}
       # Index do MongoIndexInitializer tạo (tên khớp script mongosh), không để Spring tự sinh.
       auto-index-creation: false
@@ -78,3 +78,16 @@ app:
       account-sid: ${TWILIO_ACCOUNT_SID:}
       auth-token: ${TWILIO_AUTH_TOKEN:}
       from-number: ${TWILIO_FROM_NUMBER:}
+  admin:
+    # Trang quản trị /api/v1/auth/admin/**: số dòng mặc định / tối đa mỗi trang, độ dài tối đa ô tìm kiếm q.
+    default-page-size: 20
+    max-page-size: 100
+    max-query-length: 100
+    # Cửa sổ của stats.newLast7Days / stats.activeLast24h.
+    new-users-window: 7d
+    active-users-window: 24h
+    max-lock-reason-length: 500
+  audit:
+    # Giữ nhật ký audit_logs (TTL index ttl_audit_created; khởi động lại thì MongoIndexInitializer chỉnh TTL theo giá trị này).
+    retention: 180d
+    max-user-agent-length: 512

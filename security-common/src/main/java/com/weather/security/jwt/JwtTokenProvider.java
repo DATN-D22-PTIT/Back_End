@@ -2,6 +2,7 @@ package com.weather.security.jwt;
 
 import com.weather.security.config.JwtProperties;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
@@ -53,6 +54,14 @@ public class JwtTokenProvider {
      * @return principal nếu token hợp lệ, rỗng nếu token sai chữ ký hoặc hết hạn.
      */
     public Optional<JwtUserPrincipal> parse(String token) {
+        return inspect(token).asOptional();
+    }
+
+    /**
+     * Kiểm tra access token, phân biệt hết hạn (đúng chữ ký, đã quá exp) với token sai (chữ ký, issuer, định dạng, thiếu
+     * subject) để trả 403 / 401 khác nhau (xem {@link JwtAuthErrors}).
+     */
+    public JwtParseResult inspect(String token) {
         try {
             Claims claims = Jwts.parserBuilder()
                     .setSigningKey(key)
@@ -61,17 +70,19 @@ public class JwtTokenProvider {
                     .parseClaimsJws(token)
                     .getBody();
             if (claims.getSubject() == null || claims.getSubject().isBlank()) {
-                return Optional.empty();
+                return JwtParseResult.invalid();
             }
             @SuppressWarnings("unchecked")
             List<String> roles = claims.get(CLAIM_ROLES, List.class);
-            return Optional.of(new JwtUserPrincipal(
+            return JwtParseResult.valid(new JwtUserPrincipal(
                     claims.getSubject(),
                     claims.get(CLAIM_EMAIL, String.class),
                     claims.get(CLAIM_NAME, String.class),
                     roles == null ? List.of() : roles));
+        } catch (ExpiredJwtException e) {
+            return JwtParseResult.ofExpired();
         } catch (JwtException | IllegalArgumentException e) {
-            return Optional.empty();
+            return JwtParseResult.invalid();
         }
     }
 

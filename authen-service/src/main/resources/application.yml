@@ -3,3 +3,20 @@ spring:
     name: authen-service
   config:
     import: "optional:configserver:${CONFIG_SERVER_URL:http://localhost:8888}"
+
+# Tham số quản trị / nhật ký (cùng giá trị với config-service/.../authen-service/application.yml; bản của config-service
+# được ưu tiên khi chạy cùng config-service).
+app:
+  admin:
+    # Trang quản trị /api/v1/auth/admin/**: số dòng mặc định / tối đa mỗi trang, độ dài tối đa ô tìm kiếm q.
+    default-page-size: 20
+    max-page-size: 100
+    max-query-length: 100
+    # Cửa sổ của stats.newLast7Days / stats.activeLast24h.
+    new-users-window: 7d
+    active-users-window: 24h
+    max-lock-reason-length: 500
+  audit:
+    # Giữ nhật ký audit_logs (TTL index ttl_audit_created; khởi động lại thì MongoIndexInitializer chỉnh TTL theo giá trị này).
+    retention: 180d
+    max-user-agent-length: 512

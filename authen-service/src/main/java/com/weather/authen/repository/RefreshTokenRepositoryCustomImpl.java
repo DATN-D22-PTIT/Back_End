@@ -27,11 +27,11 @@ public class RefreshTokenRepositoryCustomImpl implements RefreshTokenRepositoryC
     }
 
     @Override
-    public void revokeByTokenHash(String tokenHash) {
-        mongoTemplate.updateFirst(
+    public Optional<RefreshToken> revokeByTokenHash(String tokenHash) {
+        return Optional.ofNullable(mongoTemplate.findAndModify(
                 query(where("tokenHash").is(tokenHash)),
                 new Update().set("revoked", true),
-                RefreshToken.class);
+                RefreshToken.class));
     }
 
     @Override

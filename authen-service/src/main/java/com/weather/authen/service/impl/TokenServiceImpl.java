@@ -1,12 +1,16 @@
 package com.weather.authen.service.impl;
 
 import com.weather.authen.config.AppProperties;
+import com.weather.authen.constant.AuditKeys;
 import com.weather.authen.dto.response.AuthResponse;
+import com.weather.authen.model.AuditAction;
+import com.weather.authen.model.AuditEvent;
 import com.weather.authen.model.RefreshToken;
 import com.weather.authen.model.User;
 import com.weather.authen.model.UserStatus;
 import com.weather.authen.repository.RefreshTokenRepository;
 import com.weather.authen.repository.UserRepository;
+import com.weather.authen.service.AuditLogService;
 import com.weather.authen.service.TokenService;
 import com.weather.authen.service.UserProfileService;
 import com.weather.authen.util.HashUtils;
@@ -17,6 +21,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
+
+import static com.weather.authen.util.AuditUtils.details;
 
 /**
  * Cấp access token (JWT) + refresh token (opaque, xoay vòng mỗi lần dùng).
@@ -30,11 +36,13 @@ import java.time.Instant;
 public class TokenServiceImpl implements TokenService {
 
     private static final String TOKEN_TYPE = "Bearer";
+    private static final String ACCOUNT_LOCKED = "auth.account.locked";
 
     private final JwtTokenProvider jwtTokenProvider;
     private final RefreshTokenRepository refreshTokenRepository;
     private final UserRepository userRepository;
     private final UserProfileService userProfileService;
+    private final AuditLogService auditLogService;
     private final AppProperties appProperties;
 
     @Override
@@ -66,6 +74,10 @@ public class TokenServiceImpl implements TokenService {
         if (token == null) {
             RefreshToken existing = refreshTokenRepository.findByTokenHash(hash)
                     .orElseThrow(() -> AppException.unauthorized("auth.refreshToken.invalid"));
+            // Khóa tài khoản thu hồi mọi refresh token: báo rõ "đã bị khóa" thay vì coi là token bị đánh cắp.
+            if (isLocked(existing.getUserId())) {
+                throw AppException.forbidden(ACCOUNT_LOCKED);
+            }
             if (existing.isRevoked() && existing.getRotatedAt() != null
                     && existing.getRotatedAt().plus(appProperties.getAuth().getRefreshRotationGrace()).isAfter(now)
                     && existing.getExpiresAt().isAfter(now)) {
@@ -87,18 +99,39 @@ public class TokenServiceImpl implements TokenService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> AppException.unauthorized("auth.refreshToken.invalid"));
         if (user.getStatus() != UserStatus.ACTIVE) {
-            throw AppException.forbidden("auth.account.locked");
+            throw AppException.forbidden(ACCOUNT_LOCKED);
         }
         return issueTokens(user);
     }
 
+    private boolean isLocked(String userId) {
+        return userRepository.findById(userId).map(u -> u.getStatus() == UserStatus.LOCKED).orElse(false);
+    }
+
     @Override
     public void revoke(String rawRefreshToken) {
-        refreshTokenRepository.revokeByTokenHash(HashUtils.sha256(rawRefreshToken));
+        refreshTokenRepository.revokeByTokenHash(HashUtils.sha256(rawRefreshToken))
+                .ifPresent(token -> auditLogService.record(AuditEvent.builder()
+                        .userId(token.getUserId())
+                        .action(AuditAction.LOGOUT)
+                        .success()
+                        .after(details(AuditKeys.ALL_DEVICES, false))
+                        .build()));
     }
 
     @Override
     public void revokeAll(String userId) {
         refreshTokenRepository.revokeAllActive(userId);
+    }
+
+    @Override
+    public void logoutAll(String userId) {
+        revokeAll(userId);
+        auditLogService.record(AuditEvent.builder()
+                .userId(userId)
+                .action(AuditAction.LOGOUT)
+                .success()
+                .after(details(AuditKeys.ALL_DEVICES, true))
+                .build());
     }
 }

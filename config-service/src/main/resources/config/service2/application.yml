@@ -1,23 +1,112 @@
+# Cấu hình service2 (dự báo thời tiết theo vị trí) do config-service phát. Giá trị mặc định đầy đủ nằm trong
+# service2/src/main/resources/application.yml (service chạy được cả khi không có config server) và
+# service2/.../config/AppProperties.java. Khóa có ở cả hai file phải cùng giá trị / cùng biến môi trường.
 server:
   port: 8082
 
 spring:
   application:
     name: service2
-  datasource:
-    url: jdbc:sqlserver://localhost:1433;databaseName=weather_db_2;encrypt=true;trustServerCertificate=true;
-    username: sa
-    password: password
-    driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
-  jpa:
-    hibernate:
-      ddl-auto: update
-    show-sql: true
+  data:
+    mongodb:
+      uri: ${WEATHER_MONGODB_URI:mongodb://localhost:27017/weather_db}
+      auto-index-creation: false
+  # Hazelcast client: bean ClientConfig của config/HazelcastClientConfig (hazelcast-client.yaml + app.cache.cluster.*).
+  task:
+    scheduling:
+      pool:
+        size: 2
 
 eureka:
   client:
     service-url:
-      defaultZone: http://localhost:8761/eureka/
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  health:
+    hazelcast:
+      enabled: false
+
+logging:
+  level:
+    com.hazelcast: WARN
+    org.mongodb.driver: WARN
 
 jwt:
   secret: ${JWT_SECRET:WEATHER_FORECAST_SECRET_KEY_CHANGE_ME_2026_AT_LEAST_32_BYTES}
+  issuer: weather-forecast-authen
+
+app:
+  cache:
+    hazelcast-enabled: ${HAZELCAST_ENABLED:true}
+    retry-after: 30s
+    local-max-entries: 20000
+    cluster:
+      name: ${HZ_CLUSTER_NAME:weather-twin}
+      members: ${HZ_MEMBERS:127.0.0.1}
+      port: ${HZ_PORT:5701}
+      port-count: 3
+  locations:
+    user-agent: "${NOMINATIM_USER_AGENT:WeatherTwinAI/1.0 (student capstone; https://github.com/DATN-D22-PTIT/Back_End)}"
+    bbox: "102.1,6.8,117.9,23.4"
+    nearest-max-meters: 5000
+    search-min-length: 2
+    search-max-length: 100
+    search-default-limit: 10
+    search-max-limit: 20
+    recent-max: 10
+    resolve-cache-ttl: 24h
+    search-cache-ttl: 1h
+    recent-cache-ttl: 10m
+  forecast:
+    open-meteo-url: https://api.open-meteo.com/v1/forecast
+    archive-url: https://archive-api.open-meteo.com/v1/archive
+    timezone: ${FORECAST_TIMEZONE:Asia/Ho_Chi_Minh}
+    timeout: 10s
+    connect-timeout: 3000ms
+    retries: 2
+    retry-backoff: 1s
+    requests-per-second: 5
+    default-hours: 24
+    max-hours: 72
+    days-options: [7, 10]
+    default-days: 7
+    forecast-days: 10
+    hourly-cache-ttl: 15m
+    daily-cache-ttl: 45m
+    compare-cache-ttl: 30m
+    # Tỉnh (mã 2 chữ số) / xã, phường (mã 5 chữ số); stale-after phải lớn hơn cửa sổ tương ứng.
+    refresh-window: 180m
+    commune-refresh-window: 360m
+    stale-after: 270m
+    commune-stale-after: 420m
+    condition-window-start-hour: 6
+    condition-window-end-hour: 18
+    observation-enabled: ${FORECAST_OBSERVATION_ENABLED:true}
+    observation-cron: "0 20 */6 * * *"
+    observation-slot: 6h
+    observation-backfill-days: 2
+    trend:
+      temp-epsilon: 0.5
+      humidity-epsilon: 2.0
+      precip-epsilon: 0.1
+      wind-epsilon: 0.5
+      pressure-epsilon: 0.5
+    thunder:
+      cape-low: 300
+      cape-moderate: 1000
+      cape-high: 2500
+      cape-very-high: 3500
+      raise-one-lifted-index: -2
+      raise-two-lifted-index: -6
+      low-precipitation-probability: 0.2
+  security:
+    rate-limit:
+      enabled: true
+      requests-per-second: 20

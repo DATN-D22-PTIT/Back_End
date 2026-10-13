@@ -17,8 +17,8 @@ public interface RefreshTokenRepositoryCustom {
      */
     Optional<RefreshToken> rotate(String tokenHash, Instant now);
 
-    /** Thu hồi token theo hash (đăng xuất). */
-    void revokeByTokenHash(String tokenHash);
+    /** Thu hồi token theo hash (đăng xuất) rồi trả document trước khi cập nhật; rỗng nếu không có token. */
+    Optional<RefreshToken> revokeByTokenHash(String tokenHash);
 
     /** Thu hồi mọi token còn hiệu lực của user. */
     void revokeAllActive(String userId);

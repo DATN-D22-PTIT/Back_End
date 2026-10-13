@@ -2,6 +2,7 @@ package com.weather.authen.repository;
 
 import com.weather.authen.model.User;
 import org.springframework.data.mongodb.repository.MongoRepository;
+import org.springframework.data.mongodb.repository.Query;
 
 import java.util.Optional;
 
@@ -18,4 +19,8 @@ public interface UserRepository extends MongoRepository<User, String>, UserRepos
     boolean existsByEmail(String email);
 
     boolean existsByPhone(String phone);
+
+    /** Chỉ đọc họ tên (projection), dùng khi ghi nhật ký. */
+    @Query(value = "{ '_id': ?0 }", fields = "{ 'fullName': 1 }")
+    Optional<User> findNameById(String userId);
 }

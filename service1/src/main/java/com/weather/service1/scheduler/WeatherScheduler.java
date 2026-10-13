@@ -3,7 +3,12 @@ package com.weather.service1.scheduler;
 import com.weather.service1.config.AppProperties;
 import com.weather.service1.constant.MongoCollections;
 import com.weather.service1.constant.WeatherJobs;
+import com.weather.service1.service.AdvisoryService;
+import com.weather.service1.service.FloodService;
 import com.weather.service1.service.GridService;
+import com.weather.service1.service.MarineService;
+import com.weather.service1.service.NotificationDispatchService;
+import com.weather.service1.service.StormService;
 import com.weather.service1.service.WeatherIngestionService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -17,14 +22,24 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
 /**
- * Lịch nạp thời tiết: tỉnh mỗi 15 phút, lưới mỗi 60 phút (cron trong app.weather.*, múi giờ Việt Nam).
- * Khi khởi động: ghi grid_points rồi chạy một lượt nạp bất đồng bộ (không chặn startup), bỏ qua nếu dữ liệu còn mới.
- * Mỗi lượt được giành qua {@link JobLockManager} theo khung app.weather.province-slot / grid-slot (phải bằng chu kỳ cron),
- * nên chạy nhiều instance cũng chỉ gọi Open-Meteo một lần mỗi lượt.
- * Tắt toàn bộ: {@code --app.weather.scheduler-enabled=false}; chỉ tắt lượt khi khởi động: {@code --app.weather.startup-fetch=false}.
+ * Lịch nạp dữ liệu (cron trong app.*, múi giờ Việt Nam):
+ * <ul>
+ *   <li>thời tiết tỉnh mỗi 15 phút (app.weather.province-cron);</li>
+ *   <li>dự báo lưới + điểm tỉnh 48 giờ mỗi 3 giờ (app.weather.grid-forecast-cron; thay job lưới "hiện tại" mỗi giờ);</li>
+ *   <li>cảnh báo 34 tỉnh từ dự báo theo giờ của service2 mỗi giờ (app.advisory.forecast-cron);</li>
+ *   <li>dự báo biển mỗi 3 giờ (app.marine.cron), bão GDACS mỗi 30 phút (app.storm.cron), lũ sông hằng ngày (app.flood.cron),
+ *       ngưỡng lưu lượng mỗi 4 giờ cho trạm còn thiếu (app.flood.threshold-cron); xong mỗi job này thì đánh giá lại cảnh báo.</li>
+ *   <li>sau mỗi lượt làm mới / đánh giá lại cảnh báo: sinh thông báo cảnh báo + mưa giờ đi làm; bản tin sáng hằng ngày
+ *       (app.notification.daily-summary-cron, mặc định 06:30).</li>
+ * </ul>
+ * Khi khởi động: ghi grid_points rồi chạy một lượt nạp bất đồng bộ (không chặn startup), bỏ qua nguồn có dữ liệu còn mới.
+ * Mỗi lượt được giành qua {@link JobLockManager} theo khung slot của job (phải bằng chu kỳ cron), nên chạy nhiều instance cũng
+ * chỉ gọi nguồn ngoài một lần mỗi lượt. Tắt toàn bộ: {@code --app.weather.scheduler-enabled=false}; chỉ tắt lượt khi khởi động:
+ * {@code --app.weather.startup-fetch=false}.
  */
 @Slf4j
 @Component
@@ -32,15 +47,29 @@ import java.util.function.Supplier;
 public class WeatherScheduler implements ApplicationRunner {
 
     private final WeatherIngestionService ingestion;
+    private final AdvisoryService advisories;
+    private final MarineService marine;
+    private final StormService storms;
+    private final FloodService floods;
     private final GridService grid;
+    private final NotificationDispatchService notifications;
+    private final AppProperties app;
     private final AppProperties.Weather props;
     private final TaskExecutor executor;
     private final JobLockManager jobLockManager;
 
-    public WeatherScheduler(WeatherIngestionService ingestion, GridService grid, AppProperties props,
-                            @Qualifier("weatherTaskExecutor") TaskExecutor executor, JobLockManager jobLockManager) {
+    public WeatherScheduler(WeatherIngestionService ingestion, AdvisoryService advisories, MarineService marine,
+                            StormService storms, FloodService floods, GridService grid, NotificationDispatchService notifications,
+                            AppProperties props, @Qualifier("weatherTaskExecutor") TaskExecutor executor,
+                            JobLockManager jobLockManager) {
         this.ingestion = ingestion;
+        this.advisories = advisories;
+        this.marine = marine;
+        this.storms = storms;
+        this.floods = floods;
         this.grid = grid;
+        this.notifications = notifications;
+        this.app = props;
         this.props = props.getWeather();
         this.executor = executor;
         this.jobLockManager = jobLockManager;
@@ -55,18 +84,18 @@ public class WeatherScheduler implements ApplicationRunner {
         }
         if (props.isSchedulerEnabled() && props.isStartupFetch()) {
             executor.execute(() -> {
-                Duration provinceSlot = props.getProvinceSlot();
-                if (isFresh(MongoCollections.REGION_WEATHER_CURRENT, ingestion::latestProvinceUpdate, provinceSlot)) {
-                    log.info("Thời tiết tỉnh còn mới (< {} phút), bỏ qua lượt nạp khi khởi động", provinceSlot.toMinutes());
-                } else if (jobLockManager.tryAcquire(WeatherJobs.PROVINCE_CURRENT, provinceSlot, Instant.now())) {
-                    ingestion.runProvinceJob();
-                }
-                Duration gridSlot = props.getGridSlot();
-                if (isFresh(MongoCollections.WEATHER_GRID_DATA, ingestion::latestGridObservation, gridSlot)) {
-                    log.info("Thời tiết lưới còn mới (< {} phút), bỏ qua lượt nạp khi khởi động", gridSlot.toMinutes());
-                } else if (jobLockManager.tryAcquire(WeatherJobs.GRID_CURRENT, gridSlot, Instant.now())) {
-                    ingestion.runGridJob();
-                }
+                startup(MongoCollections.REGION_WEATHER_CURRENT, WeatherJobs.PROVINCE_CURRENT, props.getProvinceSlot(),
+                        ingestion::latestProvinceUpdate, ingestion::runProvinceJob);
+                startup(MongoCollections.WEATHER_GRID_FORECAST, WeatherJobs.GRID_FORECAST, props.getGridForecastSlot(),
+                        ingestion::latestGridForecastIssue, ingestion::runGridForecastJob);
+                startup(MongoCollections.MARINE_FORECASTS, WeatherJobs.MARINE_FORECAST, app.getMarine().getSlot(),
+                        marine::latestIssue, marine::runRefreshJob);
+                startup(MongoCollections.TROPICAL_CYCLONES, WeatherJobs.STORM_TRACKS, app.getStorm().getSlot(),
+                        storms::latestFetch, storms::runRefreshJob);
+                startup(MongoCollections.RIVER_DISCHARGE, WeatherJobs.FLOOD_DISCHARGE, app.getFlood().getSlot(),
+                        floods::latestIssue, floods::runRefreshJob);
+                // Khóa job_locks theo lượt: instance khác đã làm mới cảnh báo trong lượt này thì bỏ qua.
+                runAdvisorySlot(Instant.now());
             });
         }
     }
@@ -78,10 +107,75 @@ public class WeatherScheduler implements ApplicationRunner {
         }
     }
 
-    @Scheduled(cron = "${app.weather.grid-cron:0 5 * * * *}", zone = "${app.weather.timezone:Asia/Ho_Chi_Minh}")
-    public void gridJob() {
-        if (props.isSchedulerEnabled() && jobLockManager.tryAcquire(WeatherJobs.GRID_CURRENT, props.getGridSlot(), Instant.now())) {
-            ingestion.runGridJob();
+    @Scheduled(cron = "${app.weather.grid-forecast-cron:0 5 */3 * * *}", zone = "${app.weather.timezone:Asia/Ho_Chi_Minh}")
+    public void gridForecastJob() {
+        if (props.isSchedulerEnabled()
+                && jobLockManager.tryAcquire(WeatherJobs.GRID_FORECAST, props.getGridForecastSlot(), Instant.now())) {
+            ingestion.runGridForecastJob();
+        }
+    }
+
+    @Scheduled(cron = "${app.advisory.forecast-cron:0 10 * * * *}", zone = "${app.weather.timezone:Asia/Ho_Chi_Minh}")
+    public void advisoryJob() {
+        if (props.isSchedulerEnabled()) {
+            runAdvisorySlot(Instant.now());
+        }
+    }
+
+    @Scheduled(cron = "${app.marine.cron:0 15 */3 * * *}", zone = "${app.weather.timezone:Asia/Ho_Chi_Minh}")
+    public void marineJob() {
+        runHazardJob(WeatherJobs.MARINE_FORECAST, app.getMarine().getSlot(), marine::runRefreshJob);
+    }
+
+    @Scheduled(cron = "${app.storm.cron:0 */30 * * * *}", zone = "${app.weather.timezone:Asia/Ho_Chi_Minh}")
+    public void stormJob() {
+        runHazardJob(WeatherJobs.STORM_TRACKS, app.getStorm().getSlot(), storms::runRefreshJob);
+    }
+
+    @Scheduled(cron = "${app.flood.cron:0 30 6 * * *}", zone = "${app.weather.timezone:Asia/Ho_Chi_Minh}")
+    public void floodJob() {
+        runHazardJob(WeatherJobs.FLOOD_DISCHARGE, app.getFlood().getSlot(), floods::runRefreshJob);
+    }
+
+    @Scheduled(cron = "${app.flood.threshold-cron:0 40 */4 * * *}", zone = "${app.weather.timezone:Asia/Ho_Chi_Minh}")
+    public void floodThresholdJob() {
+        runHazardJob(WeatherJobs.FLOOD_THRESHOLDS, app.getFlood().getThresholdSlot(), floods::runThresholdJob);
+    }
+
+    /** Bản tin sáng (thông báo DAILY_SUMMARY): một lượt mỗi app.notification.daily-summary-slot trên mọi instance. */
+    @Scheduled(cron = "${app.notification.daily-summary-cron:0 30 6 * * *}", zone = "${app.weather.timezone:Asia/Ho_Chi_Minh}")
+    public void dailySummaryJob() {
+        if (props.isSchedulerEnabled() && jobLockManager.tryAcquire(WeatherJobs.NOTIFICATION_DAILY_SUMMARY,
+                app.getNotification().getDailySummarySlot(), Instant.now())) {
+            notifications.dispatchDailySummaries();
+        }
+    }
+
+    /**
+     * Giành lượt rồi chạy job dữ liệu nguy hiểm (biển, bão, lũ); chạy xong (kể cả không còn bão nào) thì đánh giá lại cảnh báo
+     * ngay, không chờ cache cảnh báo hết hạn, rồi sinh thông báo theo cảnh báo mới.
+     */
+    private void runHazardJob(String job, Duration slot, IntSupplier run) {
+        if (props.isSchedulerEnabled() && jobLockManager.tryAcquire(job, slot, Instant.now()) && run.getAsInt() >= 0) {
+            advisories.refresh();
+            notifications.dispatchAdvisories();
+        }
+    }
+
+    /** Khi khởi động: dữ liệu còn mới (mốc mới nhất trong {@code slot}) thì bỏ qua, không thì giành lượt và chạy. */
+    private void startup(String collection, String job, Duration slot, Supplier<Optional<Instant>> latest, IntSupplier run) {
+        if (isFresh(collection, latest, slot)) {
+            log.info("{} còn mới (< {} phút), bỏ qua lượt nạp khi khởi động", collection, slot.toMinutes());
+        } else if (jobLockManager.tryAcquire(job, slot, Instant.now())) {
+            run.getAsInt();
+        }
+    }
+
+    /** Giành lượt làm mới cảnh báo chứa {@code now}, lấy dự báo theo giờ 34 tỉnh từ service2 rồi sinh thông báo. */
+    private void runAdvisorySlot(Instant now) {
+        if (jobLockManager.tryAcquire(WeatherJobs.ADVISORY_REFRESH, app.getAdvisory().getForecastSlot(), now)
+                && advisories.runRefreshJob() >= 0) {
+            notifications.dispatchAdvisories();
         }
     }
 

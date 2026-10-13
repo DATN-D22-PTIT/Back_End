@@ -1,11 +1,15 @@
 package com.weather.service1.repository;
 
+import com.weather.service1.constant.MongoCollections;
 import com.weather.service1.model.AdministrativeBoundary;
 import com.weather.service1.repository.support.BulkResult;
 import com.weather.service1.repository.support.BulkWriteSupport;
 import lombok.RequiredArgsConstructor;
+import org.bson.Document;
 import org.springframework.data.mongodb.core.BulkOperations;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.aggregation.Aggregation;
+import org.springframework.data.mongodb.core.aggregation.AggregationOperation;
 import org.springframework.data.mongodb.core.geo.GeoJsonPoint;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
@@ -19,6 +23,9 @@ import static org.springframework.data.mongodb.core.query.Query.query;
 
 @RequiredArgsConstructor
 public class AdministrativeBoundaryRepositoryCustomImpl implements AdministrativeBoundaryRepositoryCustom {
+
+    /** Trường khoảng cách (m) do $geoNear thêm vào kết quả của findNearest. */
+    private static final String NEAREST_DISTANCE = "distanceMeters";
 
     private final MongoTemplate mongoTemplate;
 
@@ -87,9 +94,27 @@ public class AdministrativeBoundaryRepositoryCustomImpl implements Administrativ
     }
 
     @Override
-    public Optional<AdministrativeBoundary> findNearest(String level, GeoJsonPoint point, double maxMeters) {
-        Query q = query(where("level").is(level).and("geometry").near(point).maxDistance(maxMeters)).limit(1);
-        q.fields().include("_id", "parentCode");
-        return Optional.ofNullable(mongoTemplate.findOne(q, AdministrativeBoundary.class));
+    public Optional<NearestUnit> findNearest(String level, GeoJsonPoint point, double maxMeters) {
+        // $geoNear viết tường minh: điểm GeoJSON -> maxDistance và distanceField đều tính bằng mét.
+        Document geoNear = new Document("$geoNear", new Document()
+                .append("near", new Document("type", "Point").append("coordinates", List.of(point.getX(), point.getY())))
+                .append("key", "geometry")
+                .append("distanceField", NEAREST_DISTANCE)
+                .append("maxDistance", maxMeters)
+                .append("spherical", true)
+                .append("query", new Document("level", level)));
+        AggregationOperation geoNearStage = context -> geoNear;
+        Aggregation pipeline = Aggregation.newAggregation(
+                geoNearStage,
+                Aggregation.limit(1),
+                Aggregation.project("parentCode", NEAREST_DISTANCE));
+        // Theo tên collection (không theo kiểu): distanceMeters không phải thuộc tính của AdministrativeBoundary.
+        Document row = mongoTemplate.aggregate(pipeline, MongoCollections.ADMINISTRATIVE_BOUNDARIES, Document.class)
+                .getUniqueMappedResult();
+        if (row == null) {
+            return Optional.empty();
+        }
+        return Optional.of(new NearestUnit(row.getString("_id"), row.getString("parentCode"),
+                ((Number) row.get(NEAREST_DISTANCE)).doubleValue()));
     }
 }

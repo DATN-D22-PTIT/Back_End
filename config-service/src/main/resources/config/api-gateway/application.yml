@@ -32,6 +32,12 @@ spring:
           uri: lb://SERVICE1
           predicates:
             - Path=/api/v1/geo/**
+        # service1: thông báo của người dùng + thông báo hệ thống (ADMIN). KHÔNG nằm trong public-paths: bắt buộc access token,
+        # gateway gắn X-User-Id / X-User-Roles.
+        - id: service1-notifications
+          uri: lb://SERVICE1
+          predicates:
+            - Path=/api/v1/notifications/**
         - id: service1
           uri: lb://SERVICE1
           predicates:
@@ -40,6 +46,15 @@ spring:
           uri: lb://SERVICE2
           predicates:
             - Path=/api/v1/service2/**
+        # service2: dự báo thời tiết theo vị trí (Module 2) - theo đúng path của tài liệu BA.
+        - id: service2-locations
+          uri: lb://SERVICE2
+          predicates:
+            - Path=/api/v1/locations/**
+        - id: service2-forecast
+          uri: lb://SERVICE2
+          predicates:
+            - Path=/api/v1/forecast/**
         - id: authen-service
           uri: lb://AUTHEN-SERVICE
           predicates:
@@ -67,5 +82,12 @@ gateway:
       - /api/v1/auth/**
       - /api/v1/map/**
       - /api/v1/geo/**
+      # service2: public (tùy chọn token) - /locations/recent bắt buộc đăng nhập, service2 tự kiểm tra.
+      - /api/v1/locations/**
+      - /api/v1/forecast/**
       - /api/v1/*/public/**
       - /actuator/health
+    # Đường dẫn public mà service tự kiểm tra token (authen-service: /me, /logout-all...): gateway không trả 403 token hết hạn,
+    # để đăng nhập / làm mới token vẫn chạy khi client còn giữ access token cũ.
+    self-authenticated-paths:
+      - /api/v1/auth/**

@@ -18,6 +18,34 @@ public class AppProperties {
     private Auth auth = new Auth();
     private Otp otp = new Otp();
     private Sms sms = new Sms();
+    private Admin admin = new Admin();
+    private Audit audit = new Audit();
+
+    /** Trang quản trị (/api/v1/auth/admin/**). */
+    @Data
+    public static class Admin {
+        /** Số dòng mỗi trang khi không truyền size. */
+        private int defaultPageSize = 20;
+        /** size lớn hơn giá trị này thì dùng giá trị này. */
+        private int maxPageSize = 100;
+        /** Độ dài tối đa của ô tìm kiếm q (dài hơn thì cắt). */
+        private int maxQueryLength = 100;
+        /** Cửa sổ của số liệu "người dùng mới" (stats.newLast7Days). */
+        private Duration newUsersWindow = Duration.ofDays(7);
+        /** Cửa sổ của số liệu "đăng nhập gần đây" (stats.activeLast24h). */
+        private Duration activeUsersWindow = Duration.ofHours(24);
+        /** Độ dài tối đa của lý do khóa tài khoản. */
+        private int maxLockReasonLength = 500;
+    }
+
+    /** Nhật ký thao tác (audit_logs). */
+    @Data
+    public static class Audit {
+        /** Thời gian giữ nhật ký: TTL index ttl_audit_created (MongoIndexInitializer chỉnh lại TTL khi đổi giá trị). */
+        private Duration retention = Duration.ofDays(180);
+        /** User-Agent dài hơn thì cắt. */
+        private int maxUserAgentLength = 512;
+    }
 
     @Data
     public static class Auth {

@@ -69,7 +69,7 @@ public class AuthController {
     /** Đăng xuất khỏi tất cả thiết bị. */
     @PostMapping("/logout-all")
     public ApiResponse<Void> logoutAll(@AuthenticationPrincipal JwtUserPrincipal principal) {
-        tokenService.revokeAll(principal.userId());
+        tokenService.logoutAll(principal.userId());
         return ok("auth.logoutAll.success", null);
     }
 

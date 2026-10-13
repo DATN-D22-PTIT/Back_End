@@ -11,9 +11,9 @@ Lưu trữ MongoDB, cache phân tán Hazelcast, xác thực JWT qua api-gateway.
 | `service-registry` | 8761 | Eureka – đăng ký / tìm service |
 | `config-service` | 8888 | Spring Cloud Config (native): cấu hình tập trung tại `src/main/resources/config/<service>/application.yml` |
 | `api-gateway` | 8080 | Cổng vào duy nhất `/api/v1/**`, kiểm tra JWT, CORS |
-| `authen-service` | 8084 | Đăng ký / đăng nhập (mật khẩu, OTP SMS, SSO Google/Microsoft), refresh token |
-| `service1` | 8081 | Bản đồ & địa lý: ranh giới 34 tỉnh / 3.321 xã, tìm kiếm địa điểm, vị trí của tôi, lớp thời tiết |
-| `service2` | 8082 | (chưa triển khai) |
+| `authen-service` | 8084 | Đăng ký / đăng nhập (mật khẩu, OTP SMS, SSO Google/Microsoft), refresh token, quản trị người dùng, nhật ký thao tác |
+| `service1` | 8081 | Bản đồ & địa lý: ranh giới 34 tỉnh / 3.321 xã, tìm kiếm địa điểm, vị trí của tôi, 12 lớp thời tiết (hiện tại + 48 giờ dự báo), biển, bão, lũ sông, cảnh báo, chất lượng không khí, địa điểm yêu thích |
+| `service2` | 8082 | (chưa triển khai) – hướng dẫn cho người làm: [`service2/README.md`](service2/README.md) |
 | `hazelcast-service` | 8083 / 5701 | Thành viên Hazelcast + API quản trị cache |
 | `commons` | – | Dùng chung: `dto/ApiResponse`, `exception/` (`AppException`, `GlobalExceptionHandler`), đa ngôn ngữ (`config/I18nConfig`, `config/I18nProperties`, `i18n/Messages`) |
 | `security-common` | – | JWT dùng chung: `jwt/` (`JwtTokenProvider`, `JwtAuthenticationFilter`), `config/` (`JwtProperties`, `JwtSecurityAutoConfiguration`) |
@@ -116,32 +116,57 @@ Ví dụ `service1` (bản đồ / địa lý / thời tiết):
 
 ```
 service1/src/main/java/com/weather/service1/
-├── controller/      MapController, BoundaryController, GeoController, WeatherMapController
+├── controller/      MapController, BoundaryController, GeoController, WeatherMapController, AdvisoryController,
+│                    AirQualityController, FavoriteController, MarineController, StormController, FloodController
 ├── service/         LayerConfigService, MapConfigService, StyleService, BoundaryService, LocationContextService,
 │   │                ReverseGeocodeService, SearchService, GridService, WeatherIngestionService, WeatherQueryService,
-│   │                WeatherSnapshotService
+│   │                WeatherSnapshotService, AdvisoryService (cảnh báo 48 giờ tới, mưa giờ đi làm), AirQualityService
+│   │                (chất lượng không khí), FavoriteService, MarineService (biển), StormService (bão, GDACS),
+│   │                FloodService (lũ sông, GloFAS)
 │   └── impl/        *ServiceImpl tương ứng
-├── dto/request/     MyLocationRequest
+├── dto/request/     MyLocationRequest, FavoritesRequest, CommuteWindowsRequest
 ├── dto/response/    MapConfigResponse, LayerConfigResponse, UnitDetailResponse, ReverseGeocodeResponse, SearchResponse,
-│                    LayerValuesResponse, AllValuesResponse
+│                    LayerValuesResponse, AllValuesResponse, GridValuesResponse (bản đồ nhiệt: giá trị theo điểm lưới),
+│                    AdvisoryListResponse, RegionAdvisoryResponse, AdvisoryItemResponse (dùng chung), FavoritesResponse,
+│                    AirQualityResponse, WeatherTimesResponse (thanh thời gian), MarineListResponse, MarinePointResponse,
+│                    StormListResponse, StormResponse (dùng chung), FloodListResponse, FloodStationResponse,
+│                    FloodThresholdsResponse (dùng chung)
 ├── model/           AdministrativeBoundary, Landmark, GridPoint, WeatherGridData, RegionWeatherCurrent, RawWeatherIngestion,
-│                    WeatherDataSource, WeatherLayerConfig, UserLocationContext, JobLock,
-│                    WeatherMetrics (METRICS nhúng), GeoJsonResource (GeoJSON nén sẵn trong classpath),
-│                    WeatherSnapshot / WeatherSnapshotEntry (ảnh chụp thời tiết lưu JSON trên Hazelcast, không phải @Document)
+│                    WeatherDataSource, WeatherLayerConfig, UserLocationContext, JobLock, UserPreference, WeatherGridForecast
+│                    (dự báo 48 giờ của lưới + điểm tỉnh), MarineForecast, TropicalCyclone, RiverStation, RiverDischarge,
+│                    WeatherMetrics (METRICS nhúng), ForecastMetrics / ForecastPoint / ForecastSeries (dự báo theo giờ lấy từ
+│                    service2 cho cảnh báo, không phải @Document), FloodOutlook, enum SeaState, StormCategory, FloodLevel,
+│                    ThunderRisk, CommuteWindow (khung giờ
+│                    đi làm, nhúng trong user_preferences), GeoJsonResource (GeoJSON nén sẵn trong classpath),
+│                    WeatherSnapshot / WeatherSnapshotEntry (ảnh chụp thời tiết lưu JSON trên Hazelcast, không phải @Document),
+│                    Advisory / AdvisorySnapshot / CommuteOutlook + enum AdvisoryType, AdvisoryLevel, CommuteVerdict (kết quả
+│                    đánh giá cảnh báo, không phải @Document), AirQualitySeries / AirQualityPoint + enum AirQualityLevel
+│                    (chất lượng không khí cache trên Hazelcast, không phải @Document)
 ├── repository/      XxxRepository cho từng collection (+ XxxRepositoryCustom / XxxRepositoryCustomImpl khi cần truy vấn
-│   │                đặc thù), GeoResourceRepository (GeoJSON ranh giới nén sẵn trong classpath)
+│   │                đặc thù, vd. WeatherGridForecastRepositoryCustom: upsert hàng loạt theo điểm + giờ,
+│   │                UserPreferenceRepositoryCustom: $set từng trường; MarineForecastRepository: @Aggregation $filter các giờ),
+│   │                GeoResourceRepository (GeoJSON ranh giới nén sẵn)
 │   └── support/     BulkWriteSupport, BulkResult
 ├── mapper/          AdministrativeBoundaryMapper, LandmarkMapper, ExternalPlaceMapper, UserLocationContextMapper,
-│                    RegionWeatherMapper, WeatherGridDataMapper, WeatherSnapshotMapper, WeatherLayerConfigMapper
-├── client/          OpenMeteoClient, PhotonClient, NominatimClient, BasemapStyleClient (+ ExternalPlace, GuardedCall)
-├── scheduler/       WeatherScheduler, JobLockManager
+│                    RegionWeatherMapper, WeatherGridDataMapper, WeatherSnapshotMapper, WeatherLayerConfigMapper,
+│                    AdvisoryMapper, UserPreferenceMapper, AirQualityMapper, ForecastPointMapper, WeatherGridForecastMapper,
+│                    MarineMapper, StormMapper, FloodMapper
+├── client/          OpenMeteoClient (current + hourly lưới), AirQualityClient (Open-Meteo Air Quality), MarineClient
+│                    (Open-Meteo Marine), FloodClient (Open-Meteo Flood / GloFAS), GdacsClient (GDACS), ForecastServiceClient
+│                    (service2), PhotonClient, NominatimClient, BasemapStyleClient (+ ExternalPlace, GuardedCall, OpenMeteoSupport)
+├── scheduler/       WeatherScheduler (tỉnh 15 phút, dự báo lưới 3 giờ, cảnh báo mỗi giờ, biển 3 giờ, bão 30 phút, lũ hằng
+│                    ngày, ngưỡng lũ 4 giờ), JobLockManager
 ├── seeder/          GeoSeeder (ranh giới, địa danh, cấu hình lớp, nguồn dữ liệu; gọi MongoIndexInitializer trước)
-├── component/       StylePatcher, SpecialZones, UnitCatalog, AdminLookup, LocalSearchIndex, DefaultLayerCatalog (4 lớp mặc định)
+├── component/       StylePatcher, SpecialZones, ForeignCoast (bờ biển nước láng giềng cho reverse điểm trên biển), UnitCatalog,
+│                    AdminLookup, LocalSearchIndex, DefaultLayerCatalog (12 lớp mặc định), AdvisoryRules (luật cảnh báo thuần),
+│                    HazardScales (trạng thái biển, cấp bão, mức lũ), VietnamTerritory (khoảng cách tới đất liền / Hoàng Sa /
+│                    Trường Sa, vùng Biển Đông), IngestionRecorder (raw_weather_ingestions + weather_data_sources)
 ├── cache/           GeoCache
-├── util/            GeoJsonUtils, GeoMathUtils, SovereigntyUtils, TextUtils, TimeUtils
+├── util/            GeoJsonUtils, GeoMathUtils, SovereigntyUtils, TextUtils, TimeUtils, CommuteWindowUtils, MeteoUtils,
+│                    StatsUtils (phân vị)
 ├── constant/        MongoCollections (tên collection), CacheNames (tên IMap Hazelcast), GeoResources (dữ liệu địa lý đóng gói),
 │                    ApiPaths (đường dẫn API), MapThemes, WeatherLayers, WeatherSources, WeatherJobs, SearchCodes
-├── exception/       OpenMeteoException
+├── exception/       OpenMeteoException, ForecastServiceException, GdacsException
 └── config/          AppProperties, AsyncConfig, HttpClientConfig, HazelcastClientConfig, ResilienceConfig, TomcatConfig,
                      MongoConfig, MongoIndexInitializer
 src/main/resources/
@@ -149,22 +174,297 @@ src/main/resources/
 ├── hazelcast-client.yaml    Hazelcast client (tên cụm / member ghi đè từ app.cache.cluster.*, xem HazelcastClientConfig)
 ├── i18n/messages*.properties message theo ngôn ngữ
 ├── basemap/                 style dự phòng khi OpenFreeMap lỗi
-└── geo/                     dữ liệu ranh giới / địa danh đóng gói sẵn
+└── geo/                     dữ liệu ranh giới / địa danh đóng gói sẵn; foreign-coast.geojson: dải đất ven biển Campuchia,
+                             Thái Lan, Trung Quốc đại lục + Hải Nam (Natural Earth 1:10m, public domain; không chứa đảo nào
+                             khác, nguồn / cách xử lý ở "metadata" của file)
 ```
+
+### service1: cảnh báo 48 giờ tới & địa điểm yêu thích
+
+Dữ liệu dự báo thuộc service2: `hourly_forecasts` / `daily_forecasts` chỉ do service2 ghi; service1 không ghi, không tạo index
+cho hai collection này. Job `WeatherScheduler.advisoryJob` (`app.advisory.forecast-cron`, mặc định phút thứ 10 mỗi giờ; khóa
+`job_locks` theo `app.advisory.forecast-slot`; bật / tắt cùng `app.weather.scheduler-enabled` / `startup-fetch`) gọi tuần tự 34
+tỉnh `GET /api/v1/forecast/hourly?locationId=<mã tỉnh>&hours=<horizon-hours + 1>` của service2 qua Eureka
+(`client/ForecastServiceClient`, RestClient `@LoadBalanced`, `app.advisory.forecast-service.*`: `base-url` (`http://service2`),
+`connect-timeout` (2s), `timeout` (15s), `retries` (1), `retry-backoff` (2s), `request-delay` (300ms), `series-ttl` (6h)), đổi gió
+m/s -> km/h, xác suất 0–1 -> %, tính điểm sương bằng công thức Magnus, ghép các giờ đã qua của hôm nay từ lượt trước, giữ chuỗi
+từng tỉnh ở Hazelcast `advisories` (`series:<mã>`); tỉnh lỗi / service2 lỗi thì giữ chuỗi trước. `component/AdvisoryRules` đánh giá lượt mới nhất của từng tỉnh (ngưỡng theo
+QĐ 18/2021/QĐ-TTg và thang Beaufort; `type` / `level` / `verdict` là mã cố định, `title` / `message` dịch theo `Accept-Language`):
+
+| Loại (`type`) | Mức | Điều kiện mặc định |
+|---|---|---|
+| `HEAT` / `HEAT_SEVERE` / `HEAT_EXTREME` | WARNING / WARNING / DANGER | Nhiệt độ cao nhất ngày ≥ 35 / 37 / 39 °C (các ngày liên tiếp gộp một đợt) |
+| `COLD` / `COLD_SEVERE` | WARNING / DANGER | Nhiệt độ trung bình ngày (ngày đủ 24 giờ) ≤ 15 °C (rét đậm) / ≤ 13 °C (rét hại) |
+| `HEAVY_RAIN` | WARNING / DANGER | Tổng lượng mưa trong 24 giờ trượt ≥ 50 / ≥ 100 mm |
+| `STRONG_WIND` | WARNING / DANGER | Gió ≥ 39 km/h (cấp 6) hoặc giật ≥ 50 km/h trong ≥ 1 giờ / gió ≥ 62 km/h (cấp 8) |
+| `HUMID` (nồm ẩm) | INFO | Độ ẩm ≥ 90 % và nhiệt độ − điểm sương ≤ 1,5 °C trong ≥ 3 giờ liên tiếp |
+| `FOG` (sương mù) | INFO | Tầm nhìn < 1000 m trong ≥ 1 giờ |
+| `THUNDERSTORM` (dông sét) | WARNING / DANGER | `thunderRisk` theo giờ của service2 ≥ `HIGH` / có giờ `VERY_HIGH`; `peakValue` = CAPE lớn nhất (J/kg) |
+| `FROST` (sương muối / băng giá) | WARNING | Nhiệt độ giờ ban đêm (theo `isDay` của service2, thiếu thì ngoài 06–18 giờ) ≤ 2 °C, hoặc có tuyết; `peakValue` = nhiệt độ thấp nhất |
+| `ROUGH_SEA` (biển động, tỉnh ven biển) | WARNING / DANGER | Sóng tại điểm ngoài khơi (COAST) của tỉnh ≥ 2,5 m / ≥ 4 m trong 48 giờ tới; `peakValue` = sóng lớn nhất (m) |
+| `STORM` (bão / áp thấp nhiệt đới) | WARNING / DANGER | Bão GDACS còn hoạt động có vị trí hiện tại / dự báo trong 72 giờ cách đất liền, Hoàng Sa, Trường Sa ≤ 500 km hoặc đi vào Biển Đông; DANGER khi dự báo trong 48 giờ cách ≤ 200 km. Áp cho tỉnh ven biển (và tỉnh quản lý Hoàng Sa / Trường Sa) cách đường đi ≤ 300 km; `peakValue` = gió lớn nhất (km/h) |
+| `FLOOD` (lũ sông) | WARNING / DANGER | Lưu lượng của trạm sông trong tỉnh đạt `HIGH` (≥ P90) / `VERY_HIGH` (≥ P98) trong 7 ngày tới; mức **tương đối** theo khí hậu 3 năm của trạm, không phải báo động BĐ1-BĐ3; `peakValue` = lưu lượng (m³/s) |
+
+Mưa giờ đi làm: với mỗi khung giờ (mặc định `07:00-09:00`, `17:00-19:00`; người dùng lưu riêng; tham số `commute` ghi đè) của hôm
+nay (khung đã kết thúc bị bỏ) và ngày mai: xác suất mưa lớn nhất, tổng lượng mưa và `verdict` = `DRY` (xác suất < 30 % và mưa
+< 0,2 mm), `MAYBE` (xác suất < 60 %) hoặc `RAIN`.
+
+| Endpoint | Ghi chú |
+|---|---|
+| `GET /api/v1/map/advisories` | `{ issuedAt, horizonHours, items: [{ regionCode, regionName, type, level, from, to, peakValue, unit, title }] }`: cảnh báo đang hiệu lực của 34 tỉnh, sắp theo `level` giảm dần rồi `from`; cache Hazelcast `advisories` (`app.advisory.cache-ttl`), job nạp xong làm mới ngay |
+| `GET /api/v1/map/advisories/{regionCode}?commute=07:00-09:00,17:00-19:00` | `{ regionCode, regionName, issuedAt, items, commute: [{ day (TODAY / TOMORROW), date, start, end, maxPrecipitationProbability, precipitationSum, verdict, message }] }`; tỉnh lạ → 404 `boundary.province.notFound`, `commute` sai → 400 `advisory.commute.invalid`; không có `commute` thì dùng khung đã lưu của X-User-Id (nếu có), không có nữa thì khung mặc định |
+| `GET /api/v1/geo/favorites` | Cần đăng nhập: X-User-Id do gateway gắn, thiếu → 401 `error.unauthorized`. `{ regions: [{ regionCode, regionName, weather: { temp, weatherCode, isDay, precipitationProbability }, advisories: [{ type, level, title }] }], commuteWindows: [{ start, end }] }` |
+| `PUT /api/v1/geo/favorites` | Body `{ regionCodes: [...] }` (thay toàn bộ, bỏ mã trùng): mã tỉnh lạ → 400 `geo.favorites.region.invalid`, quá `app.geo.max-favorites` → 400 `geo.favorites.tooMany`; trả như GET |
+| `PUT /api/v1/geo/favorites/commute` | Body `{ windows: [{ start: "07:00", end: "09:00" }] }` (1 tới `app.advisory.commute.max-windows` khung, start < end, sai → 400 `advisory.commute.invalid`); trả như GET |
+
+Dữ liệu người dùng nằm ở `user_preferences` (`_id` = userId dạng chuỗi): service1 chỉ `$set` `watchedRegionCodes`,
+`commuteWindows`, `updatedAt`. Tham số (`AppProperties.AdvisoryProps`, mặc định trong ngoặc): `app.advisory.forecast-cron`
+(`0 10 * * * *`), `forecast-slot` (60m), `horizon-hours` (48), `forecast-service.*` (xem trên), `cache-ttl` (5m),
+`heat.warning` / `severe` / `extreme` (35 / 37 / 39), `cold.warning` / `severe` / `min-hours` (15 / 13 / 24),
+`heavy-rain.warning` / `danger` / `window-hours` / `wet-hour-min` (50 / 100 / 24 / 0.1),
+`strong-wind.speed` / `gust` / `danger-speed` / `min-hours` (39 / 50 / 62 / 1), `humid.humidity` / `dew-point-spread` /
+`min-hours` (90 / 1.5 / 3), `fog.visibility` / `min-hours` (1000 / 1), `commute.windows` (`07:00-09:00`, `17:00-19:00`),
+`commute.max-windows` (3), `commute.dry-probability` / `dry-precipitation` / `rain-probability` (30 / 0.2 / 60),
+`thunderstorm.warning-risk` / `danger-risk` / `min-hours` (HIGH / VERY_HIGH / 1), `frost.temp` / `snowfall` / `min-hours` /
+`day-start-hour` / `day-end-hour` (2 / 0 / 1 / 6 / 18), `rough-sea.min-hours` (1; ngưỡng sóng `app.marine.warning-height` /
+`danger-height`); ngưỡng bão / lũ ở `app.storm.*` / `app.flood.*`. service1 đọc thêm từ service2 các trường `dewPoint` (chỉ khi
+thiếu mới tính Magnus), `windGusts`, `cape`, `snowfallCm`, `thunderRisk`, `isDay`. Job biển / bão / lũ ghi xong thì đánh giá lại
+cảnh báo ngay;
+`app.geo.max-favorites` (10).
+
+### service1: chất lượng không khí
+
+Nguồn: Open-Meteo Air Quality API (`app.air-quality.url`, dữ liệu CAMS, miễn phí, ghi công "Open-Meteo / CAMS") tại tâm tỉnh
+(cùng điểm với thời tiết hiện tại của tỉnh, `component/UnitCatalog`), múi giờ `app.weather.timezone`. Mỗi lần gọi lấy
+`max-hours + 1` giờ từ giờ hiện tại, 15 biến theo giờ: `us_aqi`, `us_aqi_pm2_5` / `_pm10` / `_ozone` / `_nitrogen_dioxide` /
+`_sulphur_dioxide` / `_carbon_monoxide` (chỉ số thành phần, để biết chất chi phối), `pm2_5`, `pm10`, `ozone`, `nitrogen_dioxide`,
+`sulphur_dioxide`, `carbon_monoxide`, `dust`, `uv_index`. CAMS dự báo khoảng 4–5 ngày, giờ xa hơn Open-Meteo trả null và bị bỏ.
+Chuỗi của từng tỉnh cache ở Hazelcast `air-quality` (khóa = mã tỉnh, TTL `stale-ttl`): còn mới (`cache-ttl`) thì dùng luôn,
+hết hạn thì một luồng gọi Open-Meteo cho mỗi tỉnh; Open-Meteo lỗi thì trả bản cũ (`stale: true`) và không gọi lại tỉnh đó
+trong `retry-after-failure`, không còn bản nào → 503 `airQuality.unavailable`.
+
+| Endpoint | Ghi chú |
+|---|---|
+| `GET /api/v1/map/air-quality/{regionCode}?hours=24` | Public. `{ regionCode, regionName, generatedAt, source: "Open-Meteo (CAMS)", stale, current: { time, aqi, level, levelLabel, dominantPollutant, pm25, pm10, o3, no2, so2, co, dust, uvIndex }, hourly: [{ time, aqi, level, pm25, pm10, o3, uvIndex }] }`. `hours`: số giờ từ giờ hiện tại (mặc định `default-hours`, lớn hơn `max-hours` → `max-hours`, nhỏ hơn 1 → 1, không phải số → 400 `error.param.invalid`). `aqi` theo thang US AQI (EPA); `level` là mã cố định `GOOD` (≤ 50, Tốt) / `MODERATE` (≤ 100, Trung bình) / `UNHEALTHY_SENSITIVE` (≤ 150, Kém) / `UNHEALTHY` (≤ 200, Xấu) / `VERY_UNHEALTHY` (≤ 300, Rất xấu) / `HAZARDOUS` (Nguy hại), `levelLabel` dịch theo `Accept-Language`; `dominantPollutant` = chất có chỉ số US AQI thành phần lớn nhất (`pm2_5`, `pm10`, `ozone`, `nitrogen_dioxide`, `sulphur_dioxide`, `carbon_monoxide`); nồng độ µg/m³ (kể cả CO, như Open-Meteo trả); `generatedAt` = lúc lấy dữ liệu từ nguồn. Tỉnh lạ → 404 `boundary.province.notFound`; nguồn lỗi và không có bản cũ → 503 `airQuality.unavailable` |
+
+Tham số (`AppProperties.AirQualityProps`, mặc định trong ngoặc): `app.air-quality.url`
+(`https://air-quality-api.open-meteo.com/v1/air-quality`), `connect-timeout` (3s), `timeout` (8s, không thử lại vì gọi trong
+request), `cache-ttl` (60m), `stale-ttl` (6h), `retry-after-failure` (1m), `default-hours` (24), `max-hours` (72),
+`levels.good` / `moderate` / `unhealthy-sensitive` / `unhealthy` / `very-unhealthy` (50 / 100 / 150 / 200 / 300: cận trên tính cả
+cận của từng mức, lớn hơn là `HAZARDOUS`).
+
+### service1: dự báo lưới, 12 lớp bản đồ, thanh thời gian 24 giờ
+
+Job `WeatherScheduler.gridForecastJob` (`app.weather.grid-forecast-cron`, mặc định `0 5 */3 * * *`; thay job lưới "hiện tại"
+mỗi giờ trước đây) gọi Open-Meteo `/v1/forecast` (POST gộp tối đa `max-locations-per-request` tọa độ) cho 139 điểm lưới (gồm 2
+điểm biển Hoàng Sa / Trường Sa, `cell_selection=sea`) + 34 điểm tỉnh (cùng tọa độ job tỉnh), 16 biến theo giờ (`temperature_2m
+apparent_temperature relative_humidity_2m dew_point_2m precipitation precipitation_probability cloud_cover wind_speed_10m
+wind_direction_10m wind_gusts_10m pressure_msl visibility uv_index cape weather_code is_day`), `past_hours` 1 + `forecast_hours`
+48; upsert `weather_grid_forecast` theo (`pointId`, `time`) và ghi giá trị giờ hiện tại của điểm lưới vào `weather_grid_data`.
+Ảnh chụp lưới hiện tại (lớp cấp xã, bản đồ nhiệt, reverse geocode) lấy giờ hiện tại của `weather_grid_forecast`, thiếu thì bản mới
+nhất của `weather_grid_data`. Job tỉnh 15 phút giữ nguyên. Đơn vị service1: gió km/h, khí áp hPa (mực nước biển), tầm nhìn km.
+
+Lớp (`weather_layer_configs` / `DefaultLayerCatalog`, khóa không phân biệt hoa thường, tên dịch qua `map.layer.<key>.label`):
+`temp` (°C), `cloud` (%), `wind` (km/h, kèm hướng + u / v), `rain` (mm, kèm xác suất), `humidity` (%), `pressure` (hPa),
+`visibility` (km), `uv` (chỉ số), `dewPoint` (°C), `gusts` (km/h, kèm hướng), `thunder` (CAPE J/kg), `feelsLike` (°C). Cấp tỉnh
+không có `time`: 4 lớp đầu dùng số liệu 15 phút (`region_weather_current`), lớp mới dùng dự báo của điểm tỉnh tại giờ hiện tại.
+
+| Endpoint | Ghi chú |
+|---|---|
+| `GET /api/v1/map/weather?layer=&level=&province=&time=` | Như trước + `time` (tùy chọn): giờ ISO-8601 (`2026-10-07T15:00:00+07:00`, `...Z` hoặc giờ địa phương `2026-10-07T15:00`; làm tròn xuống đầu giờ) trong [giờ hiện tại − `app.weather.time-past-grace` (1h), giờ hiện tại + `app.weather.timeline-hours` − 1 (23h)]; sai định dạng → 400 `weather.time.invalid`, ngoài khoảng → 400 `weather.time.outOfRange`. Response thêm `time` (giờ đang hiển thị, ISO +07:00); với dự báo `observedAt` = giờ dự báo, `stale` khi lượt phát hành cũ hơn `app.weather.forecast-stale-after` (270m) |
+| `GET /api/v1/map/weather/grid?layer=&time=` | Bản đồ nhiệt giờ hiện tại hoặc giờ `time` (kiểm tra như trên), response thêm `time` |
+| `GET /api/v1/map/weather/times` | `{ issuedAt, current, times: [...] }` (ISO +07:00): lượt phát hành mới nhất, giờ hiện tại, các giờ từ hiện tại tới giờ dự báo xa nhất (tối đa `app.weather.timeline-hours` = 24; job lưới vẫn lấy 48 giờ để giữa hai lượt 3 giờ thanh thời gian luôn đủ 24 giờ) |
+
+### service1: biển, bão, lũ sông
+
+Không gọi nguồn ngoài trong request (chỉ đọc MongoDB); job ghi xong thì đánh giá lại cảnh báo. Hoàng Sa, Trường Sa thuộc Việt
+Nam (Đà Nẵng, Khánh Hòa); tên vùng biển dùng "Biển Đông" / "East Sea".
+
+| Endpoint | Ghi chú |
+|---|---|
+| `GET /api/v1/map/marine` | `{ generatedAt, source: "Open-Meteo Marine", points: [{ id, name, provinceCode, kind, lat, lon, time, waveHeight, waveDirection, wavePeriod, windWaveHeight, swellWaveHeight, swellWaveDirection, swellWavePeriod, seaSurfaceTemperature, currentVelocity, currentDirection, seaLevel, seaState, warning }] }` giờ hiện tại của 29 điểm: `kind` `COAST` (ngoài khơi 21 tỉnh ven biển, `name` = tên tỉnh) / `SEA` (Vịnh Bắc Bộ, Bắc / Giữa / Nam Biển Đông, Hoàng Sa, Trường Sa, Côn Đảo, Vịnh Thái Lan; `name` dịch theo `marine.point.<nameKey>`). Đơn vị: sóng m, chu kỳ s, hướng độ, nước °C, dòng chảy m/s, mực nước m. `seaState` (WMO / Douglas): `CALM` < 0,1, `SMOOTH` < 0,5, `SLIGHT` < 1,25, `MODERATE` < 2,5, `ROUGH` < 4, `VERY_ROUGH` < 6, `HIGH` < 9, `VERY_HIGH` < 14, `PHENOMENAL`; `warning` null / `WARNING` (≥ 2,5 m) / `DANGER` (≥ 4 m) |
+| `GET /api/v1/map/marine/{id}?hours=72` | `{ point: { id, name, provinceCode, kind, lat, lon }, generatedAt, source, hourly: [{ time, waveHeight, ..., seaState, warning }], daily: [{ date, waveHeightMax, waveDirectionDominant, wavePeriodMax }] }`; `hours` mặc định 72, tối đa 168; điểm lạ → 404 `marine.point.notFound` |
+| `GET /api/v1/map/marine/nearest?province=<mã>&hours=` | Như `/{id}` của điểm `COAST` của tỉnh; tỉnh không giáp biển → `data` null; tỉnh lạ → 404 `boundary.province.notFound` |
+| `GET /api/v1/map/storms?days=7` | `{ generatedAt, source: "GDACS (EC-JRC/UN)", storms: [{ id, name, alertLevel, active, category, maxWindKmh, affectsVietnam, nearestDistanceKm, startedAt, updatedAt, position: { time, lat, lon, windKmh, category }, track: [{ time, lat, lon, windKmh, category, forecast }], cone }] }`: bão có đường đi qua 95–140°E, 0–30°N còn hoạt động hoặc tan trong `days` ngày (mặc định 7, tối đa 30), mới nhất trước. `category` (thang Việt Nam theo gió duy trì lớn nhất đã đạt): `LOW` < 39 km/h, `TROPICAL_DEPRESSION` 39–61 (cấp 6–7), `STORM` 62–88 (cấp 8–9), `SEVERE_STORM` 89–117 (cấp 10–11), `VERY_SEVERE_STORM` 118–149 (cấp 12–13), `SUPER_TYPHOON` ≥ 150 (cấp 14+). `affectsVietnam`: còn hoạt động và vị trí hiện tại / dự báo cách đất liền, Hoàng Sa, Trường Sa ≤ `app.storm.affect-km` (500) hoặc đi vào Biển Đông; `nearestDistanceKm` theo vị trí hiện tại + dự báo (bão đã tan: cả đường đi); `cone` = nón dự báo (GeoJSON geometry) hoặc null |
+| `GET /api/v1/map/storms/{id}` | Một phần tử như trên (`id` = eventid GDACS); id lạ → 404 `storm.notFound` |
+| `GET /api/v1/map/floods` | `{ generatedAt, source: "Open-Meteo (GloFAS)", stations: [{ id, name, river, provinceCode, lat, lon, today: { date, discharge }, level, peak: { date, discharge, level }, thresholds: { p50, p90, p98 } }] }` (m³/s): 23 trạm sông chính; `level` `NORMAL` (< P90) / `HIGH` (≥ P90) / `VERY_HIGH` (≥ P98), null khi chưa có ngưỡng; `peak` = ngày lưu lượng lớn nhất trong 7 ngày tới. Mức là **tương đối** theo khí hậu 3 năm của trạm, không phải báo động BĐ1-BĐ3 |
+| `GET /api/v1/map/floods/{id}?days=30` | `{ station: { id, name, river, provinceCode, lat, lon, level, thresholds }, generatedAt, source, daily: [{ date, discharge, dischargeMax, dischargeMin, forecast }] }`: 7 ngày qua + `days` ngày tới (mặc định / tối đa 30); `dischargeMax` / `dischargeMin` của dự báo tổ hợp; trạm lạ → 404 `flood.station.notFound` |
+
+Nguồn & job (tham số ở `AppProperties.MarineProps` / `StormProps` / `FloodProps`, cả hai bản `application.yml`):
+
+- **Biển** (`app.marine.*`): Open-Meteo Marine `POST https://marine-api.open-meteo.com/v1/marine`, 11 biến theo giờ + 3 theo ngày,
+  `forecast_days` 7; job `0 15 */3 * * *` ghi đè `marine_forecasts` (một bản ghi một điểm, TTL 2 ngày). Điểm và tọa độ ở
+  `app.marine.points` (đã kiểm tra live: cả 29 điểm có đủ số liệu).
+- **Bão** (`app.storm.*`, không tốn hạn mức Open-Meteo): GDACS event list
+  `GET https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH?eventlist=TC&fromDate=&toDate=&alertlevel=Green;Orange;Red`
+  (không truyền `alertlevel` thì GDACS chỉ trả Orange / Red; không có sự kiện → HTTP 204) + đường đi / nón dự báo của lượt mới
+  nhất `GET https://www.gdacs.org/datareport/resources/TC/<eventid>/geojson_<eventid>_<episodeid>.geojson` (feature Point
+  `Point_<n>`: `latitude`, `longitude`, `windspeed` km/h, `trackdate` `dd/MM/yyyy HH:mm:ss` UTC, `polygonlabel` "previous position"
+  = quá khứ, điểm đầu tiên không phải quá khứ = vị trí hiện tại, sau đó là dự báo; feature `Poly_Cones` = nón dự báo; lượt không
+  có → HTTP 403). API hình học `GET https://www.gdacs.org/gdacsapi/api/polygons/getgeometry?eventtype=TC&eventid=&episodeid=`
+  chỉ có vòng tròn vị trí / đoạn đường đi (không có gió từng điểm) nên không dùng. Job `0 */30 * * * *` ghi đè
+  `tropical_cyclones` (TTL 60 ngày), lượt GDACS không đổi thì không tải lại đường đi. Ghi công "GDACS (EC-JRC/UN)".
+- **Lũ sông** (`app.flood.*`): Open-Meteo Flood API `GET https://flood-api.open-meteo.com/v1/flood` (GloFAS, ô 0,05°): job hằng ngày
+  `0 30 6 * * *` lấy `river_discharge,river_discharge_max,river_discharge_min`, `past_days` 7, `forecast_days` 30 → `river_discharge`
+  (TTL 7 ngày); job ngưỡng `0 40 */4 * * *` tính P50 / P90 / P98 từ 3 năm `river_discharge` (`start_date` / `end_date`, ~78 lượt
+  gọi / trạm) cho `threshold-batch` (1) trạm mỗi lượt, lưu `river_stations.thresholds`, tính lại sau 365 ngày. Tọa độ trạm đã dò
+  một lần (ô có lưu lượng trung bình lớn nhất trong ±0,15° quanh điểm gốc, ghi chú trong cấu hình kèm lưu lượng tham chiếu).
+
+### service1: thông báo
+
+Route gateway `/api/v1/notifications/**` → service1, **không** nằm trong `gateway.security.public-paths`: bắt buộc access token,
+gateway gắn `X-User-Id` / `X-User-Roles` (`USER,ADMIN`, nối bằng dấu phẩy); service1 vẫn kiểm tra (thiếu `X-User-Id` → 401
+`error.unauthorized`, broadcast không phải ADMIN → 403 `error.forbidden`). Người dùng chỉ được biết qua `X-User-Id`; danh sách
+người nhận lấy từ dữ liệu của service1 (`user_preferences`, `user_location_contexts`), không gọi authen-service.
+
+Lớp: `NotificationController` → `NotificationService` (đọc / đánh dấu / xóa, nhận lười thông báo hệ thống),
+`NotificationSettingsService`, `NotificationBroadcastService`, `NotificationDispatchService` (sinh thông báo) (+ `impl/`);
+model `NotificationEvent`, `UserNotification`, `NotificationSetting` (@Document), `NotificationPreference` (nhúng
+`user_preferences.notifications`), `NotificationSettings`, `QuietHours`, `DailyOutlook`, enum `NotificationType`,
+`NotificationScope`, `NotificationAudience`, `NotificationChannel`; `NotificationEventRepository` / `UserNotificationRepository`
+/ `NotificationSettingRepository` (+ `Custom`/`CustomImpl`: bulk upsert theo `dedupeKey` / (`userId`, `eventId`)); mapper
+`NotificationMapper`; component `NotificationTexts` (dịch `messageKey` + `params`); util `UserHeaderUtils`, `PagingUtils`;
+constant `UserHeaders`.
+
+**Lưu trữ** (`weather_db`, script `database/mongodb/02_init_weather_db.js`):
+- `notification_events`: một sự kiện dùng chung, `dedupeKey` unique (`ADVISORY:<loại cảnh báo>:<tỉnh>:<ngày bắt đầu>:<level>`,
+  `RAIN:<tỉnh>:<ngày>:<HH:mm-HH:mm>`, `DAILY:<tỉnh>:<ngày>`, `SYSTEM:<uuid>`), `title` / `content` tiếng Việt, `messageKey` +
+  `params` (API dịch lại theo `Accept-Language`: khóa `<messageKey>.title` / `.content`; phần tử `params` là giá trị hoặc khóa lồng
+  `{ key, args }`, vd. tiêu đề cảnh báo `advisory.heatExtreme.title`), `audience` `ALL` | `REGION`, `link` (FE
+  `/forecast?region=<mã>`), `createdBy`, `expiresAt` = hết hiệu lực + `app.notification.retention` (TTL).
+- `user_notifications`: (`userId`, `eventId`) unique, `isRead`, `readAt`, `deliveredAt`, `deleted` (ẩn khỏi danh sách, giữ bản
+  ghi để job không tạo lại), `type` / `eventCreatedAt` / `expiresAt` chép từ sự kiện (lọc, sắp, TTL dọn cùng sự kiện).
+- Cài đặt: bật / tắt từng loại ở `notification_settings` (mỗi loại một dòng, `channel` `IN_APP`, `regionCode` null); phần chung ở
+  `user_preferences.notifications` (`enabled`, `scope`, `minLevel`, `quietHours`, `createdAt` = lần lưu đầu); vị trí mặc định ở
+  `user_preferences.defaultRegionCode`. Chưa lưu thì dùng `app.notification.defaults`: bật; `SEVERE_WEATHER`,
+  `TEMPERATURE_ALERT`, `RAIN_ALERT`, `SYSTEM` bật, `DAILY_SUMMARY` tắt; `FAVORITES`; `WARNING`; giờ yên lặng tắt `22:00`–`06:00`.
+
+**Sinh thông báo** (`WeatherScheduler`: sau mỗi lượt làm mới cảnh báo và sau job biển / bão / lũ; bản tin sáng theo
+`app.notification.daily-summary-cron` + khóa `job_locks`; chạy lại không tạo trùng nhờ `dedupeKey` và (`userId`, `eventId`)):
+- Người nhận: userId có `user_preferences` hoặc `user_location_contexts`. Vị trí mặc định = `defaultRegionCode` → vị trí gần nhất
+  (`POST /api/v1/geo/my-location`) → tỉnh yêu thích đầu tiên → không có (bỏ qua người dùng). Vùng quan tâm: `FAVORITES` = các tỉnh
+  yêu thích + vị trí mặc định, `DEFAULT` = chỉ vị trí mặc định.
+- Cảnh báo đang / sắp hiệu lực (bắt đầu trong `advisory-lead`, `level` ≥ `minLevel`) ở vùng quan tâm: `TEMPERATURE_ALERT` (`HEAT*`,
+  `COLD*`), `SEVERE_WEATHER` (dông, mưa lớn, gió mạnh, bão, lũ, biển động, băng giá, sương mù — INFO nên chỉ khi `minLevel` =
+  `INFO`); nồm ẩm không báo. Một sự kiện mỗi loại cảnh báo / tỉnh / ngày bắt đầu / mức: mức tăng (WARNING → DANGER) được báo, đã có
+  mức cao hơn thì không báo mức thấp hơn.
+- `RAIN_ALERT` (INFO): khung giờ đi làm của người dùng (hoặc mặc định) tại vị trí mặc định, bắt đầu trong `rain-lead`, kết luận `RAIN`
+  → một thông báo mỗi khung mỗi ngày. `DAILY_SUMMARY` (INFO): nhiệt độ thấp / cao, khả năng mưa, lượng mưa, cảnh báo nổi bật hôm nay
+  của vị trí mặc định (chuỗi dự báo service2), một sự kiện mỗi tỉnh mỗi ngày.
+- Tắt tổng / tắt loại → không tạo; giờ yên lặng (giờ Việt Nam, `start` > `end` là qua nửa đêm) → không tạo mức < DANGER (lượt sau
+  ngoài giờ yên lặng sẽ tạo nếu còn hiệu lực; bản tin sáng rơi vào giờ yên lặng thì bỏ ngày đó).
+- `SYSTEM` (ADMIN gửi, `audience` `ALL`): `user_notifications` tạo lười khi người dùng lấy danh sách / đếm, cho người bật tổng +
+  `SYSTEM`, sự kiện còn hạn, tạo sau lần đầu lưu cài đặt hoặc trong `system-lookback`, giờ yên lặng chỉ nhận DANGER.
+
+| Endpoint | Ghi chú |
+|---|---|
+| `GET /api/v1/notifications?status=all\|unread&type=&page=0&size=20` | `{ items: [{ id, type, severity, title, content, regionCode, regionName, link, createdAt, isRead }], unreadCount, page, size, total }`: mới nhất trước; `id` = id sự kiện; `title` / `content` dịch theo `Accept-Language` (thông báo hệ thống: nguyên văn); `status` khác → 400 `notification.status.invalid`, `type` khác 5 loại → 400 `notification.type.invalid`; `size` kẹp trong [1, `max-page-size`] |
+| `GET /api/v1/notifications/unread-count` | `{ unreadCount }` |
+| `POST /api/v1/notifications/{id}/read` | Một phần tử như trên (đã đọc, `readAt` = lần đầu); không có / đã xóa / của người khác → 404 `notification.notFound` |
+| `POST /api/v1/notifications/read-all` | `{ updated }` |
+| `DELETE /api/v1/notifications/{id}` | 200 `{ success, code: "notification.deleted", message }`; không có → 404 |
+| `GET /api/v1/notifications/settings` | `{ enabled, types: { SEVERE_WEATHER, TEMPERATURE_ALERT, RAIN_ALERT, DAILY_SUMMARY, SYSTEM }, scope: FAVORITES\|DEFAULT, minLevel: INFO\|WARNING\|DANGER, quietHours: { enabled, start: "HH:mm", end: "HH:mm" }, defaultRegionCode }` (không ghi gì) |
+| `PUT /api/v1/notifications/settings` | Cùng body; loại không gửi giữ giá trị hiện tại; lỗi: 400 `error.validation` (thiếu trường, `scope` / `minLevel` / giờ sai), `notification.settings.type.invalid`, `notification.settings.quietHours.invalid` (bật mà `start` = `end`), `notification.settings.defaultRegion.invalid` (không phải mã tỉnh; null / rỗng = bỏ chọn); trả như GET |
+| `POST /api/v1/notifications/broadcast` | Chỉ ADMIN. Body `{ title, content, severity, link?, expiresInHours? }` → `{ id, createdAt }` (code `notification.broadcast.sent`); `link` là đường dẫn FE bắt đầu bằng `/`; lỗi `notification.broadcast.*` |
+| `GET /api/v1/notifications/broadcasts?page=&size=` | Chỉ ADMIN. `{ items: [{ id, title, content, severity, link, createdAt, expiresAt, createdBy }], page, size, total }` |
+
+Tham số (`AppProperties.NotificationProps`, cả hai bản `application.yml`, mặc định trong ngoặc): `app.notification.dispatch-enabled`
+(true), `daily-summary-cron` (`0 30 6 * * *`), `daily-summary-slot` (24h), `retention` (7d), `advisory-lead` (48h), `rain-lead`
+(12h), `system-lookback` (7d), `forecast-link` (`/forecast?region=`), `default-page-size` / `max-page-size` (20 / 100),
+`broadcast.title-max-length` / `content-max-length` / `link-max-length` / `default-expires-in-hours` / `max-expires-in-hours`
+(200 / 2000 / 500 / 72 / 720), `defaults.*` (cài đặt mặc định ở trên).
+
+## Hạn mức Open-Meteo
+
+Gói miễn phí: **10.000 lượt / ngày** (thêm 5.000 / giờ, 600 / phút), tính theo IP chung của mọi service. Một lượt = 1 điểm × tối đa
+10 biến × tối đa 14 ngày; nhiều hơn tính phân số (15 biến = 1,5 lượt; 37 ngày = 2,64 lượt; 3 năm = 78,3 lượt). Mục tiêu ước tính
+≤ ~8.500 lượt / ngày.
+
+| Job | Service | Lịch | Điểm × trọng số | Lượt / ngày |
+|---|---|---|---|---|
+| Thời tiết hiện tại 34 tỉnh + 2 đặc khu | service1 | 15 phút (96 lượt) | 36 × 1 (10 biến `current`) | 3.456 |
+| Dự báo lưới + điểm tỉnh | service1 | 3 giờ (8 lượt) | 173 × 1,6 (16 biến, 49 giờ) | 2.214 |
+| Biển | service1 | 3 giờ (8 lượt) | 29 × 1,4 (14 biến, 7 ngày) | 325 |
+| Lũ sông (lưu lượng) | service1 | hằng ngày | 23 × 2,64 (3 biến, 37 ngày) | 61 |
+| Ngưỡng lũ (một lần, tính lại sau 365 ngày) | service1 | 4 giờ, 1 trạm / lượt | 23 × 78,3 ≈ 1.800 rải ~4 ngày | ~470 trong 4 ngày đầu, sau đó 0 |
+| Chất lượng không khí (theo yêu cầu, cache 60 phút) | service1 | khi có người xem | ≤ 34 tỉnh × 1,5 (15 biến) × 24 | thường ~300, tối đa 1.224 |
+| Bão GDACS | service1 | 30 phút | không dùng Open-Meteo | 0 |
+| Cảnh báo (đọc dự báo của service2) | service1 | 1 giờ | qua API service2, không gọi Open-Meteo | 0 |
+| Dự báo tỉnh (`refresh-window` 180m) | service2 | ≤ 8 lượt / tỉnh | 34 × 6,4 (64 biến, 10 ngày) | ≤ 1.741 |
+| Dự báo xã được xem (`commune-refresh-window` 360m) | service2 | ≤ 4 lượt / xã | N × 6,4 × 4 | 25,6 × N |
+| Quan trắc (archive, 6 giờ) | service2 | 4 lượt | 34 × 2 | 272 |
+| **Tổng** | | | | **≈ 8.370 + 25,6 × N** (AQ ~300); tối đa ~9.290 + 25,6 × N khi AQ đủ 34 tỉnh mỗi giờ; +470 trong 4 ngày đầu |
+
+Job lưới mỗi giờ trước đây (139 × 24 = 3.336 lượt / ngày) đã bỏ. Khi cần dư địa: giảm job tỉnh xuống 30 phút (−1.728),
+tăng `app.air-quality.cache-ttl`, hoặc giãn `app.flood.threshold-cron`. Dò tọa độ trạm sông (một lần, 07/10/2026) dùng ~1.280 lượt.
 
 Các service khác (cùng quy ước, chỉ có package cần dùng):
 
 ```
-authen-service/    controller/ AuthController · service/ AuthService, TokenService, OtpService, SocialLoginService,
-                   UserProfileService, SmsSender (+ impl/) · mapper/ UserMapper, SocialAccountMapper · client/ TwilioClient ·
-                   security/ OAuth2 success/failure handler, RestAuthenticationEntryPoint · model/, repository/, dto/ ·
-                   util/ HashUtils, PhoneUtils, MongoErrorUtils · config/ AppProperties, SecurityConfig, HttpClientConfig,
-                   MongoIndexInitializer
+authen-service/    controller/ AuthController, AdminController · service/ AuthService, TokenService, OtpService,
+                   SocialLoginService, UserProfileService, SmsSender, AdminUserService, AuditLogService (+ impl/) ·
+                   mapper/ UserMapper, SocialAccountMapper, AuditLogMapper · client/ TwilioClient ·
+                   security/ OAuth2 success/failure handler, RestAuthenticationEntryPoint, RestAccessDeniedHandler,
+                   AdminAuthorizationManager · model/ (+ AuditLog, AuditEvent, enum AuditAction, AuditResult, LoginMethod,
+                   Permission), repository/ (+ AuditLogRepository), dto/ · constant/ AuditKeys, HttpHeaderNames, TimeZones ·
+                   util/ HashUtils, PhoneUtils, MongoErrorUtils, SearchUtils, RequestUtils, PagingUtils, TimeUtils, AuditUtils ·
+                   config/ AppProperties, SecurityConfig, HttpClientConfig, MongoIndexInitializer
 api-gateway/       security/ JwtAuthGlobalFilter · component/ GatewayMessages (message i18n theo Accept-Language) ·
                    config/ GatewayI18nConfig, GatewayI18nProperties, GatewaySecurityProperties
 hazelcast-service/ controller/ CacheController · service/ CacheAdminService (+ impl/) · dto/response/ ·
                    security/ AdminGuard · config/ HazelcastMemberConfig, HazelcastMemberProperties
 ```
+
+### authen-service: quản trị người dùng & nhật ký
+
+api-gateway để `/api/v1/auth/**` public nên authen-service tự bảo vệ `/api/v1/auth/admin/**` (`SecurityConfig.ADMIN_BASE`,
+`security/AdminAuthorizationManager`): access token phải có vai trò `ADMIN` (`JwtAuthenticationFilter` của security-common gắn
+`ROLE_<vai trò>`) **và** tài khoản trong DB vẫn `ACTIVE` + còn `ADMIN` (gỡ quyền / khóa có hiệu lực ngay dù token cũ chưa hết hạn).
+Không có / sai token → 401 `error.unauthorized`; token hết hạn → 403 `auth.token.expired`; không đủ quyền → 403
+`error.forbidden` (`RestAccessDeniedHandler`, theo
+`Accept-Language`). Danh sách trả `{ items, page, size, total }` (`page` từ 0; `size` mặc định `app.admin.default-page-size`,
+kẹp về [1, `max-page-size`]).
+
+| Endpoint | Ghi chú |
+|---|---|
+| `GET /api/v1/auth/admin/users?q=&role=&status=&page=0&size=20&sort=createdAt,desc` | `items: [{ id, fullName, email, phone, organization, avatarUrl, roles, status, emailVerified, phoneVerified, providers (GOOGLE / MICROSOFT), lastLoginAt, createdAt, lockReason, lockedAt }]`. `q` (tối đa `max-query-length`): một phần họ tên **không phân biệt hoa thường / dấu tiếng Việt** (regex dựng từ các biến thể có dấu, không cần trường bỏ dấu), một phần email, SĐT theo chữ số (`0353 000 001` khớp `+84353000001`; chỉ khi `q` giống SĐT) hoặc đúng id. `sort`: `createdAt` / `lastLoginAt` / `fullName` (collation `vi`) / `email` / `status` + `asc` / `desc`, sai → 400 `admin.sort.invalid`; `role` / `status` sai → 400 `error.param.invalid` |
+| `GET /api/v1/auth/admin/users/{id}` | Một phần tử như trên; không có → 404 `auth.user.notFound` |
+| `POST /api/v1/auth/admin/users` | Body `{ fullName, email?, phone?, organization?, roles: [...], password }` → 201 + người dùng. Thiếu cả email lẫn SĐT → 400 `admin.user.identifierRequired`; mật khẩu cùng quy tắc đăng ký; trùng → 409 `auth.email.exists` / `auth.phone.exists` |
+| `PUT /api/v1/auth/admin/users/{id}/roles` | Body `{ roles: [...] }` (thay toàn bộ, gộp trùng; vai trò giữ nguyên giữ `assignedAt` / `assignedBy`). Bỏ `ADMIN` của chính mình → 400 `admin.self.adminRemoval`; hệ thống phải còn ≥ 1 ADMIN `ACTIVE` → 409 `admin.lastAdmin`. Vai trò mới vào JWT ở lần cấp token sau (refresh ≤ 15 phút) |
+| `PUT /api/v1/auth/admin/users/{id}/status` | Body `{ status: ACTIVE \| LOCKED, reason? }` (`reason` ≤ `max-lock-reason-length`, lưu `users.lockReason`). Tự khóa → 400 `admin.self.lock`; còn ≥ 1 ADMIN `ACTIVE` → 409 `admin.lastAdmin`. Khóa thu hồi mọi refresh token; đăng nhập (mật khẩu sau khi đúng mật khẩu, OTP, SSO) và refresh của tài khoản `LOCKED` → 403 `auth.account.locked`. Trạng thái không đổi thì không ghi gì |
+| `GET /api/v1/auth/admin/stats` | `{ total, byRole: { USER, RESEARCHER, ADMIN }, byStatus: { ACTIVE, LOCKED }, newLast7Days, activeLast24h }` (một lượt `$facet`; cửa sổ `app.admin.new-users-window` 7d / `active-users-window` 24h) |
+| `GET /api/v1/auth/admin/roles` | `{ roles: [{ role, userCount, permissions: [key...] }], permissions: [{ key, group, guest }] }`: ma trận quyền tĩnh `model/Permission` khớp phân quyền thật của FE / BE (`guest` = khách cũng dùng được); FE dịch nhãn theo `key` / `group` |
+| `GET /api/v1/auth/admin/audit-logs?action=&result=&userId=&q=&from=&to=&page=0&size=20` | `items: [{ id, userId, userName, action, targetEntity, targetId, targetName, result, errorCode, before, after, ipAddress, userAgent, createdAt }]`, mới nhất trước. `q`: một phần họ tên người thực hiện / tên đối tượng (không dấu), đầu IP hoặc đúng id đối tượng. `from` / `to`: ISO-8601 (`...Z`, có offset, giờ địa phương) hoặc ngày `2026-10-09` (đầu / cuối ngày giờ Việt Nam); sai → 400 `admin.date.invalid`, `from` sau `to` → 400 `admin.date.range` |
+
+Quy tắc "còn ≥ 1 ADMIN đang hoạt động": kiểm tra trước khi ghi và kiểm tra lại sau khi ghi (MongoDB standalone không có
+transaction); hai ADMIN gỡ quyền / khóa nhau cùng lúc mà làm hệ thống hết ADMIN thì thay đổi vừa ghi được hoàn tác (409).
+
+Nhật ký `weather_auth_db.audit_logs` (`AuditLogService.record`, ghi đồng bộ, **lỗi khi ghi chỉ log cảnh báo, không bao giờ làm
+hỏng nghiệp vụ**): `LOGIN` (thành công / thất bại, `after.method` = `PASSWORD` / `OTP` / `GOOGLE` / `MICROSOFT`; thất bại có
+`errorCode`, không xác định được tài khoản thì `userId` null, `userName` = email / SĐT đã nhập), `LOGOUT` (`after.allDevices`),
+`REGISTER` (đăng ký mật khẩu, lần đầu OTP / SSO), `PASSWORD_CHANGE` (thành công, sai mật khẩu hiện tại), `PROFILE_UPDATE`
+(`before` / `after`), `ROLE_CHANGE`, `USER_LOCK`, `USER_UNLOCK`, `USER_CREATE` (cả lần bị từ chối do quy tắc an toàn). IP = giá
+trị đầu của `X-Forwarded-For` do gateway gắn (không có thì địa chỉ kết nối), User-Agent cắt còn `app.audit.max-user-agent-length`.
+TTL `ttl_audit_created` = `app.audit.retention` (180d; đổi giá trị thì khởi động lại, `MongoIndexInitializer` chỉnh TTL bằng `collMod`).
+
+### Mã lỗi xác thực (token)
+
+Quy ước chung cho gateway và các service tự kiểm tra token (authen-service, service2):
+
+| Trường hợp | HTTP | `code` |
+|---|---|---|
+| Access token **hết hạn** (đúng chữ ký, quá `exp`) | 403 | `gateway.token.expired` (gateway) / `auth.token.expired` (service) |
+| Thiếu token (đường dẫn bắt buộc đăng nhập) | 401 | `gateway.token.missing` / `error.unauthorized` |
+| Token sai (chữ ký, issuer, định dạng) | 401 | `gateway.token.invalid` / `error.unauthorized` |
+| Đăng nhập nhưng không đủ quyền | 403 | `error.forbidden` |
+
+- api-gateway (`JwtAuthGlobalFilter`): token hết hạn trả 403 ở mọi đường dẫn, kể cả public (client làm mới token rồi gọi lại),
+  trừ `gateway.security.self-authenticated-paths` (`/api/v1/auth/**`: authen-service tự kiểm tra, để đăng nhập / làm mới vẫn
+  chạy khi client còn giữ token cũ). Token sai ở đường dẫn public vẫn coi là khách.
+- security-common: `JwtTokenProvider.inspect` phân biệt hết hạn / sai; `JwtAuthenticationFilter` đánh dấu request
+  (`JwtAuthErrors.TOKEN_EXPIRED_ATTRIBUTE`), `RestAuthenticationEntryPoint` của từng service trả 403 hoặc 401 theo dấu đó.
+- Frontend (`axiosClient`): 401 hoặc 403 có `code` hết hạn → làm mới token rồi gọi lại; không làm mới được thì đăng xuất và gọi
+  lại một lần như khách (trang public vẫn chạy). 403 khác (`error.forbidden`) không làm mới token.
 
 ## Đa ngôn ngữ (i18n)
 
@@ -203,7 +503,7 @@ hazelcast-service/ controller/ CacheController · service/ CacheAdminService (+ 
 | `SMS_PROVIDER`, `TWILIO_*` | authen-service | Gửi OTP (`console` / `twilio`) |
 | `HZ_CLUSTER_NAME`, `HZ_MEMBERS`, `HZ_PORT` | hazelcast-service (member), service1 (client) | Cụm Hazelcast |
 | `HZ_INSTANCE_NAME`, `HZ_PUBLIC_ADDRESS` | hazelcast-service | Tên instance, địa chỉ quảng bá cho client |
-| `HAZELCAST_ENABLED`, `PHOTON_ENABLED`, `NOMINATIM_ENABLED`, `WEATHER_SCHEDULER_ENABLED`, `NOMINATIM_USER_AGENT` | service1 | Bật / tắt cache cụm, nguồn geocode, job thời tiết; User-Agent gọi nguồn ngoài |
+| `HAZELCAST_ENABLED`, `PHOTON_ENABLED`, `NOMINATIM_ENABLED`, `WEATHER_SCHEDULER_ENABLED`, `NOMINATIM_USER_AGENT` | service1 | Bật / tắt cache cụm, nguồn geocode, mọi job nạp dữ liệu (thời tiết, biển, bão, lũ); User-Agent gọi nguồn ngoài |
 
 ## Chạy
 

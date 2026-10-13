@@ -37,15 +37,20 @@ public class AdminLookup {
     }
 
     /**
-     * Xã gần nhất (khoảng cách tới ranh giới, không phải tới tâm) trong bán kính maxMeters — dùng cho điểm trên vùng biển
-     * ven bờ / vịnh mà ranh giới đơn giản hóa không phủ tới. Phía gọi phải tự loại điểm thuộc lãnh thổ nước khác.
+     * Xã gần nhất (khoảng cách tới ranh giới, không phải tới tâm) trong bán kính maxMeters, kèm khoảng cách — dùng cho điểm
+     * trên vùng biển ven bờ / vịnh mà ranh giới đơn giản hóa không phủ tới. Phía gọi phải tự loại điểm thuộc lãnh thổ
+     * / vùng biển nước khác.
      */
-    public Optional<Hit> nearestCommune(double lon, double lat, double maxMeters) {
+    public Optional<Nearby> nearestCommune(double lon, double lat, double maxMeters) {
         return boundaryRepository.findNearest(AdministrativeBoundary.LEVEL_COMMUNE, new GeoJsonPoint(lon, lat), maxMeters)
-                .map(commune -> new Hit(null, commune.getParentCode(), commune.getId()));
+                .map(c -> new Nearby(new Hit(null, c.parentCode(), c.code()), c.distanceMeters()));
     }
 
     /** zone != null khi điểm nằm trong vùng đặc khu. communeCode có thể null (chỉ trúng tỉnh). */
     public record Hit(SpecialZones.Zone zone, String provinceCode, String communeCode) {
+    }
+
+    /** Xã gần nhất và khoảng cách (m) từ điểm tới ranh giới xã. */
+    public record Nearby(Hit hit, double distanceMeters) {
     }
 }

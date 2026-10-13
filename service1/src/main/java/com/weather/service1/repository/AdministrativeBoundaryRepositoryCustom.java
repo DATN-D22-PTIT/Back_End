@@ -26,6 +26,13 @@ public interface AdministrativeBoundaryRepositoryCustom {
      */
     Optional<AdministrativeBoundary> findFirstIntersecting(String level, GeoJsonPoint point);
 
-    /** Đơn vị theo cấp có ranh giới gần điểm nhất ($near, khoảng cách tới ranh giới, không phải tới tâm) trong bán kính maxMeters. */
-    Optional<AdministrativeBoundary> findNearest(String level, GeoJsonPoint point, double maxMeters);
+    /**
+     * Đơn vị theo cấp có ranh giới gần điểm nhất trong bán kính maxMeters, kèm khoảng cách ($geoNear trên index 2dsphere:
+     * khoảng cách cầu, mét, tới ranh giới chứ không phải tới tâm; 0 nếu điểm nằm trong ranh giới).
+     */
+    Optional<NearestUnit> findNearest(String level, GeoJsonPoint point, double maxMeters);
+
+    /** Kết quả {@link #findNearest}: mã đơn vị, mã đơn vị cha, khoảng cách (m) từ điểm tới ranh giới. */
+    record NearestUnit(String code, String parentCode, double distanceMeters) {
+    }
 }

@@ -28,7 +28,7 @@ class BoundaryApiTest extends AbstractIntegrationTest {
         assertThat(coll.countDocuments(new Document("level", "PROVINCE"))).isEqualTo(34);
         assertThat(coll.countDocuments(new Document("level", "COMMUNE"))).isEqualTo(3321);
         assertThat(mongo.getCollection("landmarks").countDocuments()).isEqualTo(150);
-        assertThat(mongo.getCollection("weather_layer_configs").countDocuments()).isEqualTo(4);
+        assertThat(mongo.getCollection("weather_layer_configs").countDocuments()).isEqualTo(12);
         Document info = mongo.getDb().listCollections().filter(new Document("name", "weather_grid_data")).first();
         assertThat(info).isNotNull();
         assertThat(info.getString("type")).isEqualTo("timeseries");

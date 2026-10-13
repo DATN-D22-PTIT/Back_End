@@ -29,7 +29,8 @@ class JwtAuthGlobalFilterTest {
     private static final String ISSUER = "weather-forecast-authen";
 
     private final JwtAuthGlobalFilter filter = new JwtAuthGlobalFilter(
-            new GatewaySecurityProperties(List.of("/api/v1/auth/**", "/api/v1/map/**", "/api/v1/geo/**")), SECRET, ISSUER,
+            new GatewaySecurityProperties(List.of("/api/v1/auth/**", "/api/v1/map/**", "/api/v1/geo/**"), List.of("/api/v1/auth/**")),
+            SECRET, ISSUER,
             new GatewayMessages(GatewayI18nConfig.createMessageSource(),
                     new GatewayI18nProperties("vi", List.of("vi", "en"))));
 
@@ -44,15 +45,31 @@ class JwtAuthGlobalFilterTest {
     }
 
     @Test
-    void publicPathWithInvalidOrExpiredTokenIsAnonymous() {
-        for (String token : List.of("Bearer abc.def.ghi", "Bearer " + token(SECRET, ISSUER, -60_000),
+    void publicPathWithInvalidTokenIsAnonymous() {
+        for (String token : List.of("Bearer abc.def.ghi",
                 "Bearer " + token("OTHER_SECRET_KEY_FOR_GATEWAY_FILTER_AT_LEAST_32_BYTES", ISSUER, 60_000),
+                "Bearer " + token("OTHER_SECRET_KEY_FOR_GATEWAY_FILTER_AT_LEAST_32_BYTES", ISSUER, -60_000),
                 "Bearer " + token(SECRET, "other-issuer", 60_000))) {
             Result r = run(MockServerHttpRequest.get("/api/v1/map/config").header(HttpHeaders.AUTHORIZATION, token));
             assertThat(r.status).isNull();
             assertThat(r.forwarded).isNotNull();
             assertThat(r.forwarded.getHeaders().containsKey("X-User-Id")).isFalse();
         }
+    }
+
+    @Test
+    void expiredTokenIsForbiddenExceptSelfAuthenticatedPaths() {
+        String expired = "Bearer " + token(SECRET, ISSUER, -60_000);
+        // Public và bắt buộc đăng nhập: token hết hạn -> 403 gateway.token.expired, không chuyển tiếp.
+        for (String path : List.of("/api/v1/map/config", "/api/v1/service2/data")) {
+            MockServerWebExchange ex = exchange(MockServerHttpRequest.get(path).header(HttpHeaders.AUTHORIZATION, expired));
+            assertThat(ex.getResponse().getStatusCode().value()).isEqualTo(HttpStatus.FORBIDDEN.value());
+            assertThat(body(ex)).contains("\"code\":\"gateway.token.expired\"").contains("hết hạn");
+        }
+        // authen-service tự kiểm tra token: gateway cho qua như khách (đăng nhập lại khi còn giữ token cũ).
+        Result auth = run(MockServerHttpRequest.post("/api/v1/auth/login").header(HttpHeaders.AUTHORIZATION, expired));
+        assertThat(auth.status).isNull();
+        assertThat(auth.forwarded.getHeaders().containsKey("X-User-Id")).isFalse();
     }
 
     @Test
@@ -81,6 +98,15 @@ class JwtAuthGlobalFilterTest {
         Result invalid = run(MockServerHttpRequest.get("/api/v1/service2/data").header(HttpHeaders.AUTHORIZATION, "Bearer xyz"));
         assertThat(invalid.status).isEqualTo(HttpStatus.UNAUTHORIZED);
 
+        Result wrongKey = run(MockServerHttpRequest.get("/api/v1/service2/data").header(HttpHeaders.AUTHORIZATION,
+                "Bearer " + token("OTHER_SECRET_KEY_FOR_GATEWAY_FILTER_AT_LEAST_32_BYTES", ISSUER, 60_000)));
+        assertThat(wrongKey.status).isEqualTo(HttpStatus.UNAUTHORIZED);
+
+        Result expired = run(MockServerHttpRequest.get("/api/v1/service2/data")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token(SECRET, ISSUER, -60_000)));
+        assertThat(expired.status).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(expired.forwarded).isNull();
+
         Result ok = run(MockServerHttpRequest.get("/api/v1/service2/data").header("X-User-Id", "hacker")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token(SECRET, ISSUER, 60_000)));
         assertThat(ok.status).isNull();
@@ -96,7 +122,11 @@ class JwtAuthGlobalFilterTest {
                 .header(HttpHeaders.ACCEPT_LANGUAGE, "en-US,en;q=0.9")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer xyz"));
         assertThat(body(en)).contains("\"code\":\"gateway.token.invalid\"")
-                .contains("Access token is invalid or has expired");
+                .contains("Access token is invalid");
+        MockServerWebExchange expiredEn = exchange(MockServerHttpRequest.get("/api/v1/service2/data")
+                .header(HttpHeaders.ACCEPT_LANGUAGE, "en")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token(SECRET, ISSUER, -60_000)));
+        assertThat(body(expiredEn)).contains("\"code\":\"gateway.token.expired\"").contains("Your session has expired");
 
         // Ngôn ngữ không hỗ trợ đứng trước: chọn ngôn ngữ hỗ trợ kế tiếp; không có thì vi.
         assertThat(body(exchange(MockServerHttpRequest.get("/api/v1/service2/data")

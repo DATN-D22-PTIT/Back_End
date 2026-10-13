@@ -15,8 +15,9 @@ public interface LayerConfigService {
     List<LayerConfigResponse> layers();
 
     /**
-     * Lớp đang bật theo khóa (temp|cloud|wind|rain...), cùng tập với {@link #layers()}: lớp đang bật trong DB, lớp mặc định
-     * chưa có trong DB (DB lỗi: bộ mặc định). Khóa lạ hoặc lớp có trong DB nhưng active = false -> empty.
+     * Lớp đang bật theo khóa (temp|cloud|wind|rain|humidity|pressure|visibility|uv|dewPoint|gusts|thunder|feelsLike...; không
+     * phân biệt hoa thường, kết quả mang khóa gốc), cùng tập với {@link #layers()}: lớp đang bật trong DB, lớp mặc định chưa có
+     * trong DB (DB lỗi: bộ mặc định). Khóa lạ hoặc lớp có trong DB nhưng active = false -> empty.
      */
     Optional<LayerConfigResponse> layer(String key);
 }

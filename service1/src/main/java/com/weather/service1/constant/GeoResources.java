@@ -9,6 +9,11 @@ public final class GeoResources {
     public static final String COMMUNES_PIP = "geo/pip/communes-pip.geojson.gz";
     /** Danh sách địa danh (seed landmarks, chỉ mục tìm kiếm nội bộ). */
     public static final String LANDMARKS = "geo/landmarks.json";
+    /**
+     * Dải đất liền ven biển của nước láng giềng (Campuchia, Thái Lan, Trung Quốc đại lục + đảo Hải Nam), Natural Earth 1:10m
+     * (public domain), dùng khi reverse geocode điểm trên biển (ForeignCoast). Nguồn / giấy phép / cách xử lý ở "metadata" của file.
+     */
+    public static final String FOREIGN_COAST = "geo/foreign-coast.geojson";
 
     private GeoResources() {
     }

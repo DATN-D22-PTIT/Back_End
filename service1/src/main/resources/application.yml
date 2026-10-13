@@ -22,7 +22,8 @@ spring:
   task:
     scheduling:
       pool:
-        size: 2
+        # 8 job định kỳ (tỉnh, dự báo lưới, cảnh báo, biển, bão, lũ, ngưỡng lũ, bản tin sáng): 4 luồng để job dài không chặn job khác.
+        size: 4
 
 eureka:
   client:
@@ -101,6 +102,8 @@ app:
       connect-timeout: 3000ms
       # Chờ tối đa để lấy lượt 1 req/s (Enter / reverse) thay vì bỏ qua ngay.
       max-wait: 2s
+    # Số địa điểm yêu thích tối đa của một người dùng (PUT /api/v1/geo/favorites).
+    max-favorites: 10
 
   weather:
     open-meteo-url: https://api.open-meteo.com/v1/forecast
@@ -110,10 +113,21 @@ app:
     scheduler-enabled: ${WEATHER_SCHEDULER_ENABLED:true}
     startup-fetch: true
     province-cron: "0 */15 * * * *"
-    grid-cron: "0 5 * * * *"
+    # Dự báo lưới + 34 điểm tỉnh (weather_grid_forecast, 16 biến, giờ trước + 48 giờ tới) mỗi 3 giờ; mỗi lượt ghi luôn giá trị
+    # giờ hiện tại vào weather_grid_data. Thay job lưới "hiện tại" mỗi giờ trước đây (tiết kiệm hạn mức Open-Meteo).
+    grid-forecast-cron: "0 5 */3 * * *"
     # Độ dài một lượt (khóa job_locks, cửa sổ "dữ liệu còn mới" khi khởi động): PHẢI bằng chu kỳ của cron tương ứng.
     province-slot: 15m
-    grid-slot: 60m
+    grid-forecast-slot: 3h
+    # Job lưới lấy 48 giờ (dư một chu kỳ job) để thanh thời gian luôn đủ timeline-hours giờ giữa hai lượt.
+    grid-forecast-hours: 48
+    grid-forecast-past-hours: 1
+    # Thanh thời gian bản đồ (/map/weather/times) và tham số time của /map/weather, /map/weather/grid: từ giờ hiện tại
+    # - time-past-grace tới timeline-hours giờ tới.
+    timeline-hours: 24
+    time-past-grace: 1h
+    # Giá trị theo dự báo: stale khi lượt phát hành cũ hơn chừng này (1,5 lượt).
+    forecast-stale-after: 270m
     # Lưới ~0,45° trên đất liền (~137 điểm) + 2 điểm biển cho Hoàng Sa / Trường Sa (cell_selection=sea).
     grid-spacing: 0.45
     grid-min-lat: 8.0
@@ -124,3 +138,313 @@ app:
     timeout: 10s
     retries: 2
     stale-after: 45m
+    # Lưới giờ hiện tại (dự báo lưới tại đầu giờ, thiếu thì weather_grid_data): lớp cấp xã và /map/weather/grid dùng ngưỡng riêng.
+    grid-stale-after: 90m
+
+  # Cảnh báo 48 giờ tới (GET /api/v1/map/advisories) + mưa giờ đi làm. Ngưỡng: QĐ 18/2021/QĐ-TTg (nắng nóng, rét, mưa lớn),
+  # thang Beaufort (gió), kinh nghiệm (nồm ẩm, sương mù). Mặc định đầy đủ: AppProperties.AdvisoryProps.
+  advisory:
+    # Job làm mới cảnh báo: mỗi giờ lấy dự báo theo giờ 34 tỉnh từ service2 (chủ của hourly_forecasts), bật / tắt cùng
+    # app.weather.scheduler-enabled / startup-fetch.
+    forecast-cron: "0 10 * * * *"
+    # Độ dài một lượt (khóa job_locks): PHẢI bằng chu kỳ của forecast-cron.
+    forecast-slot: 60m
+    horizon-hours: 48
+    cache-ttl: 5m
+    # GET /api/v1/forecast/hourly của service2 qua Eureka (host = service id, RestClient @LoadBalanced). Không có Eureka:
+    # --spring.cloud.discovery.client.simple.instances.service2[0].uri=http://localhost:8082
+    forecast-service:
+      base-url: http://service2
+      connect-timeout: 2s
+      timeout: 15s
+      retries: 1
+      retry-backoff: 2s
+      # Gọi tuần tự 34 tỉnh, nghỉ giữa hai request.
+      request-delay: 300ms
+      # service2 lỗi: giữ chuỗi dự báo trước của tỉnh tối đa chừng này.
+      series-ttl: 6h
+    heat:
+      warning: 35
+      severe: 37
+      extreme: 39
+    cold:
+      warning: 15
+      severe: 13
+      min-hours: 24
+    heavy-rain:
+      warning: 50
+      danger: 100
+      window-hours: 24
+      wet-hour-min: 0.1
+    strong-wind:
+      speed: 39
+      gust: 50
+      danger-speed: 62
+      min-hours: 1
+    humid:
+      humidity: 90
+      dew-point-spread: 1.5
+      min-hours: 3
+      # Nồm ẩm chỉ ở miền Bắc / Bắc Trung Bộ, tháng 1-4
+      months: [1, 2, 3, 4]
+      region-codes: ["01", "04", "08", "11", "12", "14", "15", "19", "20", "22", "24", "25", "31", "33", "37", "38", "40", "42"]
+    fog:
+      visibility: 1000
+      min-hours: 1
+    # Dông sét theo thunderRisk theo giờ của service2 (NONE|LOW|MODERATE|HIGH|VERY_HIGH).
+    thunderstorm:
+      # Chỉ cảnh báo từ VERY_HIGH (mùa mưa phía Nam chiều nào cũng HIGH); DANGER khi kèm CAPE >= danger-cape hoặc mưa đá.
+      warning-risk: VERY_HIGH
+      danger-risk: VERY_HIGH
+      danger-cape: 4000
+      hail-codes: [96, 99]
+      min-hours: 1
+    # Sương muối / băng giá: nhiệt độ ban đêm <= temp (°C) hoặc tuyết > snowfall (cm); ban đêm theo isDay của service2, thiếu thì
+    # ngoài [day-start-hour, day-end-hour).
+    frost:
+      temp: 2.0
+      snowfall: 0.0
+      min-hours: 1
+      day-start-hour: 6
+      day-end-hour: 18
+    # Biển động: ngưỡng sóng lấy từ app.marine.warning-height / danger-height.
+    rough-sea:
+      min-hours: 1
+    commute:
+      windows:
+        - "07:00-09:00"
+        - "17:00-19:00"
+      max-windows: 3
+      dry-probability: 30
+      dry-precipitation: 0.2
+      rain-probability: 60
+
+  # Chất lượng không khí (GET /api/v1/map/air-quality/{regionCode}): Open-Meteo Air Quality API (dữ liệu CAMS, ghi công
+  # "Open-Meteo / CAMS") tại tâm tỉnh. Mặc định đầy đủ: AppProperties.AirQualityProps.
+  air-quality:
+    url: https://air-quality-api.open-meteo.com/v1/air-quality
+    connect-timeout: 3s
+    # Gọi trong request của người dùng (không thử lại).
+    timeout: 8s
+    # Còn mới trong khoảng này thì không gọi Open-Meteo (60 phút: tiết kiệm hạn mức); Open-Meteo lỗi thì trả bản cũ (stale) tối
+    # đa stale-ttl, không có -> 503.
+    cache-ttl: 60m
+    stale-ttl: 6h
+    retry-after-failure: 1m
+    default-hours: 24
+    max-hours: 72
+    # Ngưỡng US AQI (cận trên của từng mức, tính cả cận); lớn hơn very-unhealthy là HAZARDOUS.
+    levels:
+      good: 50
+      moderate: 100
+      unhealthy-sensitive: 150
+      unhealthy: 200
+      very-unhealthy: 300
+
+  # Dự báo biển (GET /api/v1/map/marine): Open-Meteo Marine (sóng, nhiệt độ nước, dòng chảy, mực nước), job mỗi 3 giờ ghi
+  # marine_forecasts. 14 biến = 1,4 lượt gọi / điểm. Mặc định đầy đủ: AppProperties.MarineProps.
+  marine:
+    url: https://marine-api.open-meteo.com/v1/marine
+    connect-timeout: 3s
+    timeout: 20s
+    retries: 2
+    retry-backoff: 2s
+    cron: "0 15 */3 * * *"
+    # PHẢI bằng chu kỳ của cron.
+    slot: 3h
+    forecast-days: 7
+    default-hours: 72
+    max-hours: 168
+    # Sóng (m): warning = WARNING ("biển động") / DANGER, cũng là ngưỡng cảnh báo ROUGH_SEA.
+    warning-height: 2.5
+    danger-height: 4.0
+    # Cận trên (m) của từng trạng thái biển (thang WMO / Douglas).
+    sea-state:
+      calm: 0.1
+      smooth: 0.5
+      slight: 1.25
+      moderate: 2.5
+      rough: 4.0
+      very-rough: 6.0
+      high: 9.0
+      very-high: 14.0
+    # Ngoài khơi 21 tỉnh ven biển (COAST, tên = tên tỉnh) + điểm biển / đảo (SEA, tên theo i18n marine.point.<name-key>);
+    # đã kiểm tra live 07/10/2026: mọi điểm đủ số liệu (ô sóng thực dùng ghi ở chú thích).
+    points:
+      - { id: coast-22, province-code: "22", kind: COAST, lat: 20.85, lon: 107.55 }  # ngoài vịnh Bái Tử Long, Quảng Ninh (20.875, 107.542)
+      - { id: coast-31, province-code: "31", kind: COAST, lat: 20.62, lon: 106.95 }  # ngoài Đồ Sơn, Hải Phòng (20.625, 106.958)
+      - { id: coast-33, province-code: "33", kind: COAST, lat: 20.40, lon: 106.75 }  # ngoài Thái Thụy - Tiền Hải, Hưng Yên (20.375, 106.708)
+      - { id: coast-37, province-code: "37", kind: COAST, lat: 19.98, lon: 106.45 }  # ngoài Hải Hậu, Ninh Bình (19.958, 106.458)
+      - { id: coast-38, province-code: "38", kind: COAST, lat: 19.72, lon: 106.05 }  # ngoài Sầm Sơn, Thanh Hóa (19.708, 106.042)
+      - { id: coast-40, province-code: "40", kind: COAST, lat: 18.82, lon: 105.88 }  # ngoài Cửa Lò, Nghệ An (18.792, 105.875)
+      - { id: coast-42, province-code: "42", kind: COAST, lat: 18.40, lon: 106.10 }  # ngoài Thạch Hà, Hà Tĩnh (18.458, 106.125)
+      - { id: coast-44, province-code: "44", kind: COAST, lat: 17.52, lon: 106.78 }  # ngoài Đồng Hới, Quảng Trị (17.542, 106.792)
+      - { id: coast-46, province-code: "46", kind: COAST, lat: 16.63, lon: 107.76 }  # ngoài Thuận An, Huế (16.708, 107.792)
+      - { id: coast-48, province-code: "48", kind: COAST, lat: 16.08, lon: 108.40 }  # ngoài vịnh Đà Nẵng (16.042, 108.458)
+      - { id: coast-51, province-code: "51", kind: COAST, lat: 15.20, lon: 108.98 }  # ngoài Sa Kỳ, Quảng Ngãi (15.292, 108.958)
+      - { id: coast-52, province-code: "52", kind: COAST, lat: 13.75, lon: 109.38 }  # ngoài Quy Nhơn, Gia Lai (13.792, 109.375)
+      - { id: coast-66, province-code: "66", kind: COAST, lat: 13.08, lon: 109.45 }  # ngoài Tuy Hòa, Đắk Lắk (13.042, 109.458)
+      - { id: coast-56, province-code: "56", kind: COAST, lat: 12.20, lon: 109.40 }  # ngoài Nha Trang, Khánh Hòa (12.208, 109.375)
+      - { id: coast-68, province-code: "68", kind: COAST, lat: 10.85, lon: 108.25 }  # ngoài Phan Thiết, Lâm Đồng (10.875, 108.208)
+      - { id: coast-79, province-code: "79", kind: COAST, lat: 10.25, lon: 107.20 }  # ngoài Vũng Tàu, TP. Hồ Chí Minh (10.292, 107.208)
+      - { id: coast-82, province-code: "82", kind: COAST, lat: 10.25, lon: 106.90 }  # ngoài Gò Công, Đồng Tháp (10.292, 106.875)
+      - { id: coast-86, province-code: "86", kind: COAST, lat: 9.70, lon: 106.70 }  # ngoài Duyên Hải - Ba Tri, Vĩnh Long (9.708, 106.708)
+      - { id: coast-92, province-code: "92", kind: COAST, lat: 9.35, lon: 106.25 }  # ngoài Vĩnh Châu, Cần Thơ (9.375, 106.208)
+      - { id: coast-96, province-code: "96", kind: COAST, lat: 9.00, lon: 105.75 }  # ngoài Gành Hào, Cà Mau (9.042, 105.708)
+      - { id: coast-91, province-code: "91", kind: COAST, lat: 10.00, lon: 104.85 }  # ngoài Rạch Giá, An Giang (10.042, 104.875)
+      - { id: tonkin-gulf, kind: SEA, lat: 20.00, lon: 107.50, name-key: tonkinGulf }
+      - { id: east-sea-north, kind: SEA, lat: 19.00, lon: 115.00, name-key: eastSeaNorth }
+      - { id: east-sea-central, kind: SEA, lat: 14.00, lon: 114.50, name-key: eastSeaCentral }
+      - { id: east-sea-south, kind: SEA, lat: 8.50, lon: 110.00, name-key: eastSeaSouth }
+      - { id: hoang-sa, province-code: "48", kind: SEA, lat: 16.60, lon: 112.00, name-key: hoangSa }
+      - { id: truong-sa, province-code: "56", kind: SEA, lat: 8.60, lon: 111.80, name-key: truongSa }
+      - { id: con-dao, province-code: "79", kind: SEA, lat: 8.55, lon: 106.75, name-key: conDao }
+      - { id: gulf-of-thailand, province-code: "91", kind: SEA, lat: 10.00, lon: 103.60, name-key: gulfOfThailand }
+
+  # Bão / áp thấp nhiệt đới (GET /api/v1/map/storms) từ GDACS (EC-JRC/UN), không tốn hạn mức Open-Meteo. Mặc định đầy đủ (gồm
+  # đa giác Biển Đông east-sea): AppProperties.StormProps.
+  storm:
+    event-list-url: https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH
+    track-url: "https://www.gdacs.org/datareport/resources/TC/{eventId}/geojson_{eventId}_{episodeId}.geojson"
+    alert-levels: "Green;Orange;Red"
+    connect-timeout: 5s
+    timeout: 30s
+    retries: 1
+    retry-backoff: 5s
+    request-delay: 1s
+    cron: "0 */30 * * * *"
+    # PHẢI bằng chu kỳ của cron.
+    slot: 30m
+    recent-days: 7
+    max-days: 30
+    # [minLon, minLat, maxLon, maxLat]
+    box: [95.0, 0.0, 140.0, 30.0]
+    search-box: [80.0, -10.0, 180.0, 45.0]
+    affect-km: 500
+    danger-km: 200
+    region-km: 300
+    warning-window: 72h
+    danger-window: 48h
+    advisory-tail: 6h
+    # Cận dưới gió duy trì (km/h) của từng cấp (thang Việt Nam).
+    category:
+      tropical-depression: 39
+      storm: 62
+      severe-storm: 89
+      very-severe-storm: 118
+      super-typhoon: 150
+
+  # Lũ sông (GET /api/v1/map/floods): Open-Meteo Flood API (GloFAS). Mức NORMAL / HIGH (>= P90) / VERY_HIGH (>= P98) là mức
+  # TƯƠNG ĐỐI theo khí hậu 3 năm của trạm, không phải báo động chính thức BĐ1-BĐ3. Mặc định đầy đủ: AppProperties.FloodProps.
+  flood:
+    url: https://flood-api.open-meteo.com/v1/flood
+    connect-timeout: 3s
+    timeout: 30s
+    retries: 2
+    retry-backoff: 5s
+    cron: "0 30 6 * * *"
+    # PHẢI bằng chu kỳ của cron.
+    slot: 24h
+    # Ngưỡng P50 / P90 / P98: mỗi lượt threshold-batch trạm thiếu ngưỡng (~78 lượt gọi / trạm), rải 4 giờ một lượt (~470 lượt / ngày tới khi đủ 23 trạm).
+    threshold-cron: "0 40 */4 * * *"
+    threshold-slot: 4h
+    threshold-batch: 1
+    threshold-years: 3
+    threshold-refresh: 365d
+    request-delay: 15s
+    past-days: 7
+    forecast-days: 30
+    default-days: 30
+    max-days: 30
+    outlook-days: 7
+    # Tọa độ đã dò MỘT LẦN (07/10/2026, ~1.280 lượt gọi): ô GloFAS có lưu lượng trung bình lớn nhất trong ±0,15° quanh điểm gốc
+    # (cửa sổ 01-14/09/2025); reference-discharge = lưu lượng trung bình đó (m³/s).
+    stations:
+      # Gốc 21.04,105.86 (ô gốc chỉ 4,2 m³/s: không nằm trên sông); ref 5612.7
+      - { id: hong-ha-noi, name: "Hà Nội", river: "Hồng", province-code: "01", lat: 20.875, lon: 105.875, reference-discharge: 5612.7 }
+      # Gốc 20.82,105.33 (hạ lưu thủy điện Hòa Bình); ref 2156.7
+      - { id: da-hoa-binh, name: "Hòa Bình", river: "Đà", province-code: "25", lat: 20.975, lon: 105.275, reference-discharge: 2156.7 }
+      # Gốc 22.45,104.05, bán kính 0,10° (gốc Yên Bái 21.70,104.88 rơi sang Phú Thọ); ref 715.6
+      - { id: thao-lao-cai, name: "Lào Cai", river: "Thao", province-code: "15", lat: 22.325, lon: 104.125, reference-discharge: 715.6 }
+      # Gốc 21.82,105.21, bán kính 0,10° (±0,15° rơi xuống Đoan Hùng, Phú Thọ); ref 1098.0
+      - { id: lo-tuyen-quang, name: "Tuyên Quang", river: "Lô", province-code: "08", lat: 21.725, lon: 105.225, reference-discharge: 1098.0 }
+      # Gốc 21.60,105.85; ref 212.7
+      - { id: cau-thai-nguyen, name: "Thái Nguyên", river: "Cầu", province-code: "19", lat: 21.475, lon: 105.925, reference-discharge: 212.7 }
+      # Gốc 21.11,106.30 (Lục Đầu Giang); ref 945.1
+      - { id: thai-binh-pha-lai, name: "Phả Lại", river: "Thái Bình", province-code: "31", lat: 20.975, lon: 106.275, reference-discharge: 945.1 }
+      # Gốc 21.85,106.75; ref 148.9
+      - { id: ky-cung-lang-son, name: "Lạng Sơn", river: "Kỳ Cùng", province-code: "20", lat: 22.025, lon: 106.575, reference-discharge: 148.9 }
+      # Gốc 19.83,105.80 (sau hợp lưu sông Chu); ref 2154.5
+      - { id: ma-thanh-hoa, name: "Thanh Hóa", river: "Mã", province-code: "38", lat: 19.775, lon: 105.875, reference-discharge: 2154.5 }
+      # Gốc 18.70,105.50 (sau hợp lưu sông La); ref 2809.6
+      - { id: ca-nam-dan, name: "Nam Đàn", river: "Cả", province-code: "40", lat: 18.625, lon: 105.625, reference-discharge: 2809.6 }
+      # Gốc 17.88,106.08 (Đồng Tâm); ref 261.8
+      - { id: gianh-quang-binh, name: "Quảng Bình", river: "Gianh", province-code: "44", lat: 17.775, lon: 106.225, reference-discharge: 261.8 }
+      # Gốc 16.75,107.18 (hạ lưu Thạch Hãn - Hiếu); ref 161.0
+      - { id: thach-han-quang-tri, name: "Quảng Trị", river: "Thạch Hãn", province-code: "44", lat: 16.875, lon: 107.125, reference-discharge: 161.0 }
+      # Gốc 16.46,107.56 (Kim Long; ô sau hợp lưu sông Bồ); ref 409.4
+      - { id: huong-hue, name: "Huế", river: "Hương", province-code: "46", lat: 16.575, lon: 107.575, reference-discharge: 409.4 }
+      # Gốc 15.70,108.03 (Nông Sơn; ô ở Giao Thủy); ref 657.6
+      - { id: thu-bon-giao-thuy, name: "Giao Thủy", river: "Thu Bồn", province-code: "48", lat: 15.825, lon: 108.075, reference-discharge: 657.6 }
+      # Gốc 15.08,108.67; ref 286.4
+      - { id: tra-khuc-quang-ngai, name: "Quảng Ngãi", river: "Trà Khúc", province-code: "51", lat: 15.125, lon: 108.825, reference-discharge: 286.4 }
+      # Gốc 13.88,109.03; ref 392.7
+      - { id: kon-binh-dinh, name: "Bình Định", river: "Kôn", province-code: "52", lat: 13.875, lon: 109.175, reference-discharge: 392.7 }
+      # Gốc 13.04,108.98 (Củng Sơn; ô hạ lưu về Tuy Hòa); ref 698.8
+      - { id: ba-tuy-hoa, name: "Tuy Hòa", river: "Ba", province-code: "66", lat: 13.025, lon: 109.125, reference-discharge: 698.8 }
+      # Gốc 12.27,109.03; ref 178.8
+      - { id: cai-nha-trang, name: "Nha Trang", river: "Cái", province-code: "56", lat: 12.275, lon: 109.125, reference-discharge: 178.8 }
+      # Gốc 10.95,106.82, bán kính 0,05° (±0,15° rơi xuống sau hợp lưu sông Sài Gòn); ô trên sông là ranh giới Đồng Nai - TP. Hồ Chí Minh (PIP: 79), gán Đồng Nai; ref 2073.0
+      - { id: dong-nai-bien-hoa, name: "Biên Hòa", river: "Đồng Nai", province-code: "75", lat: 10.875, lon: 106.775, reference-discharge: 2073.0 }
+      # Gốc 11.15,106.47 (Bến Súc; ô ở Thủ Dầu Một); ref 354.8
+      - { id: sai-gon-thu-dau-mot, name: "Thủ Dầu Một", river: "Sài Gòn", province-code: "79", lat: 10.975, lon: 106.625, reference-discharge: 354.8 }
+      # Gốc 10.80,105.24, bán kính 0,05°; ô trên sông là ranh giới An Giang - Đồng Tháp (PIP: 82), gán An Giang (Tân Châu). Lưới GloFAS dồn gần như toàn bộ dòng Mê Kông vào một nhánh; ref 46772.7
+      - { id: tien-tan-chau, name: "Tân Châu", river: "Tiền", province-code: "91", lat: 10.825, lon: 105.275, reference-discharge: 46772.7 }
+      # Gốc 10.05,105.79 (GloFAS dồn dòng chính Mê Kông qua đây). Trạm Hậu - Châu Đốc bị bỏ: ô quanh Châu Đốc chỉ ~311 m³/s (lưới GloFAS không có nhánh sông Hậu ở đó), mở rộng bán kính thì nhảy sang sông Tiền; ref 47464.0
+      - { id: hau-can-tho, name: "Cần Thơ", river: "Hậu", province-code: "92", lat: 9.925, lon: 105.875, reference-discharge: 47464.0 }
+      # Gốc 14.20,107.75 (hạ lưu Yaly); ref 1049.8
+      - { id: se-san-ia-grai, name: "Ia Grai", river: "Sê San", province-code: "52", lat: 14.025, lon: 107.575, reference-discharge: 1049.8 }
+      # Gốc 12.90,107.78 (Bản Đôn); ref 630.2
+      - { id: srepok-buon-don, name: "Buôn Đôn", river: "Srêpốk", province-code: "66", lat: 12.975, lon: 107.625, reference-discharge: 630.2 }
+
+  # Thông báo (/api/v1/notifications, gateway bắt buộc token): sinh sau mỗi lượt làm mới cảnh báo (cảnh báo thời tiết, nắng nóng /
+  # rét, mưa giờ đi làm), bản tin sáng, thông báo hệ thống của ADMIN. Mặc định đầy đủ: AppProperties.NotificationProps.
+  notification:
+    # false: không sinh thông báo (API đọc / cài đặt / broadcast vẫn chạy).
+    dispatch-enabled: true
+    # Bản tin sáng cho người bật DAILY_SUMMARY; slot PHẢI bằng chu kỳ của cron.
+    daily-summary-cron: "0 30 6 * * *"
+    daily-summary-slot: 24h
+    # expiresAt = hết hiệu lực + retention (TTL của notification_events / user_notifications).
+    retention: 7d
+    # Chỉ báo cảnh báo bắt đầu trong khoảng này; mưa giờ đi làm: khung giờ bắt đầu trong rain-lead.
+    advisory-lead: 48h
+    rain-lead: 12h
+    # Thông báo hệ thống được nhận lười: tạo trong khoảng này (hoặc sau lần đầu người dùng lưu cài đặt).
+    system-lookback: 7d
+    # link của thông báo theo tỉnh = forecast-link + mã tỉnh.
+    forecast-link: "/forecast?region="
+    default-page-size: 20
+    max-page-size: 100
+    broadcast:
+      title-max-length: 200
+      content-max-length: 2000
+      link-max-length: 500
+      default-expires-in-hours: 72
+      max-expires-in-hours: 720
+    # Cài đặt mặc định của người dùng chưa lưu.
+    defaults:
+      enabled: true
+      types:
+        SEVERE_WEATHER: true
+        TEMPERATURE_ALERT: true
+        RAIN_ALERT: true
+        DAILY_SUMMARY: false
+        SYSTEM: true
+      # FAVORITES (tỉnh yêu thích + vị trí mặc định) | DEFAULT (chỉ vị trí mặc định)
+      scope: FAVORITES
+      min-level: WARNING
+      quiet-hours:
+        enabled: false
+        start: "22:00"
+        end: "06:00"
