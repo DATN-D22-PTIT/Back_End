@@ -15,7 +15,10 @@ public final class MongoCollections {
     public static final String USER_LOCATION_CONTEXTS = "user_location_contexts";
     /** Khóa job dùng chung giữa các instance (TTL index trên createdAt). */
     public static final String JOB_LOCKS = "job_locks";
-    /** Tùy chọn người dùng (_id = userId); service1 chỉ ghi watchedRegionCodes, commuteWindows, updatedAt. */
+    /**
+     * Tùy chọn người dùng (_id = userId); service1 chỉ ghi watchedRegionCodes, commuteWindows, notifications, defaultRegionCode,
+     * updatedAt.
+     */
     public static final String USER_PREFERENCES = "user_preferences";
     /** Dự báo 48 giờ theo giờ của điểm lưới + điểm tỉnh (một bản ghi một điểm một giờ, TTL theo time). */
     public static final String WEATHER_GRID_FORECAST = "weather_grid_forecast";
@@ -27,6 +30,12 @@ public final class MongoCollections {
     public static final String RIVER_STATIONS = "river_stations";
     /** Lưu lượng sông theo ngày (7 ngày qua + 30 ngày tới) của từng trạm, _id = mã trạm. */
     public static final String RIVER_DISCHARGE = "river_discharge";
+    /** Sự kiện thông báo dùng chung (cảnh báo của một tỉnh, mưa giờ đi làm, bản tin sáng, thông báo hệ thống). */
+    public static final String NOTIFICATION_EVENTS = "notification_events";
+    /** Thông báo của từng người dùng (userId + eventId unique; đã đọc, đã xóa). */
+    public static final String USER_NOTIFICATIONS = "user_notifications";
+    /** Bật / tắt từng loại thông báo của người dùng (kênh IN_APP). */
+    public static final String NOTIFICATION_SETTINGS = "notification_settings";
 
     private MongoCollections() {
     }

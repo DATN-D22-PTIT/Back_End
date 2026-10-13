@@ -7,6 +7,7 @@ import com.weather.service1.model.AdvisoryType;
 import com.weather.service1.model.CommuteOutlook;
 import com.weather.service1.model.CommuteVerdict;
 import com.weather.service1.model.CommuteWindow;
+import com.weather.service1.model.DailyOutlook;
 import com.weather.service1.model.FloodLevel;
 import com.weather.service1.model.FloodOutlook;
 import com.weather.service1.model.ForecastMetrics;
@@ -30,6 +31,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -284,6 +286,31 @@ public class AdvisoryRules {
             }
         }
         return out;
+    }
+
+    /**
+     * Tóm tắt ngày {@code date} (giờ địa phương) của một tỉnh cho bản tin sáng: nhiệt độ thấp / cao nhất và xác suất mưa lớn nhất
+     * của các mốc T trong ngày, tổng lượng mưa các mốc start &lt; T &le; hết ngày; {@code advisories} (cảnh báo đang hiệu lực của
+     * tỉnh) giữ những cảnh báo giao với ngày đó, mức cao nhất trước. Không có nhiệt độ nào trong ngày -> empty.
+     */
+    public Optional<DailyOutlook> daily(String regionCode, List<ForecastPoint> series, LocalDate date, List<Advisory> advisories) {
+        List<ForecastPoint> all = sorted(series);
+        Instant start = date.atStartOfDay(zone).toInstant();
+        Instant end = date.plusDays(1).atStartOfDay(zone).toInstant();
+        List<ForecastPoint> day = all.stream()
+                .filter(f -> !f.getForecastTime().isBefore(start) && f.getForecastTime().isBefore(end)).toList();
+        double[] temps = day.stream().map(f -> f.getMetrics().temp()).filter(Objects::nonNull).mapToDouble(Double::doubleValue).toArray();
+        if (temps.length == 0) {
+            return Optional.empty();
+        }
+        OptionalDouble prob = day.stream().map(f -> f.getMetrics().precipitationProbability())
+                .filter(Objects::nonNull).mapToDouble(Double::doubleValue).max();
+        double sum = round1(all.stream().filter(f -> f.getForecastTime().isAfter(start) && !f.getForecastTime().isAfter(end))
+                .mapToDouble(f -> value(f.getMetrics().precipitation())).sum());
+        List<Advisory> overlapping = advisories.stream().filter(a -> a.from().isBefore(end) && a.to().isAfter(start))
+                .sorted(ORDER).toList();
+        return Optional.of(new DailyOutlook(regionCode, date, round1(Arrays.stream(temps).min().orElseThrow()),
+                round1(Arrays.stream(temps).max().orElseThrow()), prob.isPresent() ? prob.getAsDouble() : null, sum, overlapping));
     }
 
     /** DRY: xác suất &lt; dry-probability và lượng mưa &lt; dry-precipitation; MAYBE: xác suất &lt; rain-probability; còn lại RAIN. */

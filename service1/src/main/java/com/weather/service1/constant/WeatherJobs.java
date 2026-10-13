@@ -16,6 +16,8 @@ public final class WeatherJobs {
     public static final String FLOOD_THRESHOLDS = "FLOOD_THRESHOLDS";
     /** Làm mới cảnh báo 48 giờ tới của 34 tỉnh từ dự báo theo giờ của service2. */
     public static final String ADVISORY_REFRESH = "ADVISORY_REFRESH";
+    /** Bản tin sáng (thông báo DAILY_SUMMARY) cho người dùng bật loại này. */
+    public static final String NOTIFICATION_DAILY_SUMMARY = "NOTIFICATION_DAILY_SUMMARY";
 
     private WeatherJobs() {
     }

@@ -3,6 +3,7 @@ package com.weather.service1.controller;
 import com.weather.commons.dto.ApiResponse;
 import com.weather.commons.i18n.Messages;
 import com.weather.service1.constant.ApiPaths;
+import com.weather.service1.constant.UserHeaders;
 import com.weather.service1.dto.request.MyLocationRequest;
 import com.weather.service1.dto.response.ReverseGeocodeResponse;
 import com.weather.service1.dto.response.SearchResponse;
@@ -29,8 +30,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class GeoController {
 
-    public static final String HEADER_USER_ID = "X-User-Id";
-    public static final String HEADER_SESSION_ID = "X-Session-Id";
+    public static final String HEADER_USER_ID = UserHeaders.USER_ID;
+    public static final String HEADER_SESSION_ID = UserHeaders.SESSION_ID;
 
     private final SearchService searchService;
     private final ReverseGeocodeService reverseService;

@@ -20,8 +20,9 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Tạo collection time-series weather_grid_data và index của weather_db mà service1 dùng (idempotent), gồm cả các collection
- * dự báo lưới / biển / bão / lũ (weather_grid_forecast, marine_forecasts, tropical_cyclones, river_stations, river_discharge;
- * validator $jsonSchema của chúng chỉ do script database/mongodb/02_init_weather_db.js đặt).
+ * dự báo lưới / biển / bão / lũ (weather_grid_forecast, marine_forecasts, tropical_cyclones, river_stations, river_discharge) và
+ * thông báo (notification_events, user_notifications, notification_settings); validator $jsonSchema của chúng chỉ do script
+ * database/mongodb/02_init_weather_db.js đặt.
  * Đây là nguồn chuẩn về index của service1 ({@code spring.data.mongodb.auto-index-creation=false}, model không khai báo
  * {@code @Indexed}); tên index phải khớp với script mongosh database/mongodb/02_init_weather_db.js.
  * <p>Không phải ApplicationRunner: GeoSeeder gọi ở bước "index" đầu tiên, tức là trước khi Tomcat nhận request và trước
@@ -92,6 +93,25 @@ public class MongoIndexInitializer {
         ensureIndex(MongoCollections.RIVER_DISCHARGE, new Document("provinceCode", 1), new IndexOptions().name("ix_river_discharge_province"));
         ensureIndex(MongoCollections.RIVER_DISCHARGE, new Document("issuedAt", 1),
                 new IndexOptions().name("ttl_river_discharge_issued").expireAfter(SEVEN_DAYS_SECONDS, TimeUnit.SECONDS));
+        // Thông báo: chống trùng theo dedupeKey (partial: chỉ bản ghi có dedupeKey kiểu chuỗi), TTL theo expiresAt.
+        ensureIndex(MongoCollections.NOTIFICATION_EVENTS, new Document("dedupeKey", 1), new IndexOptions().name("ux_events_dedupe")
+                .unique(true).partialFilterExpression(new Document("dedupeKey", new Document("$type", "string"))));
+        ensureIndex(MongoCollections.NOTIFICATION_EVENTS, new Document("type", 1).append("audience", 1).append("createdAt", -1),
+                new IndexOptions().name("ix_events_type_time"));
+        ensureIndex(MongoCollections.NOTIFICATION_EVENTS, new Document("regionCode", 1).append("createdAt", -1),
+                new IndexOptions().name("ix_events_region_time"));
+        ensureIndex(MongoCollections.NOTIFICATION_EVENTS, new Document("expiresAt", 1),
+                new IndexOptions().name("ttl_events_expires").expireAfter(0L, TimeUnit.SECONDS));
+        ensureIndex(MongoCollections.USER_NOTIFICATIONS, new Document("userId", 1).append("eventId", 1),
+                new IndexOptions().name("ux_user_notification").unique(true));
+        ensureIndex(MongoCollections.USER_NOTIFICATIONS, new Document("userId", 1).append("isRead", 1).append("deliveredAt", -1),
+                new IndexOptions().name("ix_unread"));
+        ensureIndex(MongoCollections.USER_NOTIFICATIONS, new Document("userId", 1).append("eventCreatedAt", -1),
+                new IndexOptions().name("ix_user_notifications_list"));
+        ensureIndex(MongoCollections.USER_NOTIFICATIONS, new Document("expiresAt", 1),
+                new IndexOptions().name("ttl_user_notifications_expires").expireAfter(0L, TimeUnit.SECONDS));
+        ensureIndex(MongoCollections.NOTIFICATION_SETTINGS, new Document("userId", 1).append("notificationType", 1)
+                .append("channel", 1).append("regionCode", 1), new IndexOptions().name("ux_notify_setting").unique(true));
         // hourly_forecasts / daily_forecasts thuộc service2 (service2 tạo index), service1 không ghi.
         // user_preferences: chỉ index _id (truy cập theo userId), script không khai báo index nào khác.
     }

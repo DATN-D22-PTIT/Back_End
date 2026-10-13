@@ -15,8 +15,9 @@ import java.util.List;
 
 /**
  * Tùy chọn của người dùng (collection user_preferences, _id = userId dạng chuỗi hex của weather_auth_db.users._id).
- * service1 chỉ ghi watchedRegionCodes (địa điểm yêu thích), commuteWindows và updatedAt bằng $set; các trường còn lại
- * do nơi khác quản lý, service1 không ghi.
+ * service1 chỉ ghi watchedRegionCodes (địa điểm yêu thích), commuteWindows, notifications (phần chung của cài đặt thông báo),
+ * defaultRegionCode (vị trí mặc định, lưu cùng cài đặt thông báo) và updatedAt bằng $set; các trường còn lại do nơi khác quản lý,
+ * service1 không ghi.
  */
 @Document(collection = MongoCollections.USER_PREFERENCES)
 @Getter
@@ -30,6 +31,7 @@ public class UserPreference {
     @MongoId(FieldType.STRING)
     private String id;
 
+    /** Vị trí mặc định (mã tỉnh) người dùng chọn; null = chưa chọn (khi đó thông báo dùng vị trí gần nhất / tỉnh yêu thích đầu). */
     private String defaultRegionCode;
 
     /** C | F. */
@@ -49,6 +51,9 @@ public class UserPreference {
 
     /** Khung giờ đi làm / tan làm (1 tới app.advisory.commute.max-windows khung); chưa có thì dùng khung mặc định. */
     private List<CommuteWindow> commuteWindows;
+
+    /** Phần chung của cài đặt thông báo (chưa lưu -> mặc định app.notification.defaults). */
+    private NotificationPreference notifications;
 
     private Instant updatedAt;
 }

@@ -7,6 +7,7 @@ import com.weather.service1.service.AdvisoryService;
 import com.weather.service1.service.FloodService;
 import com.weather.service1.service.GridService;
 import com.weather.service1.service.MarineService;
+import com.weather.service1.service.NotificationDispatchService;
 import com.weather.service1.service.StormService;
 import com.weather.service1.service.WeatherIngestionService;
 import lombok.extern.slf4j.Slf4j;
@@ -32,6 +33,8 @@ import java.util.function.Supplier;
  *   <li>cảnh báo 34 tỉnh từ dự báo theo giờ của service2 mỗi giờ (app.advisory.forecast-cron);</li>
  *   <li>dự báo biển mỗi 3 giờ (app.marine.cron), bão GDACS mỗi 30 phút (app.storm.cron), lũ sông hằng ngày (app.flood.cron),
  *       ngưỡng lưu lượng mỗi 4 giờ cho trạm còn thiếu (app.flood.threshold-cron); xong mỗi job này thì đánh giá lại cảnh báo.</li>
+ *   <li>sau mỗi lượt làm mới / đánh giá lại cảnh báo: sinh thông báo cảnh báo + mưa giờ đi làm; bản tin sáng hằng ngày
+ *       (app.notification.daily-summary-cron, mặc định 06:30).</li>
  * </ul>
  * Khi khởi động: ghi grid_points rồi chạy một lượt nạp bất đồng bộ (không chặn startup), bỏ qua nguồn có dữ liệu còn mới.
  * Mỗi lượt được giành qua {@link JobLockManager} theo khung slot của job (phải bằng chu kỳ cron), nên chạy nhiều instance cũng
@@ -49,20 +52,23 @@ public class WeatherScheduler implements ApplicationRunner {
     private final StormService storms;
     private final FloodService floods;
     private final GridService grid;
+    private final NotificationDispatchService notifications;
     private final AppProperties app;
     private final AppProperties.Weather props;
     private final TaskExecutor executor;
     private final JobLockManager jobLockManager;
 
     public WeatherScheduler(WeatherIngestionService ingestion, AdvisoryService advisories, MarineService marine,
-                            StormService storms, FloodService floods, GridService grid, AppProperties props,
-                            @Qualifier("weatherTaskExecutor") TaskExecutor executor, JobLockManager jobLockManager) {
+                            StormService storms, FloodService floods, GridService grid, NotificationDispatchService notifications,
+                            AppProperties props, @Qualifier("weatherTaskExecutor") TaskExecutor executor,
+                            JobLockManager jobLockManager) {
         this.ingestion = ingestion;
         this.advisories = advisories;
         this.marine = marine;
         this.storms = storms;
         this.floods = floods;
         this.grid = grid;
+        this.notifications = notifications;
         this.app = props;
         this.props = props.getWeather();
         this.executor = executor;
@@ -136,13 +142,23 @@ public class WeatherScheduler implements ApplicationRunner {
         runHazardJob(WeatherJobs.FLOOD_THRESHOLDS, app.getFlood().getThresholdSlot(), floods::runThresholdJob);
     }
 
+    /** Bản tin sáng (thông báo DAILY_SUMMARY): một lượt mỗi app.notification.daily-summary-slot trên mọi instance. */
+    @Scheduled(cron = "${app.notification.daily-summary-cron:0 30 6 * * *}", zone = "${app.weather.timezone:Asia/Ho_Chi_Minh}")
+    public void dailySummaryJob() {
+        if (props.isSchedulerEnabled() && jobLockManager.tryAcquire(WeatherJobs.NOTIFICATION_DAILY_SUMMARY,
+                app.getNotification().getDailySummarySlot(), Instant.now())) {
+            notifications.dispatchDailySummaries();
+        }
+    }
+
     /**
      * Giành lượt rồi chạy job dữ liệu nguy hiểm (biển, bão, lũ); chạy xong (kể cả không còn bão nào) thì đánh giá lại cảnh báo
-     * ngay, không chờ cache cảnh báo hết hạn.
+     * ngay, không chờ cache cảnh báo hết hạn, rồi sinh thông báo theo cảnh báo mới.
      */
     private void runHazardJob(String job, Duration slot, IntSupplier run) {
         if (props.isSchedulerEnabled() && jobLockManager.tryAcquire(job, slot, Instant.now()) && run.getAsInt() >= 0) {
             advisories.refresh();
+            notifications.dispatchAdvisories();
         }
     }
 
@@ -155,10 +171,11 @@ public class WeatherScheduler implements ApplicationRunner {
         }
     }
 
-    /** Giành lượt làm mới cảnh báo chứa {@code now} rồi lấy dự báo theo giờ 34 tỉnh từ service2. */
+    /** Giành lượt làm mới cảnh báo chứa {@code now}, lấy dự báo theo giờ 34 tỉnh từ service2 rồi sinh thông báo. */
     private void runAdvisorySlot(Instant now) {
-        if (jobLockManager.tryAcquire(WeatherJobs.ADVISORY_REFRESH, app.getAdvisory().getForecastSlot(), now)) {
-            advisories.runRefreshJob();
+        if (jobLockManager.tryAcquire(WeatherJobs.ADVISORY_REFRESH, app.getAdvisory().getForecastSlot(), now)
+                && advisories.runRefreshJob() >= 0) {
+            notifications.dispatchAdvisories();
         }
     }
 

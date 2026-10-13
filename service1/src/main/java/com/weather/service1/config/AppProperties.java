@@ -1,6 +1,9 @@
 package com.weather.service1.config;
 
 import com.weather.service1.constant.ApiPaths;
+import com.weather.service1.model.AdvisoryLevel;
+import com.weather.service1.model.NotificationScope;
+import com.weather.service1.model.NotificationType;
 import com.weather.service1.model.ThunderRisk;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -8,7 +11,9 @@ import lombok.NoArgsConstructor;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Cấu hình "app.*" của service1 (bản đồ, geocode, thời tiết, cache). Giá trị mặc định dùng được khi không có config server.
@@ -26,6 +31,7 @@ public class AppProperties {
     private MarineProps marine = new MarineProps();
     private StormProps storm = new StormProps();
     private FloodProps flood = new FloodProps();
+    private NotificationProps notification = new NotificationProps();
 
     @Data
     public static class Cache {
@@ -772,6 +778,87 @@ public class AppProperties {
                                     double referenceDischarge) {
             return new RiverStationProps(id, name, river, provinceCode, lat, lon, referenceDischarge);
         }
+    }
+
+    /**
+     * Thông báo trong ứng dụng (app.notification.*, /api/v1/notifications): sinh thông báo sau mỗi lượt làm mới cảnh báo (cảnh báo
+     * thời tiết, nắng nóng / rét, mưa giờ đi làm), bản tin sáng, thông báo hệ thống của quản trị viên; cài đặt mặc định của người
+     * dùng chưa lưu cài đặt.
+     */
+    @Data
+    public static class NotificationProps {
+        /** false: không sinh thông báo từ cảnh báo / mưa giờ đi làm / bản tin sáng (API đọc, cài đặt, broadcast vẫn chạy). */
+        private boolean dispatchEnabled = true;
+        /** Bản tin sáng (DAILY_SUMMARY) cho người bật loại này: mặc định 06:30 hằng ngày (giờ app.weather.timezone). */
+        private String dailySummaryCron = "0 30 6 * * *";
+        /** Độ dài một lượt bản tin sáng (khóa job_locks): PHẢI bằng chu kỳ của daily-summary-cron. */
+        private Duration dailySummarySlot = Duration.ofHours(24);
+        /**
+         * Giữ thông báo thêm chừng này sau khi hết hiệu lực: expiresAt = hết hiệu lực (cảnh báo: to, mưa giờ đi làm: hết khung giờ,
+         * bản tin sáng: hết ngày) + retention; TTL của notification_events và user_notifications.
+         */
+        private Duration retention = Duration.ofDays(7);
+        /** Chỉ báo cảnh báo bắt đầu trong khoảng này kể từ lúc sinh (cảnh báo xa hơn, vd. lũ ngày thứ 5, chờ lượt sau). */
+        private Duration advisoryLead = Duration.ofHours(48);
+        /** Mưa giờ đi làm (RAIN_ALERT): báo khung giờ bắt đầu trong khoảng này (kết luận RAIN của commute outlook). */
+        private Duration rainLead = Duration.ofHours(12);
+        /**
+         * Thông báo hệ thống (audience ALL) được tạo cho người dùng một cách lười khi lấy danh sách / đếm: chỉ sự kiện tạo sau
+         * lúc người dùng lưu cài đặt thông báo lần đầu hoặc trong khoảng này trước hiện tại.
+         */
+        private Duration systemLookback = Duration.ofDays(7);
+        /** Đường dẫn FE của thông báo theo tỉnh (cảnh báo, mưa giờ đi làm, bản tin sáng): link = forecast-link + mã tỉnh. */
+        private String forecastLink = "/forecast?region=";
+        /** size mặc định / tối đa của GET /api/v1/notifications và /broadcasts (lớn hơn max thì lấy max, nhỏ hơn 1 thì 1). */
+        private int defaultPageSize = 20;
+        private int maxPageSize = 100;
+        private BroadcastProps broadcast = new BroadcastProps();
+        private NotificationDefaults defaults = new NotificationDefaults();
+    }
+
+    /** Giới hạn thông báo hệ thống do quản trị viên gửi (POST /api/v1/notifications/broadcast). */
+    @Data
+    public static class BroadcastProps {
+        private int titleMaxLength = 200;
+        private int contentMaxLength = 2000;
+        /** link phải là đường dẫn trong FE (bắt đầu bằng "/", không có khoảng trắng), tối đa chừng này ký tự. */
+        private int linkMaxLength = 500;
+        /** Thời hạn hiển thị khi không gửi expiresInHours (giờ). */
+        private int defaultExpiresInHours = 72;
+        /** expiresInHours hợp lệ: 1 tới chừng này. */
+        private int maxExpiresInHours = 720;
+    }
+
+    /** Cài đặt thông báo mặc định của người dùng chưa lưu (từng trường; trường đã lưu ghi đè). */
+    @Data
+    public static class NotificationDefaults {
+        /** Bật / tắt tổng. */
+        private boolean enabled = true;
+        /** Bật / tắt từng loại; loại không khai báo coi như tắt. */
+        private Map<NotificationType, Boolean> types = defaultTypes();
+        /** FAVORITES: tỉnh yêu thích + vị trí mặc định; DEFAULT: chỉ vị trí mặc định. */
+        private NotificationScope scope = NotificationScope.FAVORITES;
+        /** Mức tối thiểu của cảnh báo (SEVERE_WEATHER, TEMPERATURE_ALERT) được báo. */
+        private AdvisoryLevel minLevel = AdvisoryLevel.WARNING;
+        private QuietHoursProps quietHours = new QuietHoursProps();
+
+        private static Map<NotificationType, Boolean> defaultTypes() {
+            Map<NotificationType, Boolean> m = new EnumMap<>(NotificationType.class);
+            m.put(NotificationType.SEVERE_WEATHER, true);
+            m.put(NotificationType.TEMPERATURE_ALERT, true);
+            m.put(NotificationType.RAIN_ALERT, true);
+            m.put(NotificationType.DAILY_SUMMARY, false);
+            m.put(NotificationType.SYSTEM, true);
+            return m;
+        }
+    }
+
+    /** Giờ yên lặng mặc định ("HH:mm", giờ app.weather.timezone; start &gt; end là khung qua nửa đêm). */
+    @Data
+    public static class QuietHoursProps {
+        private boolean enabled = false;
+        private String start = "22:00";
+        private String end = "06:00";
     }
 
     /** Executor "weatherTaskExecutor" chạy lượt nạp thời tiết khi khởi động (không chặn startup). */

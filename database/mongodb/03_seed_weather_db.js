@@ -5,7 +5,8 @@
  *
  * Idempotent: mọi bản ghi đều upsert theo _id, chạy lại không tạo trùng.
  * Ranh giới đọc từ data/provinces-34.geojson (đã sửa hình học để 2dsphere chấp nhận,
- * xem tools/repair_provinces.py).
+ * xem tools/repair_provinces.py). 34 tỉnh chỉ $set trường thuộc tính (tên, diện tích, dân số, trụ sở...), hình học chỉ ghi khi
+ * thêm mới; không đụng trường do service1 GeoSeeder ghi (fullName, region, sourceVersion, hình học đã cập nhật...).
  */
 const fs = require('fs');
 const path = require('path');
@@ -183,28 +184,34 @@ function computeBbox(geometry) {
 
 const fc = JSON.parse(fs.readFileSync(GEOJSON_PATH, 'utf8'));
 const effectiveFrom = new Date('2025-07-01T00:00:00Z');
+// updateOne (không replaceOne): bản ghi đã có (vd. service1 GeoSeeder đã ghi fullName, region, sourceVersion, hình học chuẩn) chỉ
+// được $set các trường thuộc tính dưới đây; hình học / cấp / cha chỉ đặt khi bản ghi chưa có ($setOnInsert).
 const provinceOps = fc.features.map(({ properties: p, geometry }) => {
   const merged = (p.sap_nhap || '').trim();
   const hq = (p.tru_so || '').trim();
   return {
-    replaceOne: {
+    updateOne: {
       filter: { _id: p.ma_tinh },
-      replacement: {
-        name: p.ten_tinh,
-        searchName: toSearchName(p.ten_tinh),
-        level: 'PROVINCE',
-        unitType: p.loai,
-        parentCode: null,
-        geometry,
-        centroid: { type: 'Point', coordinates: [p.lon, p.lat] },
-        bbox: computeBbox(geometry),
-        areaKm2: p.dien_tich_km2 ?? null,
-        population: p.dan_so ?? null,
-        headquarters: !hq || hq === 'Đang cập nhật' ? null : hq,
-        mergedFrom: !merged || merged.toLowerCase() === 'không sáp nhập'
-          ? [] : merged.split(',').map(s => s.trim()).filter(Boolean),
-        effectiveFrom,
-        source: 'weather_forecast_frontend/public/geo/vn-34-provinces.geojson'
+      update: {
+        $set: {
+          name: p.ten_tinh,
+          searchName: toSearchName(p.ten_tinh),
+          unitType: p.loai,
+          areaKm2: p.dien_tich_km2 ?? null,
+          population: p.dan_so ?? null,
+          headquarters: !hq || hq === 'Đang cập nhật' ? null : hq,
+          mergedFrom: !merged || merged.toLowerCase() === 'không sáp nhập'
+            ? [] : merged.split(',').map(s => s.trim()).filter(Boolean),
+          effectiveFrom,
+          source: 'weather_forecast_frontend/public/geo/vn-34-provinces.geojson'
+        },
+        $setOnInsert: {
+          level: 'PROVINCE',
+          parentCode: null,
+          geometry,
+          centroid: { type: 'Point', coordinates: [p.lon, p.lat] },
+          bbox: computeBbox(geometry)
+        }
       },
       upsert: true
     }

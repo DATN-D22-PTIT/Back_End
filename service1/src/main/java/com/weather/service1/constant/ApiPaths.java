@@ -33,6 +33,18 @@ public final class ApiPaths {
     /** Khung giờ đi làm / tan làm của người dùng, tương đối với {@link #GEO}. */
     public static final String GEO_FAVORITES_COMMUTE = GEO_FAVORITES + "/commute";
 
+    /** Thông báo của người dùng đăng nhập (gateway bắt buộc token): danh sách, đếm chưa đọc, đánh dấu đọc, xóa, cài đặt, broadcast. */
+    public static final String NOTIFICATIONS = "/api/v1/notifications";
+    /** Các đường dẫn con, tương đối với {@link #NOTIFICATIONS}. */
+    public static final String NOTIFICATIONS_UNREAD_COUNT = "/unread-count";
+    public static final String NOTIFICATIONS_READ = "/{id}/read";
+    public static final String NOTIFICATIONS_READ_ALL = "/read-all";
+    public static final String NOTIFICATIONS_ITEM = "/{id}";
+    public static final String NOTIFICATIONS_SETTINGS = "/settings";
+    /** Thông báo hệ thống (chỉ ADMIN): gửi / danh sách đã gửi. */
+    public static final String NOTIFICATIONS_BROADCAST = "/broadcast";
+    public static final String NOTIFICATIONS_BROADCASTS = "/broadcasts";
+
     /** Dự báo theo giờ của service2 (gọi qua Eureka bằng client/ForecastServiceClient). */
     public static final String SERVICE2_FORECAST_HOURLY = "/api/v1/forecast/hourly";
 

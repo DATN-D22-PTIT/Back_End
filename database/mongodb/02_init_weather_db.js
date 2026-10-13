@@ -596,9 +596,17 @@ define('export_jobs', schema(['requestedBy', 'status', 'format'], {
 
 // ======================= Người dùng: tùy chọn, vị trí, tìm kiếm =======================
 
+const SEVERITIES = ['INFO', 'WARNING', 'DANGER'];
+
 // _id = userId. Danh sách vùng theo dõi nhúng dạng mảng mã.
 // service1 (địa điểm yêu thích, PUT /api/v1/geo/favorites[/commute]) chỉ $set watchedRegionCodes (mã tỉnh), commuteWindows và
 // updatedAt; số khung giờ (1-3) và start < end do service kiểm tra.
+// service1 (PUT /api/v1/notifications/settings) $set notifications = phần chung của cài đặt thông báo: bật / tắt tổng, phạm vi
+// FAVORITES (tỉnh yêu thích + vị trí mặc định) | DEFAULT (chỉ vị trí mặc định), mức tối thiểu của cảnh báo, giờ yên lặng;
+// createdAt = lần lưu đầu (mốc nhận thông báo hệ thống), cùng lúc $set defaultRegionCode (vị trí mặc định người dùng chọn, null =
+// bỏ chọn). Bật / tắt từng loại nằm ở notification_settings. Chưa lưu thì service1
+// dùng mặc định app.notification.defaults (bật; SEVERE_WEATHER, TEMPERATURE_ALERT, RAIN_ALERT, SYSTEM bật, DAILY_SUMMARY tắt;
+// FAVORITES; WARNING; giờ yên lặng tắt 22:00-06:00).
 define('user_preferences', schema([], {
   _id: { bsonType: ['string', 'objectId'] },
   defaultRegionCode: STR_N,
@@ -614,6 +622,22 @@ define('user_preferences', schema([], {
       bsonType: 'object',
       required: ['start', 'end'],
       properties: { start: HHMM, end: HHMM }
+    }
+  },
+  notifications: {
+    bsonType: 'object',
+    properties: {
+      enabled: BOOL,
+      scope: enumOf(['FAVORITES', 'DEFAULT']),
+      minLevel: enumOf(SEVERITIES),
+      // Giờ địa phương; start > end là khung qua nửa đêm, start = end khi bật bị service từ chối.
+      quietHours: {
+        bsonType: 'object',
+        required: ['enabled', 'start', 'end'],
+        properties: { enabled: BOOL, start: HHMM, end: HHMM }
+      },
+      createdAt: DATE,
+      updatedAt: DATE
     }
   },
   updatedAt: DATE
@@ -659,9 +683,14 @@ define('user_search_histories', schema(['userId', 'query', 'searchedAt'], {
 
 // ======================= Thông báo =======================
 
+// service1 (/api/v1/notifications) là nơi ghi duy nhất của ba collection dưới đây. Loại: SEVERE_WEATHER (dông, mưa lớn, gió mạnh,
+// bão, lũ, biển động, băng giá, sương mù), TEMPERATURE_ALERT (nắng nóng, rét), RAIN_ALERT (mưa giờ đi làm), DAILY_SUMMARY (bản tin
+// sáng), SYSTEM (quản trị viên gửi); SIMULATION giữ chỗ. Hiện chỉ có kênh IN_APP (EMAIL / SMS / PUSH giữ chỗ).
 const NOTIFY_TYPES = ['SEVERE_WEATHER', 'RAIN_ALERT', 'TEMPERATURE_ALERT', 'DAILY_SUMMARY', 'SIMULATION', 'SYSTEM'];
 const CHANNELS = ['IN_APP', 'EMAIL', 'SMS', 'PUSH'];
 
+// Bật / tắt từng loại thông báo của người dùng: mỗi (userId, notificationType, channel IN_APP, regionCode null) một dòng, service1
+// ghi đủ 5 loại (trừ SIMULATION) khi người dùng lưu cài đặt; phần chung nằm ở user_preferences.notifications.
 define('notification_settings', schema(['userId', 'notificationType', 'channel', 'enabled'], {
   userId: STR,
   notificationType: enumOf(NOTIFY_TYPES),
@@ -674,31 +703,55 @@ define('notification_settings', schema(['userId', 'notificationType', 'channel',
   [{ userId: 1, notificationType: 1, channel: 1, regionCode: 1 }, { name: 'ux_notify_setting', unique: true }]
 ]);
 
+// Một sự kiện dùng chung cho nhiều người (vd. một cảnh báo của một tỉnh trong một ngày). dedupeKey (unique) chống trùng khi job
+// sinh lại: "ADVISORY:<loại cảnh báo>:<mã tỉnh>:<ngày bắt đầu yyyy-MM-dd>:<level>", "RAIN:<mã tỉnh>:<ngày>:<HH:mm-HH:mm>",
+// "DAILY:<mã tỉnh>:<ngày>", "SYSTEM:<uuid>". title / content lưu bản tiếng Việt; messageKey + params để service1 dịch lại theo
+// Accept-Language (khóa <messageKey>.title / .content; phần tử params là giá trị hoặc khóa lồng { key, args }); thông báo hệ thống
+// không có messageKey (trả nguyên văn). audience ALL (thông báo hệ thống: user_notifications tạo lười khi người dùng lấy danh sách /
+// đếm) | REGION (theo tỉnh regionCode). link = đường dẫn FE (vd. /forecast?region=01). expiresAt = hết hiệu lực + retention
+// (app.notification.retention, mặc định 7 ngày; thông báo hệ thống: createdAt + expiresInHours) -> TTL.
 define('notification_events', schema(['type', 'severity', 'title', 'createdAt'], {
   type: enumOf(NOTIFY_TYPES),
-  severity: enumOf(['INFO', 'WARNING', 'DANGER']),
+  severity: enumOf(SEVERITIES),
   title: { bsonType: 'string', minLength: 1 },
   content: STR_N,
+  messageKey: STR_N,
+  params: { bsonType: ['array', 'null'] },
   regionCode: STR_N,
+  audience: enumOf(['ALL', 'REGION'], true),
+  link: STR_N,
+  dedupeKey: STR_N,
+  // userId của quản trị viên gửi (SYSTEM); null với thông báo do hệ thống sinh.
+  createdBy: STR_N,
   relatedEntity: STR_N,
   relatedId: { bsonType: ['string', 'objectId', 'null'] },
   createdAt: DATE,
   expiresAt: DATE_N
 }), [
+  [{ dedupeKey: 1 }, { name: 'ux_events_dedupe', unique: true, partialFilterExpression: { dedupeKey: { $type: 'string' } } }],
+  [{ type: 1, audience: 1, createdAt: -1 }, { name: 'ix_events_type_time' }],
   [{ regionCode: 1, createdAt: -1 }, { name: 'ix_events_region_time' }],
   [{ expiresAt: 1 }, { name: 'ttl_events_expires', expireAfterSeconds: 0 }]
 ]);
 
+// Thông báo của từng người: (userId, eventId) unique. type, eventCreatedAt, expiresAt chép từ sự kiện (lọc / sắp danh sách không cần
+// join, TTL dọn cùng sự kiện). deleted = người dùng đã xóa khỏi danh sách (giữ bản ghi để job không tạo lại).
 define('user_notifications', schema(['userId', 'eventId', 'isRead'], {
   userId: STR,
   eventId: REF,
   channel: enumOf(CHANNELS, true),
+  type: enumOf(NOTIFY_TYPES, true),
   isRead: BOOL,
+  deleted: BOOL,
   deliveredAt: DATE,
-  readAt: DATE_N
+  readAt: DATE_N,
+  eventCreatedAt: DATE_N,
+  expiresAt: DATE_N
 }), [
   [{ userId: 1, eventId: 1 }, { name: 'ux_user_notification', unique: true }],
-  [{ userId: 1, isRead: 1, deliveredAt: -1 }, { name: 'ix_unread' }]
+  [{ userId: 1, isRead: 1, deliveredAt: -1 }, { name: 'ix_unread' }],
+  [{ userId: 1, eventCreatedAt: -1 }, { name: 'ix_user_notifications_list' }],
+  [{ expiresAt: 1 }, { name: 'ttl_user_notifications_expires', expireAfterSeconds: 0 }]
 ]);
 
 // ======================= Hệ thống: khóa job, nhật ký =======================

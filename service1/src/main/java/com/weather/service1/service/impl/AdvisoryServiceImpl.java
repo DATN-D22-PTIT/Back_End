@@ -17,6 +17,7 @@ import com.weather.service1.model.Advisory;
 import com.weather.service1.model.AdvisorySnapshot;
 import com.weather.service1.model.CommuteOutlook;
 import com.weather.service1.model.CommuteWindow;
+import com.weather.service1.model.DailyOutlook;
 import com.weather.service1.model.ForecastPoint;
 import com.weather.service1.model.ForecastSeries;
 import com.weather.service1.model.UserPreference;
@@ -129,6 +130,36 @@ public class AdvisoryServiceImpl implements AdvisoryService {
             }
         }));
         return out;
+    }
+
+    @Override
+    public Map<String, List<Advisory>> activeAdvisories() {
+        AdvisorySnapshot s = snapshot();
+        Instant now = Instant.now();
+        Map<String, List<Advisory>> out = new LinkedHashMap<>();
+        s.regions().forEach((code, list) -> {
+            List<Advisory> active = rules.finish(list, now);
+            if (!active.isEmpty()) {
+                out.put(code, active);
+            }
+        });
+        return out;
+    }
+
+    @Override
+    public List<CommuteOutlook> commuteOutlook(String regionCode, List<CommuteWindow> windows) {
+        Instant now = Instant.now();
+        return cachedSeries(regionCode).map(s -> rules.commute(window(s, now), windows, now)).orElse(List.of());
+    }
+
+    @Override
+    public Optional<DailyOutlook> dailyOutlook(String regionCode, LocalDate date) {
+        Optional<ForecastSeries> series = cachedSeries(regionCode).or(() -> fetch(regionCode));
+        if (series.isEmpty()) {
+            return Optional.empty();
+        }
+        List<Advisory> advisories = activeAdvisories().getOrDefault(regionCode, List.of());
+        return rules.daily(regionCode, series.get().points(), date, advisories);
     }
 
     @Override

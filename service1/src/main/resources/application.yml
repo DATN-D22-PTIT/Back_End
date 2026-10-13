@@ -22,7 +22,7 @@ spring:
   task:
     scheduling:
       pool:
-        # 7 job định kỳ (tỉnh, dự báo lưới, cảnh báo, biển, bão, lũ, ngưỡng lũ): 4 luồng để job dài không chặn job khác.
+        # 8 job định kỳ (tỉnh, dự báo lưới, cảnh báo, biển, bão, lũ, ngưỡng lũ, bản tin sáng): 4 luồng để job dài không chặn job khác.
         size: 4
 
 eureka:
@@ -406,3 +406,45 @@ app:
       - { id: se-san-ia-grai, name: "Ia Grai", river: "Sê San", province-code: "52", lat: 14.025, lon: 107.575, reference-discharge: 1049.8 }
       # Gốc 12.90,107.78 (Bản Đôn); ref 630.2
       - { id: srepok-buon-don, name: "Buôn Đôn", river: "Srêpốk", province-code: "66", lat: 12.975, lon: 107.625, reference-discharge: 630.2 }
+
+  # Thông báo (/api/v1/notifications, gateway bắt buộc token): sinh sau mỗi lượt làm mới cảnh báo (cảnh báo thời tiết, nắng nóng /
+  # rét, mưa giờ đi làm), bản tin sáng, thông báo hệ thống của ADMIN. Mặc định đầy đủ: AppProperties.NotificationProps.
+  notification:
+    # false: không sinh thông báo (API đọc / cài đặt / broadcast vẫn chạy).
+    dispatch-enabled: true
+    # Bản tin sáng cho người bật DAILY_SUMMARY; slot PHẢI bằng chu kỳ của cron.
+    daily-summary-cron: "0 30 6 * * *"
+    daily-summary-slot: 24h
+    # expiresAt = hết hiệu lực + retention (TTL của notification_events / user_notifications).
+    retention: 7d
+    # Chỉ báo cảnh báo bắt đầu trong khoảng này; mưa giờ đi làm: khung giờ bắt đầu trong rain-lead.
+    advisory-lead: 48h
+    rain-lead: 12h
+    # Thông báo hệ thống được nhận lười: tạo trong khoảng này (hoặc sau lần đầu người dùng lưu cài đặt).
+    system-lookback: 7d
+    # link của thông báo theo tỉnh = forecast-link + mã tỉnh.
+    forecast-link: "/forecast?region="
+    default-page-size: 20
+    max-page-size: 100
+    broadcast:
+      title-max-length: 200
+      content-max-length: 2000
+      link-max-length: 500
+      default-expires-in-hours: 72
+      max-expires-in-hours: 720
+    # Cài đặt mặc định của người dùng chưa lưu.
+    defaults:
+      enabled: true
+      types:
+        SEVERE_WEATHER: true
+        TEMPERATURE_ALERT: true
+        RAIN_ALERT: true
+        DAILY_SUMMARY: false
+        SYSTEM: true
+      # FAVORITES (tỉnh yêu thích + vị trí mặc định) | DEFAULT (chỉ vị trí mặc định)
+      scope: FAVORITES
+      min-level: WARNING
+      quiet-hours:
+        enabled: false
+        start: "22:00"
+        end: "06:00"
