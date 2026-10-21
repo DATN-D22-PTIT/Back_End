@@ -12,8 +12,10 @@ Lưu trữ MongoDB, cache phân tán Hazelcast, xác thực JWT qua api-gateway.
 | `config-service` | 8888 | Spring Cloud Config (native): cấu hình tập trung tại `src/main/resources/config/<service>/application.yml` |
 | `api-gateway` | 8080 | Cổng vào duy nhất `/api/v1/**`, kiểm tra JWT, CORS |
 | `authen-service` | 8084 | Đăng ký / đăng nhập (mật khẩu, OTP SMS, SSO Google/Microsoft), refresh token, quản trị người dùng, nhật ký thao tác |
-| `service1` | 8081 | Bản đồ & địa lý: ranh giới 34 tỉnh / 3.321 xã, tìm kiếm địa điểm, vị trí của tôi, 12 lớp thời tiết (hiện tại + 48 giờ dự báo), biển, bão, lũ sông, cảnh báo, chất lượng không khí, địa điểm yêu thích |
-| `service2` | 8082 | (chưa triển khai) – hướng dẫn cho người làm: [`service2/README.md`](service2/README.md) |
+| `service1` | 8081 | Bản đồ & địa lý: ranh giới 34 tỉnh / 3.321 xã, tìm kiếm địa điểm, vị trí của tôi, 12 lớp thời tiết (hiện tại + 48 giờ dự báo), biển, bão, lũ sông, cảnh báo, chất lượng không khí, địa điểm yêu thích, thông báo, tùy chọn cá nhân – [`service1/README.md`](service1/README.md) |
+| `service2` | 8082 | Dự báo theo vị trí (Module 2): theo giờ, 7–10 ngày, đối chiếu hôm qua, tìm kiếm / định vị, quan trắc (Open-Meteo Archive), lưu các bản dự báo đã phát hành (`forecast_archive`) cho huấn luyện AI – [`service2/README.md`](service2/README.md) |
+| `simulation-service` | 8085 | Mô phỏng what-if (Module 3: kịch bản, phiên, kết quả theo giờ, so sánh với thực đo) và Dữ liệu & AI (Module 5: dữ liệu đầu vào, tra cứu, xuất Excel, phiên bản model AI, nguồn dữ liệu) – [`simulation-service/README.md`](simulation-service/README.md) |
+| `ai-engine` | 8090 | Python FastAPI: nạp model AI đã triển khai (`ai_model_versions`) và phục vụ `/v1/simulate`, `/v1/forecast`; pipeline huấn luyện ERA5 trong `ai-engine/training/` – [`ai-engine/README.md`](ai-engine/README.md) |
 | `hazelcast-service` | 8083 / 5701 | Thành viên Hazelcast + API quản trị cache |
 | `commons` | – | Dùng chung: `dto/ApiResponse`, `exception/` (`AppException`, `GlobalExceptionHandler`), đa ngôn ngữ (`config/I18nConfig`, `config/I18nProperties`, `i18n/Messages`) |
 | `security-common` | – | JWT dùng chung: `jwt/` (`JwtTokenProvider`, `JwtAuthenticationFilter`), `config/` (`JwtProperties`, `JwtSecurityAutoConfiguration`) |
@@ -212,8 +214,8 @@ nay (khung đã kết thúc bị bỏ) và ngày mai: xác suất mưa lớn nh�
 | Endpoint | Ghi chú |
 |---|---|
 | `GET /api/v1/map/advisories` | `{ issuedAt, horizonHours, items: [{ regionCode, regionName, type, level, from, to, peakValue, unit, title }] }`: cảnh báo đang hiệu lực của 34 tỉnh, sắp theo `level` giảm dần rồi `from`; cache Hazelcast `advisories` (`app.advisory.cache-ttl`), job nạp xong làm mới ngay |
-| `GET /api/v1/map/advisories/{regionCode}?commute=07:00-09:00,17:00-19:00` | `{ regionCode, regionName, issuedAt, items, commute: [{ day (TODAY / TOMORROW), date, start, end, maxPrecipitationProbability, precipitationSum, verdict, message }] }`; tỉnh lạ → 404 `boundary.province.notFound`, `commute` sai → 400 `advisory.commute.invalid`; không có `commute` thì dùng khung đã lưu của X-User-Id (nếu có), không có nữa thì khung mặc định |
-| `GET /api/v1/geo/favorites` | Cần đăng nhập: X-User-Id do gateway gắn, thiếu → 401 `error.unauthorized`. `{ regions: [{ regionCode, regionName, weather: { temp, weatherCode, isDay, precipitationProbability }, advisories: [{ type, level, title }] }], commuteWindows: [{ start, end }] }` |
+| `GET /api/v1/map/advisories/{regionCode}?commute=07:00-09:00,17:00-19:00` | `{ regionCode, regionName, issuedAt, items, commute: [{ day (TODAY / TOMORROW), date, start, end, maxPrecipitationProbability, precipitationSum, verdict, message }] }`; tỉnh lạ → 404 `boundary.province.notFound`, `commute` sai → 400 `advisory.commute.invalid`; không có `commute` thì dùng khung đã lưu của người dùng đang đăng nhập (JWT, nếu có), không có nữa thì khung mặc định |
+| `GET /api/v1/geo/favorites` | Cần đăng nhập (access token), thiếu → 401 `error.unauthorized`. `{ regions: [{ regionCode, regionName, weather: { temp, weatherCode, isDay, precipitationProbability }, advisories: [{ type, level, title }] }], commuteWindows: [{ start, end }] }` |
 | `PUT /api/v1/geo/favorites` | Body `{ regionCodes: [...] }` (thay toàn bộ, bỏ mã trùng): mã tỉnh lạ → 400 `geo.favorites.region.invalid`, quá `app.geo.max-favorites` → 400 `geo.favorites.tooMany`; trả như GET |
 | `PUT /api/v1/geo/favorites/commute` | Body `{ windows: [{ start: "07:00", end: "09:00" }] }` (1 tới `app.advisory.commute.max-windows` khung, start < end, sai → 400 `advisory.commute.invalid`); trả như GET |
 
@@ -312,10 +314,10 @@ Nguồn & job (tham số ở `AppProperties.MarineProps` / `StormProps` / `Flood
 
 ### service1: thông báo
 
-Route gateway `/api/v1/notifications/**` → service1, **không** nằm trong `gateway.security.public-paths`: bắt buộc access token,
-gateway gắn `X-User-Id` / `X-User-Roles` (`USER,ADMIN`, nối bằng dấu phẩy); service1 vẫn kiểm tra (thiếu `X-User-Id` → 401
-`error.unauthorized`, broadcast không phải ADMIN → 403 `error.forbidden`). Người dùng chỉ được biết qua `X-User-Id`; danh sách
-người nhận lấy từ dữ liệu của service1 (`user_preferences`, `user_location_contexts`), không gọi authen-service.
+Route gateway `/api/v1/notifications/**` → service1, **không** nằm trong `gateway.security.public-paths`: bắt buộc access token;
+service1 tự kiểm tra JWT (security-common, xem "Xác thực trong từng service"): thiếu / sai token → 401 `error.unauthorized`,
+broadcast không phải ADMIN → 403 `error.forbidden`. Người dùng chỉ được biết qua `sub` của token; danh sách người nhận lấy từ dữ
+liệu của service1 (`user_preferences`, `user_location_contexts`), không gọi authen-service.
 
 Lớp: `NotificationController` → `NotificationService` (đọc / đánh dấu / xóa, nhận lười thông báo hệ thống),
 `NotificationSettingsService`, `NotificationBroadcastService`, `NotificationDispatchService` (sinh thông báo) (+ `impl/`);
@@ -447,9 +449,34 @@ hỏng nghiệp vụ**): `LOGIN` (thành công / thất bại, `after.method` = 
 trị đầu của `X-Forwarded-For` do gateway gắn (không có thì địa chỉ kết nối), User-Agent cắt còn `app.audit.max-user-agent-length`.
 TTL `ttl_audit_created` = `app.audit.retention` (180d; đổi giá trị thì khởi động lại, `MongoIndexInitializer` chỉnh TTL bằng `collMod`).
 
+### Xác thực trong từng service
+
+Mọi service nghiệp vụ (authen-service, service1, service2, hazelcast-service, simulation-service) **tự kiểm tra access token**
+bằng security-common (`JwtAuthenticationFilter`, cùng `JWT_SECRET`), không tin header `X-User-Id` / `X-User-Roles` do client gửi:
+gọi thẳng vào cổng của service mà không có token hợp lệ thì chỉ là khách. Gateway chuyển nguyên header `Authorization`.
+
+| Đường dẫn | Service | Quyền |
+|---|---|---|
+| `/api/v1/map/**`, `/api/v1/geo/**` (trừ favorites), `/api/v1/locations/**` (trừ recent), `/api/v1/forecast/**` | service1, service2 | Khách được; có token thì nhận diện người dùng |
+| `/api/v1/notifications/**`, `/api/v1/geo/favorites/**`, `/api/v1/preferences`, `/api/v1/locations/recent/**` | service1, service2 | Đăng nhập |
+| `/api/v1/notifications/broadcast(s)`, `/api/v1/cache/maps/**` | service1, hazelcast-service | ADMIN |
+| `/api/v1/auth/me/**` (`/me`, `/me/audit-logs`), `/api/v1/auth/admin/**` | authen-service | Đăng nhập / ADMIN (kiểm tra cả DB) |
+| `/api/v1/simulation/**`, `/api/v1/data/**` (đọc) | simulation-service | RESEARCHER hoặc ADMIN |
+| `/api/v1/data/models/**`, `/api/v1/data/sources/**` (ghi) | simulation-service | ADMIN |
+| `/internal/jobs/**` (service1, service2) | service1, service2 | ADMIN; gateway **không** định tuyến, chỉ simulation-service gọi qua Eureka (chuyển tiếp token của admin) |
+
+Endpoint mới cho người dùng:
+
+| Endpoint | Ghi chú |
+|---|---|
+| `GET` / `PUT /api/v1/preferences` (service1) | UC6.4: đơn vị nhiệt / gió, ngôn ngữ, giao diện, vị trí mặc định (`defaultRegionCode`) lưu theo tài khoản (`user_preferences`); `PUT` cập nhật từng phần; chi tiết [`service1/README.md`](service1/README.md) |
+| `GET /api/v1/auth/me/audit-logs?action=&from=&to=&page=&size=` (authen-service) | UC6.6: nhật ký thao tác của chính người dùng (cùng định dạng với `/auth/admin/audit-logs`) |
+| `GET /internal/jobs`, `POST /internal/jobs/{sourceCode}/run` (service1, service2) | Đồng bộ ngay một nguồn dữ liệu (Dữ liệu & AI → Nguồn dữ liệu): service1 `OPEN_METEO`, `OPEN_METEO_MARINE`, `OPEN_METEO_FLOOD`, `GDACS`; service2 `OPEN_METEO_ARCHIVE`. 202 `{ sourceCode, started }` (`started=false` khi vừa chạy trong `app.jobs.manual-cooldown`). Nguồn `INACTIVE` thì job định kỳ bỏ qua |
+
 ### Mã lỗi xác thực (token)
 
-Quy ước chung cho gateway và các service tự kiểm tra token (authen-service, service2):
+Quy ước chung cho gateway và các service tự kiểm tra token (authen-service, service1, service2, hazelcast-service,
+simulation-service):
 
 | Trường hợp | HTTP | `code` |
 |---|---|---|
@@ -494,16 +521,61 @@ Quy ước chung cho gateway và các service tự kiểm tra token (authen-serv
 
 | Biến | Dùng ở | Ý nghĩa |
 |---|---|---|
-| `CONFIG_SERVER_URL`, `EUREKA_URL` | api-gateway, authen-service, hazelcast-service, service1 | Config server, Eureka |
-| `AUTH_MONGODB_URI`, `WEATHER_MONGODB_URI` | authen-service, service1 | MongoDB `weather_auth_db`, `weather_db` |
+| `CONFIG_SERVER_URL`, `EUREKA_URL` | api-gateway, authen-service, hazelcast-service, service1, service2, simulation-service | Config server, Eureka |
+| `AUTH_MONGODB_URI`, `WEATHER_MONGODB_URI` | authen-service; service1, service2, simulation-service, ai-engine | MongoDB `weather_auth_db`, `weather_db` |
 | `FRONTEND_URL` | authen-service | URL cụ thể của FE để redirect sau SSO |
 | `CORS_ALLOWED_ORIGIN_PATTERNS` | api-gateway | Origin được gọi API (mẫu, hỗ trợ cổng `[*]`) |
-| `JWT_SECRET` | authen-service, api-gateway | Khóa ký JWT (tối thiểu 32 byte), giống nhau ở authen-service (ký) và api-gateway (kiểm tra); hazelcast-service không đọc JWT mà tin header `X-User-Roles` do gateway gắn |
-| `GOOGLE_*`, `MICROSOFT_*` | authen-service | Client SSO |
+| `JWT_SECRET` | authen-service, api-gateway, service1, service2, hazelcast-service, simulation-service | Khóa ký JWT (tối thiểu 32 byte), giống nhau ở mọi service: authen-service ký, các service còn lại kiểm tra |
+| `AI_ENGINE_URL`, `AI_ENGINE_API_KEY` | simulation-service (ai-engine đọc `AI_ENGINE_API_KEY`) | Địa chỉ ai-engine (mặc định `http://localhost:8090`); khóa API tùy chọn (để trống = tắt) |
+| `GOOGLE_*`, `MICROSOFT_*` | authen-service | Client SSO (cách tạo và đặt: mục "Đăng nhập Google (SSO)" bên dưới) |
 | `SMS_PROVIDER`, `TWILIO_*` | authen-service | Gửi OTP (`console` / `twilio`) |
 | `HZ_CLUSTER_NAME`, `HZ_MEMBERS`, `HZ_PORT` | hazelcast-service (member), service1 (client) | Cụm Hazelcast |
 | `HZ_INSTANCE_NAME`, `HZ_PUBLIC_ADDRESS` | hazelcast-service | Tên instance, địa chỉ quảng bá cho client |
 | `HAZELCAST_ENABLED`, `PHOTON_ENABLED`, `NOMINATIM_ENABLED`, `WEATHER_SCHEDULER_ENABLED`, `NOMINATIM_USER_AGENT` | service1 | Bật / tắt cache cụm, nguồn geocode, mọi job nạp dữ liệu (thời tiết, biển, bão, lũ); User-Agent gọi nguồn ngoài |
+
+### Đăng nhập Google (SSO)
+
+Code đã có sẵn (authen-service, Spring OAuth2 Login); chỉ cần **cấu hình**. Chưa cấu hình thì `GET /api/v1/auth/providers` trả
+Google `enabled: false` và nút Google trên trang đăng nhập bị vô hiệu hóa.
+
+**1. Google Cloud Console** (https://console.cloud.google.com, mục *Google Auth Platform*):
+
+| Mục | Việc cần làm |
+|---|---|
+| **Audience** | *User type* = **External**. *Publishing status* = **Testing**: chỉ Gmail trong **Test users** đăng nhập được (thêm Gmail của nhóm, giảng viên); hoặc **Publish app** để mọi Gmail đăng nhập (scope `openid` / `email` / `profile` không cần Google xét duyệt) |
+| **Branding** | Điền *App name*, *User support email* |
+| **Clients → Create client** | *Application type* = **Web application**; *Authorized redirect URIs* = `http://localhost:8080/api/v1/auth/login/oauth2/code/google`. Chép **Client ID** và **Client secret** ngay (secret chỉ hiện một lần lúc tạo; mất thì vào client → *Add secret*) |
+
+**2. Biến môi trường của authen-service** (mỗi máy chạy backend tự đặt; **không** ghi vào code, `application.yml` hay
+`.run/*.run.xml` vì các file này được commit). Windows (PowerShell / CMD), đặt một lần cho tài khoản người dùng:
+
+```
+setx GOOGLE_CLIENT_ID "<client-id>.apps.googleusercontent.com"
+setx GOOGLE_CLIENT_SECRET "GOCSPX-<secret>"
+setx FRONTEND_URL "http://localhost:5174"
+```
+
+- `FRONTEND_URL` phải đúng cổng đang chạy frontend (mặc định `npm run dev` là 5173; nhóm đang chạy `--port 5174`). Sai cổng thì
+  đăng nhập Google xong bị chuyển về trang không mở được.
+- Đóng hẳn rồi mở lại IntelliJ / terminal để nhận biến mới, rồi khởi động lại authen-service. Linux / macOS: `export ...`
+  trong `~/.bashrc` / `~/.zshrc`, hoặc file `.env` (xem trên).
+- Kiểm tra: `GET http://localhost:8080/api/v1/auth/providers` thấy `google` có `"enabled": true`.
+- Client ID / secret gửi riêng cho thành viên nhóm (không đưa lên repo, nhóm chat chung). Secret lộ thì tạo secret mới
+  (*Add secret*), đặt lại `GOOGLE_CLIENT_SECRET` rồi tắt secret cũ.
+
+**3. Hoạt động**: bấm Google → Google → `.../login/oauth2/code/google` → authen-service chuyển về
+`<FRONTEND_URL>/oauth2/callback#access_token=...` (token nằm ở fragment, không lên server / log).
+- Gmail chưa có tài khoản → tạo tài khoản mới vai trò `USER`; trùng email với tài khoản đã có → liên kết vào tài khoản đó;
+  tài khoản `LOCKED` → 403 `auth.account.locked`. Mỗi máy dùng MongoDB riêng nên tài khoản tạo ở máy nào chỉ có ở máy đó.
+- Redirect URI là `localhost` nên dùng chung được cho mọi máy dev. Lên môi trường thật: thêm redirect URI theo domain thật
+  (`https://<domain>/api/v1/auth/login/oauth2/code/google`), đặt `FRONTEND_URL`, `CORS_ALLOWED_ORIGIN_PATTERNS` theo domain đó.
+- **App mobile chưa hỗ trợ** đăng nhập Google: luồng hiện tại là chuyển hướng trình duyệt về web. Mobile cần thêm endpoint nhận
+  Google ID token (vd. `POST /api/v1/auth/oauth2/google/token`) và OAuth client loại Android / iOS; trước mắt mobile dùng đăng nhập
+  mật khẩu / OTP.
+
+Microsoft làm tương tự: Microsoft Entra → *App registrations* ("Any Entra ID tenant + personal Microsoft accounts"), platform
+Web, redirect URI `http://localhost:8080/api/v1/auth/login/oauth2/code/microsoft`, biến `MICROSOFT_CLIENT_ID` /
+`MICROSOFT_CLIENT_SECRET`.
 
 ## Chạy
 
@@ -514,13 +586,16 @@ script trong `database/mongodb`).
 mvn clean install            # build + chạy test toàn bộ module
 ```
 
-Khởi động theo thứ tự (mỗi service chờ service trước sẵn sàng):
-`service-registry` → `config-service` → `hazelcast-service` → `authen-service` → `service1` → `api-gateway`
+Khởi động theo thứ tự (mỗi service chờ service trước sẵn sàng; IntelliJ: các cấu hình trong `.run/`, đã đặt
+`-Djava.net.preferIPv4Stack=true`):
+`service-registry` → `config-service` → `hazelcast-service` → `authen-service` → `service2` → `service1` →
+`simulation-service` → `api-gateway`, rồi `ai-engine` (Python, không bắt buộc: thiếu thì nút Chạy mô phỏng báo ai-engine chưa chạy)
 
 ```bash
 java -jar service-registry/target/service-registry-1.0.0.jar
 java -jar config-service/target/config-service-1.0.0.jar
 # ... tương tự cho các service còn lại
+cd ai-engine && .venv/Scripts/python -m app      # Linux/macOS: .venv/bin/python -m app (cài đặt: ai-engine/README.md)
 ```
 
 Frontend gọi qua gateway: `http://localhost:8080/api/v1`.

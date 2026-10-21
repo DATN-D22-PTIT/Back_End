@@ -173,12 +173,16 @@ define('legacy_boundaries', schema(['code', 'name', 'level'], {
   [{ mergedIntoCode: 1 }, { name: 'ix_legacy_merged' }]
 ]);
 
+// Vùng khí hậu (UC3.2): _id = mã vùng KTTV (B1..B4, N1..N3), regionCodes = mã các tỉnh thành viên (theo tỉnh lỵ, mỗi tỉnh đúng
+// một vùng). simulation-service seed khi khởi động nếu collection rỗng (classpath:seed/climate-zones.json, giống
+// 03_seed_weather_db.js). geometry để null (FE tô màu các tỉnh thành viên).
 define('meteorological_zones', schema(['name'], {
   _id: STR,
   name: STR,
   geometry: { ...AREA, bsonType: ['object', 'null'] },
   description: STR_N,
-  regionCodes: STR_ARR
+  regionCodes: STR_ARR,
+  updatedAt: DATE_N
 }), [
   [{ geometry: '2dsphere' }, { name: 'geo_zones_geometry' }],
   [{ regionCodes: 1 }, { name: 'ix_zones_regions' }]
@@ -224,19 +228,26 @@ define('weather_data_sources', schema(['name', 'type', 'connectionMethod', 'stat
   updatedAt: DATE
 }));
 
+// Phiên bản model AI (UC5.4, simulation-service /api/v1/data/models; ai-engine nạp mọi bản DEPLOYED, artifactPath = thư mục
+// chứa model.json). Mỗi purpose tối đa một bản DEPLOYED: triển khai bản mới -> bản DEPLOYED cũ cùng purpose chuyển RETIRED.
+// metrics / trainingInfo: object tự do (RMSE, MAE..., epochs, dữ liệu huấn luyện...).
 define('ai_model_versions', schema(['name', 'version', 'purpose', 'status'], {
   name: STR,
   version: STR,
   purpose: enumOf(['FORECAST', 'SIMULATION', 'NOWCAST']),
   status: enumOf(['DRAFT', 'TRAINING', 'TESTING', 'DEPLOYED', 'RETIRED']),
+  framework: STR_N,
   metrics: OBJ_N,
+  trainingInfo: OBJ_N,
   artifactPath: STR_N,
   changelog: STR_N,
   deployedAt: DATE_N,
   createdBy: STR_N,
-  createdAt: DATE
+  createdAt: DATE,
+  updatedAt: DATE_N
 }), [
-  [{ name: 1, version: 1 }, { name: 'ux_models_name_version', unique: true }]
+  [{ name: 1, version: 1 }, { name: 'ux_models_name_version', unique: true }],
+  [{ purpose: 1, status: 1 }, { name: 'ix_models_purpose_status' }]
 ]);
 
 define('raw_weather_ingestions', schema(['sourceCode', 'dataType', 'collectedAt', 'status'], {
@@ -300,14 +311,17 @@ define('grid_points', schema(['location'], {
   [{ regionCode: 1 }, { name: 'ix_grid_region' }]
 ]);
 
-// Time-series, tự xóa sau 30 ngày. MongoDB không cho gắn validator vào time-series nên không có $jsonSchema.
+// Time-series, tự xóa sau 365 ngày (service1 app.retention.weather-grid-data; dữ liệu huấn luyện AI nên giữ dài). MongoDB không
+// cho gắn validator vào time-series nên không có $jsonSchema.
+// Ước lượng: 139 điểm lưới × 8 lượt/ngày (job 3 giờ) × 365 ngày ≈ 406 nghìn bản ghi × ~230 byte BSON ≈ 93 MB/năm (trên đĩa
+// nhỏ hơn nhiều nhờ nén time-series) - dưới ngân sách ~1 GB/năm kể cả khi tăng lên mỗi giờ (~280 MB/năm).
 // { observedAt: date, meta: { gridId: "<lat>,<lon>", sourceCode }, metrics: { temp, cloudCover, windSpeed, ... } }
 // service1 ghi giá trị giờ hiện tại của dự báo lưới (job 3 giờ, observedAt = đầu giờ).
 define('weather_grid_data', null, [
   [{ 'meta.gridId': 1, observedAt: -1 }, { name: 'ix_grid_data_point_time' }]
 ], {
   timeseries: { timeField: 'observedAt', metaField: 'meta', granularity: 'minutes' },
-  expireAfterSeconds: 2592000
+  expireAfterSeconds: 31536000
 });
 
 // Dự báo 48 giờ theo giờ của điểm lưới (pointId = "<lat>,<lon>", kind GRID) và 34 điểm tỉnh (pointId = mã tỉnh, kind
@@ -499,6 +513,32 @@ define('daily_forecasts',
     [{ regionCode: 1, forecastDate: 1, issuedAt: -1 }, { name: 'ix_daily_latest' }]
   ]);
 
+// Lưu trữ dự báo cho huấn luyện / đánh giá AI (service2 ghi): mỗi lượt nạp Open-Meteo thành công của một TỈNH ghi một document
+// (regionCode, issuedAt) trước khi lượt cũ bị xóa khỏi hourly_forecasts. series.<chỉ số>[i] = giá trị tại startTime + i giờ
+// (i < leadHours ≤ app.forecast.archive.max-lead-hours, mặc định 72), thiếu -> null; đơn vị như hourly_forecasts.metrics.
+// Giữ vĩnh viễn; TTL ttl_archive_created (theo createdAt) chỉ do service2 tạo khi cấu hình app.forecast.archive.retention.
+const SERIES = { bsonType: 'array', items: { bsonType: NUM_N } };
+define('forecast_archive', schema(
+  ['regionCode', 'issuedAt', 'sourceType', 'startTime', 'stepHours', 'leadHours', 'series', 'createdAt'], {
+    regionCode: { bsonType: 'string', pattern: '^[0-9]{2}$' },
+    issuedAt: DATE,
+    sourceType: enumOf(['AI_MODEL', 'EXTERNAL_API']),
+    sourceCode: STR_N,
+    startTime: DATE,
+    stepHours: { bsonType: ['int', 'long'], minimum: 1 },
+    leadHours: { bsonType: ['int', 'long'], minimum: 1 },
+    series: {
+      bsonType: 'object',
+      properties: Object.fromEntries(['temp', 'humidity', 'precipitation', 'windSpeed', 'pressure', 'cloudCover', 'dewPoint',
+        'windDirection', 'windGusts', 'weatherCode'].map(k => [k, SERIES]))
+    },
+    metricsVersion: METRICS_VERSION,
+    createdAt: DATE
+  }), [
+  [{ regionCode: 1, issuedAt: 1 }, { name: 'ux_archive_region_issue', unique: true }],
+  [{ regionCode: 1, startTime: 1 }, { name: 'ix_archive_region_start' }]
+]);
+
 // Time-series, giữ lâu dài (dùng để đánh giá mô phỏng, huấn luyện mô hình). Không có validator (như trên).
 // { observedAt: date, meta: { regionCode, granularity: "HOURLY"|"DAILY", sourceCode }, metrics: {...}, metricsVersion: int }
 // (metricsVersion 2 = pressure là áp suất mực nước biển; thiếu = phiên bản 1, pressure là áp suất bề mặt).
@@ -509,16 +549,24 @@ define('observed_weather_history', null, [
 });
 
 // ======================= Mô phỏng =======================
+// simulation-service (/api/v1/simulation/**) là nơi ghi duy nhất của bốn collection dưới đây; index do MongoIndexInitializer
+// của simulation-service tạo cùng tên. Tham chiếu (scenarioId, sessionId, modelVersionId) lưu dạng chuỗi hex.
 
+// Kịch bản (UC3.1, UC3.6). areaType PROVINCE (targetRegionCode) | ZONE (targetZoneCode) | CUSTOM (customAreas: polygon tự vẽ,
+// affectedRegionCodes = tỉnh giao polygon theo $geoIntersects trên administrative_boundaries). regionCodes = các tỉnh kịch
+// bản bao phủ. period = [start, end), hours = số giờ (start làm tròn đầu giờ). adjustedParams: khóa tham số
+// (temperature, humidity, precipitation, windSpeed, pressure, cloudCover) -> giá trị (DELTA / PERCENT theo app.simulation.params).
 define('simulation_scenarios', schema(['name', 'createdBy', 'status'], {
   name: { bsonType: 'string', minLength: 1 },
   description: STR_N,
   createdBy: STR,
+  areaType: enumOf(['PROVINCE', 'ZONE', 'CUSTOM'], true),
   targetZoneCode: STR_N,
   targetRegionCode: STR_N,
+  regionCodes: STR_ARR,
   period: {
     bsonType: ['object', 'null'],
-    properties: { start: DATE, end: DATE }
+    properties: { start: DATE, end: DATE, hours: { bsonType: ['int', 'long', 'null'], minimum: 1 } }
   },
   adjustedParams: OBJ_N,
   baseline: OBJ_N,
@@ -544,31 +592,60 @@ define('simulation_scenarios', schema(['name', 'createdBy', 'status'], {
   [{ 'customAreas.polygon': '2dsphere' }, { name: 'geo_scenarios_areas' }]
 ]);
 
+// Một lần chạy (UC3.4). Ảnh chụp kịch bản lúc chạy (scenarioName, regionCodes, periodStart / periodEnd, adjustedParams,
+// areaAdjustments) và model (modelName, modelVersion) để kết quả ổn định khi kịch bản / model đổi sau đó. progress 0-100.
+// FAILED: errorCode = khóa i18n, errorMessage = chi tiết kỹ thuật. evaluation = tóm tắt lần đánh giá gần nhất (UC3.5):
+// { evaluatedAt, hoursEvaluated, hoursTotal, regions, metrics: [{metricType, mae, rmse, bias, n}], byRegion: [...] }.
 define('simulation_sessions', schema(['scenarioId', 'runBy', 'status'], {
   scenarioId: REF,
+  scenarioName: STR_N,
   runBy: STR,
   modelVersionId: REF_N,
+  modelName: STR_N,
+  modelVersion: STR_N,
   status: enumOf(['QUEUED', 'RUNNING', 'COMPLETED', 'FAILED', 'CANCELLED']),
+  progress: { bsonType: ['int', 'long', 'null'], minimum: 0, maximum: 100 },
   forecastHours: { bsonType: ['int', 'long', 'null'], minimum: 1 },
   note: STR_N,
+  regionCodes: STR_ARR,
+  periodStart: DATE_N,
+  periodEnd: DATE_N,
+  adjustedParams: OBJ_N,
+  areaAdjustments: {
+    bsonType: 'array',
+    items: { bsonType: 'object', properties: { name: STR_N, regionCodes: STR_ARR, params: OBJ_N } }
+  },
+  errorCode: STR_N,
   errorMessage: STR_N,
+  evaluation: OBJ_N,
   createdAt: DATE,
   startedAt: DATE_N,
   finishedAt: DATE_N
 }), [
   [{ scenarioId: 1, createdAt: -1 }, { name: 'ix_sessions_scenario' }],
-  [{ runBy: 1, createdAt: -1 }, { name: 'ix_sessions_runby' }]
+  [{ runBy: 1, createdAt: -1 }, { name: 'ix_sessions_runby' }],
+  [{ status: 1, createdAt: 1 }, { name: 'ix_sessions_status' }],
+  [{ modelVersionId: 1 }, { name: 'ix_sessions_model' }]
 ]);
 
+// Kết quả của một tỉnh tại một giờ: predictedMetrics (ai-engine) và baselineMetrics / baselineSource (FORECAST |
+// FORECAST_ARCHIVE | OBSERVED | null) = baseline đã gửi engine trong lần chạy. Sáu chỉ số: temp, humidity, precipitation,
+// windSpeed (m/s), pressure, cloudCover.
 define('simulation_results', schema(['sessionId', 'regionCode', 'forecastHour', 'predictedMetrics'], {
   sessionId: REF,
   regionCode: STR,
   forecastHour: DATE,
-  predictedMetrics: METRICS
+  predictedMetrics: METRICS,
+  baselineMetrics: { ...METRICS, bsonType: ['object', 'null'] },
+  baselineSource: enumOf(['FORECAST', 'FORECAST_ARCHIVE', 'OBSERVED'], true),
+  createdAt: DATE_N
 }), [
-  [{ sessionId: 1, forecastHour: 1, regionCode: 1 }, { name: 'ux_sim_results', unique: true }]
+  [{ sessionId: 1, forecastHour: 1, regionCode: 1 }, { name: 'ux_sim_results', unique: true }],
+  [{ sessionId: 1, regionCode: 1, forecastHour: 1 }, { name: 'ix_sim_results_region' }]
 ]);
 
+// Cặp dự đoán / quan trắc (observed_weather_history HOURLY) của một chỉ số; error = predictedValue − actualValue. Đánh giá
+// lại thì xóa và ghi lại toàn bộ của phiên.
 define('simulation_evaluations', schema(['sessionId', 'regionCode', 'evalTime', 'metricType'], {
   sessionId: REF,
   regionCode: STR,
@@ -576,22 +653,37 @@ define('simulation_evaluations', schema(['sessionId', 'regionCode', 'evalTime', 
   metricType: STR,
   predictedValue: { bsonType: NUM_N },
   actualValue: { bsonType: NUM_N },
-  error: { bsonType: NUM_N }
+  error: { bsonType: NUM_N },
+  createdAt: DATE_N
 }), [
   [{ sessionId: 1, regionCode: 1, evalTime: 1, metricType: 1 }, { name: 'ux_sim_eval', unique: true }]
 ]);
 
+// Yêu cầu xuất Excel (UC5.3, simulation-service /api/v1/data/exports). dataset OBSERVATIONS | INGESTIONS |
+// SIMULATION_RESULTS; filterCriteria = { dataset, regionCodes, from, to, metrics, sessionId }; locale = ngôn ngữ tiêu đề cột
+// (Accept-Language lúc tạo). File .xlsx ở app.exports.dir; COMPLETED quá expiresAt (app.exports.retention) -> xóa file, EXPIRED.
 define('export_jobs', schema(['requestedBy', 'status', 'format'], {
   requestedBy: STR,
+  requestedByName: STR_N,
   status: enumOf(['PENDING', 'RUNNING', 'COMPLETED', 'FAILED', 'EXPIRED']),
   format: enumOf(['XLSX', 'CSV']),
+  dataset: enumOf(['OBSERVATIONS', 'INGESTIONS', 'SIMULATION_RESULTS'], true),
   filterCriteria: OBJ_N,
+  locale: STR_N,
   resultFilePath: STR_N,
+  fileName: STR_N,
+  fileSize: { bsonType: NUM_N },
+  rowCount: { bsonType: NUM_N },
+  truncated: { bsonType: ['bool', 'null'] },
+  errorCode: STR_N,
   errorMessage: STR_N,
   createdAt: DATE,
-  finishedAt: DATE_N
+  startedAt: DATE_N,
+  finishedAt: DATE_N,
+  expiresAt: DATE_N
 }), [
-  [{ requestedBy: 1, createdAt: -1 }, { name: 'ix_export_owner' }]
+  [{ requestedBy: 1, createdAt: -1 }, { name: 'ix_export_owner' }],
+  [{ status: 1, expiresAt: 1 }, { name: 'ix_export_status_expires' }]
 ]);
 
 // ======================= Người dùng: tùy chọn, vị trí, tìm kiếm =======================

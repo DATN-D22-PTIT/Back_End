@@ -1,5 +1,5 @@
 /*
- * Dữ liệu ban đầu cho weather_db: nguồn dữ liệu, 12 lớp bản đồ, 34 tỉnh/thành (ranh giới sau 01/07/2025).
+ * Dữ liệu ban đầu cho weather_db: nguồn dữ liệu, 12 lớp bản đồ, 34 tỉnh/thành (ranh giới sau 01/07/2025), 7 vùng khí hậu.
  *   mongosh "mongodb://localhost:27017" --file database/mongodb/03_seed_weather_db.js
  * Chạy sau 02_init_weather_db.js. Đổi tên DB bằng biến môi trường WF_DB.
  *
@@ -222,9 +222,68 @@ if (provinceOps.length !== 34) {
 }
 const provinceResult = target.administrative_boundaries.bulkWrite(provinceOps, { ordered: false });
 
+// ---------- 7 vùng khí hậu (meteorological_zones, UC3.2) ----------
+// Phân vùng khí hậu của KTTV: B1-B4 (miền Bắc), N1-N3 (miền Nam). Tỉnh thuộc vùng theo tỉnh lỵ; mỗi tỉnh trong 34 tỉnh đúng một
+// vùng. Mã tỉnh tra theo tên trong data/provinces-34.geojson. simulation-service cũng seed cùng nội dung khi khởi động nếu
+// collection rỗng (simulation-service/src/main/resources/seed/climate-zones.json) - sửa ở đây thì sửa cả file đó.
+// geometry để null (FE tô màu các tỉnh thành viên).
+const zones = [
+  { _id: 'B1', name: 'Tây Bắc', label: 'Tây Bắc Bộ', provinces: ['Lai Châu', 'Điện Biên', 'Sơn La', 'Lào Cai'] },
+  {
+    _id: 'B2', name: 'Đông Bắc', label: 'Đông Bắc Bộ',
+    provinces: ['Tuyên Quang', 'Cao Bằng', 'Lạng Sơn', 'Thái Nguyên', 'Phú Thọ', 'Bắc Ninh', 'Quảng Ninh']
+  },
+  { _id: 'B3', name: 'Đồng bằng Bắc Bộ', label: 'Đồng bằng Bắc Bộ', provinces: ['Hà Nội', 'Hải Phòng', 'Hưng Yên', 'Ninh Bình'] },
+  {
+    _id: 'B4', name: 'Bắc Trung Bộ', label: 'Bắc Trung Bộ',
+    provinces: ['Thanh Hóa', 'Nghệ An', 'Hà Tĩnh', 'Quảng Trị', 'Huế']
+  },
+  { _id: 'N1', name: 'Nam Trung Bộ', label: 'Nam Trung Bộ', provinces: ['Đà Nẵng', 'Quảng Ngãi', 'Gia Lai', 'Khánh Hòa'] },
+  { _id: 'N2', name: 'Tây Nguyên', label: 'Tây Nguyên', provinces: ['Đắk Lắk', 'Lâm Đồng'] },
+  {
+    _id: 'N3', name: 'Nam Bộ', label: 'Nam Bộ',
+    provinces: ['TP. Hồ Chí Minh', 'Đồng Nai', 'Tây Ninh', 'Cần Thơ', 'Vĩnh Long', 'Đồng Tháp', 'Cà Mau', 'An Giang']
+  }
+];
+const codeByName = Object.fromEntries(fc.features.map(({ properties: p }) => [p.ten_tinh, p.ma_tinh]));
+const zoneOfProvince = {};
+const zoneOps = zones.map(z => {
+  const regionCodes = z.provinces.map(n => {
+    const code = codeByName[n];
+    if (!code) {
+      throw new Error(`Vùng ${z._id}: không tìm thấy tỉnh "${n}" trong ${GEOJSON_PATH}`);
+    }
+    if (zoneOfProvince[code]) {
+      throw new Error(`Tỉnh ${n} (${code}) thuộc cả vùng ${zoneOfProvince[code]} và ${z._id}`);
+    }
+    zoneOfProvince[code] = z._id;
+    return code;
+  }).sort();
+  return {
+    updateOne: {
+      filter: { _id: z._id },
+      update: {
+        $set: {
+          name: z.name,
+          description: `Vùng khí hậu ${z.label} (${z._id}): ${z.provinces.join(', ')}`,
+          regionCodes,
+          updatedAt: now
+        },
+        $setOnInsert: { geometry: null }
+      },
+      upsert: true
+    }
+  };
+});
+if (Object.keys(zoneOfProvince).length !== 34) {
+  throw new Error(`Vùng khí hậu phủ ${Object.keys(zoneOfProvince).length} tỉnh, cần đúng 34`);
+}
+const zoneResult = target.meteorological_zones.bulkWrite(zoneOps, { ordered: false });
+
 // ---------- Tóm tắt ----------
 const fmt = r => `upserted ${r.upsertedCount}, matched ${r.matchedCount}, modified ${r.modifiedCount}`;
 print(`\n== seed ${DB_NAME} ==`);
 print(`  weather_data_sources      ${fmt(sourceResult)}  (tổng ${target.weather_data_sources.countDocuments()})`);
 print(`  weather_layer_configs     ${fmt(layerResult)}  (tổng ${target.weather_layer_configs.countDocuments()})`);
-print(`  administrative_boundaries ${fmt(provinceResult)}  (tổng tỉnh ${target.administrative_boundaries.countDocuments({ level: 'PROVINCE' })})\n`);
+print(`  administrative_boundaries ${fmt(provinceResult)}  (tổng tỉnh ${target.administrative_boundaries.countDocuments({ level: 'PROVINCE' })})`);
+print(`  meteorological_zones      ${fmt(zoneResult)}  (tổng ${target.meteorological_zones.countDocuments()})\n`);
