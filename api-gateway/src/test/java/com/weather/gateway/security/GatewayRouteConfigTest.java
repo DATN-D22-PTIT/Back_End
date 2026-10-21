@@ -9,10 +9,12 @@ import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.core.env.PropertySource;
 import org.springframework.core.env.StandardEnvironment;
@@ -37,7 +39,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Cấu hình route / đường dẫn public thật của gateway (config-service/src/main/resources/config/api-gateway/application.yml, bản
  * duy nhất khai báo route; application.yml của module chỉ import config server): /api/v1/notifications/** đi tới service1 và
- * KHÔNG public (bắt buộc access token, gateway gắn X-User-Id / X-User-Roles).
+ * KHÔNG public (bắt buộc access token, gateway gắn X-User-Id / X-User-Roles). GatewaySecurityProperties được Spring bind thật từ
+ * file cấu hình (bắt lỗi binding chỉ lộ ra khi khởi động gateway).
  */
 class GatewayRouteConfigTest {
 
@@ -47,31 +50,46 @@ class GatewayRouteConfigTest {
     private static final String NOTIFICATIONS = "/api/v1/notifications/**";
 
     private static Binder binder;
+    private static GatewaySecurityProperties security;
     private static JwtAuthGlobalFilter filter;
 
     @BeforeAll
     static void load() throws IOException {
+        List<PropertySource<?>> sources = new YamlPropertySourceLoader().load("api-gateway", new FileSystemResource(CONFIG));
         StandardEnvironment env = new StandardEnvironment();
-        for (PropertySource<?> ps : new YamlPropertySourceLoader().load("api-gateway", new FileSystemResource(CONFIG))) {
-            env.getPropertySources().addLast(ps);
-        }
+        sources.forEach(env.getPropertySources()::addLast);
         binder = new Binder(ConfigurationPropertySources.get(env));
-        filter = new JwtAuthGlobalFilter(new GatewaySecurityProperties(publicPaths()), SECRET, ISSUER,
+        new ApplicationContextRunner()
+                .withInitializer(ctx -> sources.forEach(ctx.getEnvironment().getPropertySources()::addLast))
+                .withUserConfiguration(SecurityPropertiesConfig.class)
+                .run(ctx -> {
+                    assertThat(ctx).hasNotFailed();
+                    security = ctx.getBean(GatewaySecurityProperties.class);
+                });
+        filter = new JwtAuthGlobalFilter(security, SECRET, ISSUER,
                 new GatewayMessages(GatewayI18nConfig.createMessageSource(), new GatewayI18nProperties("vi", List.of("vi", "en"))));
     }
 
     @Test
     void notificationsRouteGoesToService1() {
-        List<String> matches = new ArrayList<>();
-        for (int i = 0; binder.bind("spring.cloud.gateway.routes[" + i + "].id", String.class).isBound(); i++) {
-            String uri = binder.bind("spring.cloud.gateway.routes[" + i + "].uri", String.class).orElse("");
-            List<String> predicates = binder.bind("spring.cloud.gateway.routes[" + i + "].predicates",
-                    Bindable.listOf(String.class)).orElse(List.of());
-            if (predicates.contains("Path=" + NOTIFICATIONS)) {
-                matches.add(uri);
-            }
+        assertThat(routeUris(NOTIFICATIONS)).containsExactly("lb://SERVICE1");
+    }
+
+    @Test
+    void protectedRoutesGoToTheirServices() {
+        assertThat(routeUris("/api/v1/preferences/**")).containsExactly("lb://SERVICE1");
+        assertThat(routeUris("/api/v1/simulation/**")).containsExactly("lb://SIMULATION-SERVICE");
+        assertThat(routeUris("/api/v1/data/**")).containsExactly("lb://SIMULATION-SERVICE");
+        AntPathMatcher matcher = new AntPathMatcher();
+        for (String path : List.of("/api/v1/preferences", "/api/v1/simulation/scenarios", "/api/v1/data/models")) {
+            assertThat(security.publicPaths()).noneMatch(p -> matcher.match(p, path));
         }
-        assertThat(matches).containsExactly("lb://SERVICE1");
+    }
+
+    @Test
+    void securityPropertiesBindFromConfig() {
+        assertThat(security.publicPaths()).contains("/api/v1/auth/**", "/api/v1/map/**", "/api/v1/forecast/**");
+        assertThat(security.selfAuthenticatedPaths()).containsExactly("/api/v1/auth/**");
     }
 
     @Test
@@ -79,7 +97,7 @@ class GatewayRouteConfigTest {
         AntPathMatcher matcher = new AntPathMatcher();
         for (String path : List.of("/api/v1/notifications", "/api/v1/notifications/unread-count",
                 "/api/v1/notifications/broadcast", "/api/v1/notifications/settings")) {
-            assertThat(publicPaths()).noneMatch(p -> matcher.match(p, path));
+            assertThat(security.publicPaths()).noneMatch(p -> matcher.match(p, path));
         }
     }
 
@@ -104,8 +122,17 @@ class GatewayRouteConfigTest {
         assertThat(admin.forwarded.getHeaders().get("X-User-Roles")).containsExactly("USER,ADMIN");
     }
 
-    private static List<String> publicPaths() {
-        return binder.bind("gateway.security.public-paths", Bindable.listOf(String.class)).orElse(List.of());
+    private static List<String> routeUris(String pathPattern) {
+        List<String> matches = new ArrayList<>();
+        for (int i = 0; binder.bind("spring.cloud.gateway.routes[" + i + "].id", String.class).isBound(); i++) {
+            String uri = binder.bind("spring.cloud.gateway.routes[" + i + "].uri", String.class).orElse("");
+            List<String> predicates = binder.bind("spring.cloud.gateway.routes[" + i + "].predicates",
+                    Bindable.listOf(String.class)).orElse(List.of());
+            if (predicates.contains("Path=" + pathPattern)) {
+                matches.add(uri);
+            }
+        }
+        return matches;
     }
 
     private static Result run(MockServerHttpRequest.BaseBuilder<?> request) {
@@ -134,5 +161,9 @@ class GatewayRouteConfigTest {
     }
 
     private record Result(ServerHttpRequest forwarded, HttpStatus status) {
+    }
+
+    @EnableConfigurationProperties(GatewaySecurityProperties.class)
+    static class SecurityPropertiesConfig {
     }
 }

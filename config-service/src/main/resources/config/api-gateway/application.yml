@@ -16,8 +16,9 @@ spring:
               - http://127.0.0.1:[*]
             allowed-methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
             allowed-headers: ["*"]
-            # service1 trả X-Session-Id (khách lưu vị trí) và ETag (ranh giới GeoJSON).
-            exposed-headers: [X-Session-Id, ETag]
+            # service1 trả X-Session-Id (khách lưu vị trí) và ETag (ranh giới GeoJSON); simulation-service trả Content-Disposition
+            # (tên file Excel khi tải bản xuất dữ liệu).
+            exposed-headers: [X-Session-Id, ETag, Content-Disposition]
             allow-credentials: true
             max-age: 3600
       default-filters:
@@ -38,14 +39,11 @@ spring:
           uri: lb://SERVICE1
           predicates:
             - Path=/api/v1/notifications/**
-        - id: service1
+        # service1: tùy chọn cá nhân (UC6.4: đơn vị đo, ngôn ngữ, giao diện, vị trí mặc định). Bắt buộc access token.
+        - id: service1-preferences
           uri: lb://SERVICE1
           predicates:
-            - Path=/api/v1/service1/**
-        - id: service2
-          uri: lb://SERVICE2
-          predicates:
-            - Path=/api/v1/service2/**
+            - Path=/api/v1/preferences/**
         # service2: dự báo thời tiết theo vị trí (Module 2) - theo đúng path của tài liệu BA.
         - id: service2-locations
           uri: lb://SERVICE2
@@ -63,6 +61,16 @@ spring:
           uri: lb://HAZELCAST-SERVICE
           predicates:
             - Path=/api/v1/cache/**
+        # simulation-service: mô phỏng what-if (Module 3) + quản lý dữ liệu & model AI (Module 5). Bắt buộc access token;
+        # service tự phân quyền RESEARCHER / ADMIN.
+        - id: simulation-service-simulation
+          uri: lb://SIMULATION-SERVICE
+          predicates:
+            - Path=/api/v1/simulation/**
+        - id: simulation-service-data
+          uri: lb://SIMULATION-SERVICE
+          predicates:
+            - Path=/api/v1/data/**
 
 eureka:
   client:
@@ -85,7 +93,7 @@ gateway:
       # service2: public (tùy chọn token) - /locations/recent bắt buộc đăng nhập, service2 tự kiểm tra.
       - /api/v1/locations/**
       - /api/v1/forecast/**
-      - /api/v1/*/public/**
+      - /api/v1/cache/health
       - /actuator/health
     # Đường dẫn public mà service tự kiểm tra token (authen-service: /me, /logout-all...): gateway không trả 403 token hết hạn,
     # để đăng nhập / làm mới token vẫn chạy khi client còn giữ access token cũ.
