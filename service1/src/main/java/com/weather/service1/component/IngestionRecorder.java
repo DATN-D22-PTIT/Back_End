@@ -1,5 +1,6 @@
 package com.weather.service1.component;
 
+import com.weather.service1.constant.DataSourceStatus;
 import com.weather.service1.model.RawWeatherIngestion;
 import com.weather.service1.model.WeatherDataSource;
 import com.weather.service1.repository.RawWeatherIngestionRepository;
@@ -48,10 +49,13 @@ public class IngestionRecorder {
         }
     }
 
-    /** Cập nhật trạng thái nguồn sau một lượt (ACTIVE + lastSyncAt khi thành công, ERROR khi lỗi); chưa có bản ghi thì tạo. */
+    /**
+     * Cập nhật trạng thái nguồn sau một lượt (ACTIVE + lastSyncAt khi thành công, ERROR khi lỗi; nguồn INACTIVE giữ nguyên
+     * trạng thái); chưa có bản ghi thì tạo.
+     */
     public void markSource(WeatherDataSource onInsert, boolean ok) {
         try {
-            dataSourceRepository.updateSyncStatus(onInsert, ok ? "ACTIVE" : "ERROR", ok, Instant.now());
+            dataSourceRepository.updateSyncStatus(onInsert, ok ? DataSourceStatus.ACTIVE : DataSourceStatus.ERROR, ok, Instant.now());
         } catch (RuntimeException e) {
             log.warn("Không cập nhật được weather_data_sources {}: {}", onInsert.getId(), e.getMessage());
         }

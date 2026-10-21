@@ -45,12 +45,11 @@ Member không giải tuần tự value (API quản trị không đọc value), n
 | DELETE | `/api/v1/cache/maps/{name}` | ADMIN - xóa toàn bộ map |
 | DELETE | `/api/v1/cache/maps/{name}/{key}` | ADMIN - xóa một key |
 
-Quyền ADMIN kiểm tra qua header `X-User-Roles` (gateway gắn sau khi xác thực JWT, dạng `USER,ADMIN`).
-Không có quyền -> 403 dạng `ApiResponse`. Port 8083 không nên mở ra ngoài vì header này chỉ đáng tin khi đi qua gateway.
+Quyền ADMIN lấy từ access token (`Authorization: Bearer ...`, service tự giải mã bằng `security-common`, cùng `JWT_SECRET` /
+issuer với authen-service); header `X-User-Id` / `X-User-Roles` do client gửi bị bỏ qua. Lỗi dạng `ApiResponse`: thiếu / sai
+token -> 401 `error.unauthorized`, token hết hạn -> 403 `auth.token.expired`, không phải ADMIN -> 403 `error.forbidden`.
+`/api/v1/cache/health` và actuator public (gateway cũng để `/api/v1/cache/health` trong `public-paths`).
 Actuator: `/actuator/health` có component `hazelcast`.
-
-Lưu ý: gateway hiện chưa khai báo `/api/v1/cache/health` trong `gateway.security.public-paths`,
-nên khi gọi qua gateway endpoint này vẫn cần access token. Thêm vào nếu muốn public thật sự.
 
 ## Chạy
 

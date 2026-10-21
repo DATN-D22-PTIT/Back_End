@@ -34,6 +34,11 @@ management:
     hazelcast:
       enabled: false
 
+# Giải mã access token (security-common): cùng khóa / issuer với authen-service và api-gateway.
+jwt:
+  secret: ${JWT_SECRET:WEATHER_FORECAST_SECRET_KEY_CHANGE_ME_2026_AT_LEAST_32_BYTES}
+  issuer: weather-forecast-authen
+
 app:
   cache:
     hazelcast-enabled: ${HAZELCAST_ENABLED:true}
@@ -421,3 +426,19 @@ app:
         enabled: false
         start: "22:00"
         end: "06:00"
+  # Job đồng bộ chạy tay qua /internal/jobs/{sourceCode}/run (chỉ ADMIN, simulation-service gọi): mỗi nguồn một lượt chạy tay
+  # trong manual-cooldown trên mọi instance (khóa job_locks "<job>:MANUAL").
+  jobs:
+    manual-cooldown: 2m
+  # Thời gian giữ dữ liệu (TTL) các collection service1 tạo index; đổi giá trị thì MongoIndexInitializer cập nhật TTL (collMod)
+  # khi khởi động. Khớp database/mongodb/02_init_weather_db.js.
+  retention:
+    # Time-series giá trị giờ hiện tại của lưới (dữ liệu huấn luyện AI): 139 điểm × 8 lượt/ngày × 365 ngày ≈ 406 nghìn bản ghi
+    # × ~230 byte ≈ 93 MB/năm (trước nén) - dưới ngân sách ~1 GB/năm.
+    weather-grid-data: 365d
+    user-location-contexts: 30d
+    job-locks: 2d
+    weather-grid-forecast: 1d
+    marine-forecasts: 2d
+    tropical-cyclones: 60d
+    river-discharge: 7d

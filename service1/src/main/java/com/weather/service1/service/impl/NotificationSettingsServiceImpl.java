@@ -17,7 +17,7 @@ import com.weather.service1.repository.NotificationSettingRepository;
 import com.weather.service1.repository.UserPreferenceRepository;
 import com.weather.service1.service.NotificationSettingsService;
 import com.weather.service1.util.CommuteWindowUtils;
-import com.weather.service1.util.UserHeaderUtils;
+import com.weather.service1.util.CurrentUserUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -46,12 +46,12 @@ public class NotificationSettingsServiceImpl implements NotificationSettingsServ
 
     @Override
     public NotificationSettingsResponse get(String userId) {
-        return notificationMapper.toSettings(effective(UserHeaderUtils.requireUser(userId)));
+        return notificationMapper.toSettings(effective(CurrentUserUtils.requireUser(userId)));
     }
 
     @Override
     public NotificationSettingsResponse save(String userId, NotificationSettingsRequest request) {
-        String uid = UserHeaderUtils.requireUser(userId);
+        String uid = CurrentUserUtils.requireUser(userId);
         Map<NotificationType, Boolean> requested = parseTypes(request.types());
         NotificationSettingsRequest.QuietHours q = request.quietHours();
         if (Boolean.TRUE.equals(q.enabled()) && q.start().equals(q.end())) {

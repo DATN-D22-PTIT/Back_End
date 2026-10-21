@@ -2,7 +2,7 @@ package com.weather.service1.service.impl;
 
 import com.weather.commons.exception.AppException;
 import com.weather.service1.config.AppProperties;
-import com.weather.service1.constant.UserHeaders;
+import com.weather.service1.constant.Roles;
 import com.weather.service1.dto.request.BroadcastRequest;
 import com.weather.service1.dto.response.BroadcastListResponse;
 import com.weather.service1.dto.response.BroadcastResponse;
@@ -13,8 +13,8 @@ import com.weather.service1.model.NotificationEvent;
 import com.weather.service1.model.NotificationType;
 import com.weather.service1.repository.NotificationEventRepository;
 import com.weather.service1.service.NotificationBroadcastService;
+import com.weather.service1.util.CurrentUserUtils;
 import com.weather.service1.util.PagingUtils;
-import com.weather.service1.util.UserHeaderUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -25,6 +25,7 @@ import org.springframework.stereotype.Service;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Collection;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -46,8 +47,8 @@ public class NotificationBroadcastServiceImpl implements NotificationBroadcastSe
     private final AppProperties props;
 
     @Override
-    public BroadcastResponse send(String userId, String roles, BroadcastRequest request) {
-        String uid = UserHeaderUtils.requireRole(userId, roles, UserHeaders.ROLE_ADMIN);
+    public BroadcastResponse send(String userId, Collection<String> roles, BroadcastRequest request) {
+        String uid = CurrentUserUtils.requireRole(userId, roles, Roles.ADMIN);
         AppProperties.BroadcastProps b = props.getNotification().getBroadcast();
         String title = request.title().trim();
         String content = request.content().trim();
@@ -84,8 +85,8 @@ public class NotificationBroadcastServiceImpl implements NotificationBroadcastSe
     }
 
     @Override
-    public BroadcastListResponse list(String userId, String roles, Integer page, Integer size) {
-        UserHeaderUtils.requireRole(userId, roles, UserHeaders.ROLE_ADMIN);
+    public BroadcastListResponse list(String userId, Collection<String> roles, Integer page, Integer size) {
+        CurrentUserUtils.requireRole(userId, roles, Roles.ADMIN);
         int p = PagingUtils.page(page);
         int s = PagingUtils.size(size, props.getNotification().getDefaultPageSize(), props.getNotification().getMaxPageSize());
         Page<NotificationEvent> result = eventRepository.findByTypeAndAudience(NotificationType.SYSTEM, NotificationAudience.ALL,

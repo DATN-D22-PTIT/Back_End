@@ -32,6 +32,8 @@ public class AppProperties {
     private StormProps storm = new StormProps();
     private FloodProps flood = new FloodProps();
     private NotificationProps notification = new NotificationProps();
+    private JobsProps jobs = new JobsProps();
+    private RetentionProps retention = new RetentionProps();
 
     @Data
     public static class Cache {
@@ -859,6 +861,41 @@ public class AppProperties {
         private boolean enabled = false;
         private String start = "22:00";
         private String end = "06:00";
+    }
+
+    /**
+     * Job đồng bộ chạy tay qua /internal/jobs/{sourceCode}/run (app.jobs.*): mỗi nguồn chỉ nhận một lượt chạy tay trong
+     * manual-cooldown trên mọi instance (khóa job_locks "&lt;job&gt;:MANUAL"), lượt chạy dùng executor weatherTaskExecutor.
+     */
+    @Data
+    public static class JobsProps {
+        private Duration manualCooldown = Duration.ofMinutes(2);
+    }
+
+    /**
+     * Thời gian giữ dữ liệu (TTL) của các collection service1 tạo index (app.retention.*); đổi giá trị thì
+     * MongoIndexInitializer cập nhật TTL (collMod) khi khởi động. Phải khớp database/mongodb/02_init_weather_db.js.
+     */
+    @Data
+    public static class RetentionProps {
+        /**
+         * weather_grid_data (time-series, giá trị giờ hiện tại của lưới, dữ liệu huấn luyện AI). Ước lượng: 139 điểm lưới ×
+         * 8 lượt/ngày (job 3 giờ) × 365 ngày ≈ 406 nghìn bản ghi × ~230 byte BSON ≈ 93 MB/năm (trên đĩa nhỏ hơn nhờ nén
+         * time-series), dưới ngân sách ~1 GB/năm kể cả khi job chạy mỗi giờ (~280 MB/năm) -> mặc định giữ 365 ngày.
+         */
+        private Duration weatherGridData = Duration.ofDays(365);
+        /** user_location_contexts: vị trí gần nhất của người dùng / khách (theo updatedAt). */
+        private Duration userLocationContexts = Duration.ofDays(30);
+        /** job_locks: khóa lượt chạy job (theo createdAt). */
+        private Duration jobLocks = Duration.ofDays(2);
+        /** weather_grid_forecast: giờ dự báo đã qua (theo time). */
+        private Duration weatherGridForecast = Duration.ofDays(1);
+        /** marine_forecasts: theo issuedAt. */
+        private Duration marineForecasts = Duration.ofDays(2);
+        /** tropical_cyclones: theo updatedAt (vị trí mới nhất). */
+        private Duration tropicalCyclones = Duration.ofDays(60);
+        /** river_discharge: theo issuedAt. */
+        private Duration riverDischarge = Duration.ofDays(7);
     }
 
     /** Executor "weatherTaskExecutor" chạy lượt nạp thời tiết khi khởi động (không chặn startup). */

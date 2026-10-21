@@ -15,9 +15,9 @@ import java.util.List;
 
 /**
  * Tùy chọn của người dùng (collection user_preferences, _id = userId dạng chuỗi hex của weather_auth_db.users._id).
- * service1 chỉ ghi watchedRegionCodes (địa điểm yêu thích), commuteWindows, notifications (phần chung của cài đặt thông báo),
- * defaultRegionCode (vị trí mặc định, lưu cùng cài đặt thông báo) và updatedAt bằng $set; các trường còn lại do nơi khác quản lý,
- * service1 không ghi.
+ * service1 ghi bằng $set: watchedRegionCodes (địa điểm yêu thích), commuteWindows, notifications (phần chung của cài đặt thông
+ * báo), defaultRegionCode (vị trí mặc định, lưu cùng cài đặt thông báo hoặc qua /api/v1/preferences), tempUnit / windUnit /
+ * language / themeMode (tùy chọn cá nhân UC6.4) và updatedAt.
  */
 @Document(collection = MongoCollections.USER_PREFERENCES)
 @Getter

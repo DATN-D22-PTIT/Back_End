@@ -11,6 +11,7 @@ import org.springframework.data.mongodb.core.query.Update;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 import static org.springframework.data.mongodb.core.query.Query.query;
@@ -35,6 +36,16 @@ public class UserPreferenceRepositoryCustomImpl implements UserPreferenceReposit
                                            Instant updatedAt) {
         return update(userId, new Update().set("notifications", notifications).set("defaultRegionCode", defaultRegionCode)
                 .set("updatedAt", updatedAt));
+    }
+
+    @Override
+    public UserPreference setPersonal(String userId, Map<String, String> fields, Instant updatedAt) {
+        Update update = new Update().set("updatedAt", updatedAt);
+        fields.forEach(update::set);
+        Query q = query(where("_id").is(userId));
+        q.fields().include("defaultRegionCode", "tempUnit", "windUnit", "language", "themeMode", "updatedAt");
+        return mongoTemplate.findAndModify(q, update, FindAndModifyOptions.options().upsert(true).returnNew(true),
+                UserPreference.class);
     }
 
     private UserPreference setField(String userId, String field, Object value, Instant updatedAt) {

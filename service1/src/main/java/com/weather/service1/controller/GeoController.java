@@ -10,9 +10,12 @@ import com.weather.service1.dto.response.SearchResponse;
 import com.weather.service1.service.LocationContextService;
 import com.weather.service1.service.ReverseGeocodeService;
 import com.weather.service1.service.SearchService;
+import com.weather.service1.util.CurrentUserUtils;
+import com.weather.security.jwt.JwtUserPrincipal;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -23,14 +26,13 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Tìm kiếm địa điểm, reverse geocode và lưu vị trí người dùng.
- * X-User-Id do gateway gắn khi request có access token hợp lệ (đường dẫn public vẫn cho khách dùng).
+ * Người dùng lấy từ access token khi request có token hợp lệ (token tùy chọn: đường dẫn public vẫn cho khách dùng).
  */
 @RestController
 @RequestMapping(ApiPaths.GEO)
 @RequiredArgsConstructor
 public class GeoController {
 
-    public static final String HEADER_USER_ID = UserHeaders.USER_ID;
     public static final String HEADER_SESSION_ID = UserHeaders.SESSION_ID;
 
     private final SearchService searchService;
@@ -63,12 +65,13 @@ public class GeoController {
         return ApiResponse.ok(reverseService.reverse(lat, lon));
     }
 
-    /** Lưu vị trí hiện tại (user đăng nhập theo X-User-Id, khách theo X-Session-Id; thiếu thì cấp mới qua header phản hồi). */
+    /** Lưu vị trí hiện tại (user đăng nhập theo access token, khách theo X-Session-Id; thiếu thì cấp mới qua header phản hồi). */
     @PostMapping("/my-location")
     public ApiResponse<ReverseGeocodeResponse> myLocation(@Valid @RequestBody MyLocationRequest request,
-                                                          @RequestHeader(value = HEADER_USER_ID, required = false) String userId,
+                                                          @AuthenticationPrincipal JwtUserPrincipal user,
                                                           @RequestHeader(value = HEADER_SESSION_ID, required = false) String sessionId,
                                                           HttpServletResponse response) {
+        String userId = CurrentUserUtils.userId(user);
         String sid = locationService.resolveSessionId(userId, sessionId);
         if (sid != null) {
             response.setHeader(HEADER_SESSION_ID, sid);

@@ -355,13 +355,13 @@ class GeoApiTest extends AbstractIntegrationTest {
     void myLocationPersistsLatestPerUser() throws Exception {
         String body = "{\"lat\":21.0287,\"lon\":105.8522,\"accuracy\":12.5,\"source\":\"GPS\"}";
         mvc.perform(post("/api/v1/geo/my-location").contentType(MediaType.APPLICATION_JSON).content(body)
-                        .header("X-User-Id", "65f000000000000000000001"))
+                        .header(AUTHORIZATION, bearer("65f000000000000000000001")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.province.code").value("01"))
                 .andExpect(jsonPath("$.data.commune.code").value("00070"));
         mvc.perform(post("/api/v1/geo/my-location").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"lat\":10.7725,\"lon\":106.6981}")
-                        .header("X-User-Id", "65f000000000000000000001"))
+                        .header(AUTHORIZATION, bearer("65f000000000000000000001")))
                 .andExpect(status().isOk());
         var coll = mongo.getCollection("user_location_contexts");
         assertThat(coll.countDocuments(new Document("userId", "65f000000000000000000001"))).isEqualTo(1);

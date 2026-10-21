@@ -10,12 +10,13 @@ import com.weather.service1.model.QuietHours;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalTime;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Giờ yên lặng (cả khung qua nửa đêm), vai trò trong X-User-Roles, ánh xạ loại cảnh báo -> loại thông báo. */
+/** Giờ yên lặng (cả khung qua nửa đêm), vai trò trong access token, ánh xạ loại cảnh báo -> loại thông báo. */
 class NotificationSupportTest {
 
     @Test
@@ -44,16 +45,16 @@ class NotificationSupportTest {
 
     @Test
     void rolesHeader() {
-        assertThat(UserHeaderUtils.hasRole("USER,ADMIN", "ADMIN")).isTrue();
-        assertThat(UserHeaderUtils.hasRole(" user , role_admin ", "ADMIN")).isTrue();
-        assertThat(UserHeaderUtils.hasRole("USER,ADMINISTRATOR", "ADMIN")).isFalse();
-        assertThat(UserHeaderUtils.hasRole("", "ADMIN")).isFalse();
-        assertThat(UserHeaderUtils.hasRole(null, "ADMIN")).isFalse();
-        assertThatThrownBy(() -> UserHeaderUtils.requireRole("u1", "USER", "ADMIN"))
+        assertThat(CurrentUserUtils.hasRole(List.of("USER", "ADMIN"), "ADMIN")).isTrue();
+        assertThat(CurrentUserUtils.hasRole(List.of(" user ", " role_admin "), "ADMIN")).isTrue();
+        assertThat(CurrentUserUtils.hasRole(List.of("USER", "ADMINISTRATOR"), "ADMIN")).isFalse();
+        assertThat(CurrentUserUtils.hasRole(List.of(), "ADMIN")).isFalse();
+        assertThat(CurrentUserUtils.hasRole(null, "ADMIN")).isFalse();
+        assertThatThrownBy(() -> CurrentUserUtils.requireRole("u1", List.of("USER"), "ADMIN"))
                 .isInstanceOf(AppException.class).hasMessage("error.forbidden");
-        assertThatThrownBy(() -> UserHeaderUtils.requireRole(" ", "ADMIN", "ADMIN"))
+        assertThatThrownBy(() -> CurrentUserUtils.requireRole(" ", List.of("ADMIN"), "ADMIN"))
                 .isInstanceOf(AppException.class).hasMessage("error.unauthorized");
-        assertThat(UserHeaderUtils.requireRole(" u1 ", "ADMIN", "ADMIN")).isEqualTo("u1");
+        assertThat(CurrentUserUtils.requireRole(" u1 ", List.of("ADMIN"), "ADMIN")).isEqualTo("u1");
     }
 
     @Test

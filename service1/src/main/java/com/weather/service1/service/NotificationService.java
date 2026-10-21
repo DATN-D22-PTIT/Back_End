@@ -6,7 +6,7 @@ import com.weather.service1.dto.response.ReadAllResponse;
 import com.weather.service1.dto.response.UnreadCountResponse;
 
 /**
- * Thông báo của người dùng đăng nhập (user_notifications + notification_events; X-User-Id do gateway gắn, thiếu -> 401
+ * Thông báo của người dùng đăng nhập (user_notifications + notification_events; userId lấy từ access token, thiếu -> 401
  * error.unauthorized). Trước khi lấy danh sách / đếm, thông báo hệ thống (audience ALL) còn hạn được tạo lười cho người dùng nếu
  * người dùng bật tổng + SYSTEM, sự kiện tạo sau lần đầu lưu cài đặt hoặc trong app.notification.system-lookback, và không rơi vào
  * giờ yên lặng (trừ DANGER). Tiêu đề / nội dung dịch theo Accept-Language.

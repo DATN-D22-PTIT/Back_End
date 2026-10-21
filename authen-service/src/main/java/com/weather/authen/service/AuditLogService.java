@@ -8,7 +8,7 @@ import com.weather.authen.model.AuditResult;
 
 /**
  * Nhật ký thao tác (audit_logs): ghi khi đăng nhập / đăng xuất / đăng ký / đổi mật khẩu / quản trị người dùng, tra cứu
- * cho trang quản trị.
+ * cho trang quản trị và lịch sử hoạt động của chính người dùng.
  */
 public interface AuditLogService {
 
@@ -27,4 +27,11 @@ public interface AuditLogService {
      */
     PageResponse<AuditLogResponse> search(AuditAction action, AuditResult result, String userId, String q,
                                           String from, String to, int page, Integer size);
+
+    /**
+     * Nhật ký của chính người dùng {@code userId} (người thực hiện = userId, UC6.6), dùng chung bộ lọc với
+     * {@link #search}: action, from / to, page / size cùng quy tắc; userId rỗng → 401 error.unauthorized.
+     */
+    PageResponse<AuditLogResponse> searchOwn(String userId, AuditAction action, String from, String to, int page,
+                                             Integer size);
 }

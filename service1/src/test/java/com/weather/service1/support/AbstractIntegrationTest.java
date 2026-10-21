@@ -2,6 +2,7 @@ package com.weather.service1.support;
 
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
+import com.weather.security.jwt.JwtTokenProvider;
 import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -14,12 +15,14 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
  * Nền cho test tích hợp: MongoDB cục bộ với DB tạm wf_test_s1_&lt;random&gt; (bị drop khi context đóng),
  * Hazelcast tắt, mọi nguồn ngoài (kể cả Open-Meteo Marine / Flood, GDACS) trỏ về {@link StubServer}, scheduler thời tiết tắt. service2 được tìm qua
- * SimpleDiscoveryClient (instance "service2" = stub) để đi đúng đường RestClient @LoadBalanced.
+ * SimpleDiscoveryClient (instance "service2" = stub) để đi đúng đường RestClient @LoadBalanced. Người dùng đăng nhập: access token
+ * thật ký bằng jwt.secret của test ({@link #bearer(String, String...)}), không dùng header X-User-*.
  */
 @SpringBootTest(properties = {
         "spring.cloud.config.enabled=false",
@@ -45,12 +48,22 @@ public abstract class AbstractIntegrationTest {
 
     public static final String DB_NAME = "wf_test_s1_" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
     public static final StubServer STUB = StubServer.start();
+    protected static final String AUTHORIZATION = "Authorization";
 
     @Autowired
     protected MockMvc mvc;
 
     @Autowired
     protected MongoTemplate mongo;
+
+    @Autowired
+    protected JwtTokenProvider jwt;
+
+    /** Giá trị header Authorization cho người dùng {@code userId} với các vai trò {@code roles} (không truyền: USER). */
+    protected String bearer(String userId, String... roles) {
+        List<String> list = roles == null || roles.length == 0 ? List.of("USER") : List.of(roles);
+        return "Bearer " + jwt.generateAccessToken(userId, userId + "@example.com", userId, list);
+    }
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {

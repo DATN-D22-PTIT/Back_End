@@ -45,6 +45,17 @@ public final class ApiPaths {
     public static final String NOTIFICATIONS_BROADCAST = "/broadcast";
     public static final String NOTIFICATIONS_BROADCASTS = "/broadcasts";
 
+    /** Tùy chọn cá nhân của người dùng đăng nhập (UC6.4: vị trí mặc định, đơn vị đo, ngôn ngữ, giao diện). */
+    public static final String PREFERENCES = "/api/v1/preferences";
+
+    /**
+     * Job đồng bộ nội bộ (chỉ ADMIN, gọi service-to-service từ simulation-service; gateway KHÔNG định tuyến /internal/**):
+     * GET danh sách job theo nguồn, POST {@link #INTERNAL_JOB_RUN} chạy ngay các job của một nguồn.
+     */
+    public static final String INTERNAL_JOBS = "/internal/jobs";
+    /** Chạy ngay các job của một nguồn, tương đối với {@link #INTERNAL_JOBS}. */
+    public static final String INTERNAL_JOB_RUN = "/{sourceCode}/run";
+
     /** Dự báo theo giờ của service2 (gọi qua Eureka bằng client/ForecastServiceClient). */
     public static final String SERVICE2_FORECAST_HOURLY = "/api/v1/forecast/hourly";
 

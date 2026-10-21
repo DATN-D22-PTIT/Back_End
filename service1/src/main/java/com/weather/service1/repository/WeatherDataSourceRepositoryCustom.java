@@ -14,9 +14,9 @@ public interface WeatherDataSourceRepositoryCustom {
     void insertIfAbsent(WeatherDataSource source);
 
     /**
-     * Cập nhật trạng thái sau một lượt thu thập ($set status, updatedAt; thêm lastSyncAt khi synced); chưa có bản ghi thì
-     * tạo với thông tin cố định của {@code onInsert} ($setOnInsert name, type, connectionMethod, endpointUrl, coverageArea,
-     * createdAt).
+     * Cập nhật trạng thái sau một lượt thu thập ($set updatedAt; thêm lastSyncAt khi synced); chưa có bản ghi thì tạo với thông
+     * tin cố định của {@code onInsert} ($setOnInsert name, type, connectionMethod, endpointUrl, coverageArea, createdAt) và
+     * {@code status}. status chỉ được đổi khi bản ghi KHÔNG ở trạng thái INACTIVE (nguồn quản trị viên đã tắt giữ nguyên).
      */
     void updateSyncStatus(WeatherDataSource onInsert, String status, boolean synced, Instant now);
 }

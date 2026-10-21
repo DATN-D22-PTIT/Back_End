@@ -582,6 +582,53 @@ class AdminFlowIntegrationTest {
                 .andExpect(jsonPath("$.code").value("error.param.invalid"));
     }
 
+    /** UC6.6: GET /api/v1/auth/me/audit-logs chỉ trả nhật ký do chính người gọi thực hiện, lọc theo action / thời gian. */
+    @Test
+    void myAuditLogsReturnOnlyOwnEntries() throws Exception {
+        Account me = register("Người Xem Lịch Sử", null);
+        Account other = register("Người Khác", null);
+        mvc.perform(withJson(put("/api/v1/auth/me"), me, "{\"fullName\":\"Người Xem Lịch Sử 2\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(withJson(put("/api/v1/auth/me"), other, "{\"fullName\":\"Người Khác 2\"}"))
+                .andExpect(status().isOk());
+        postJson("/api/v1/auth/login", "{\"identifier\":\"" + me.email() + "\",\"password\":\"Wrong1234\"}")
+                .andExpect(status().isUnauthorized());
+        long ownTotal = mongoTemplate.getCollection("audit_logs").countDocuments(new Document("userId", me.id()));
+        assertThat(ownTotal).isGreaterThanOrEqualTo(3);
+
+        JsonNode all = myAudit(me, "");
+        assertThat(all.get("total").asLong()).isEqualTo(ownTotal);
+        all.get("items").forEach(i -> assertThat(i.get("userId").asText()).isEqualTo(me.id()));
+        // Mới nhất trước: lần đăng nhập sai là thao tác cuối cùng.
+        assertThat(all.get("items").get(0).get("action").asText()).isEqualTo("LOGIN");
+        assertThat(all.get("items").get(0).get("result").asText()).isEqualTo("FAILURE");
+        for (String field : List.of("id", "action", "result", "createdAt")) {
+            assertThat(all.get("items").get(0).has(field)).as(field).isTrue();
+        }
+
+        JsonNode profile = myAudit(me, "action=PROFILE_UPDATE");
+        assertThat(profile.get("total").asLong()).isEqualTo(1);
+        assertThat(profile.get("items").get(0).get("after").get("fullName").asText()).isEqualTo("Người Xem Lịch Sử 2");
+        // Tham số userId / q của trang quản trị bị bỏ qua: không xem được nhật ký người khác.
+        assertThat(myAudit(me, "userId=" + other.id()).get("total").asLong()).isEqualTo(ownTotal);
+        String yesterday = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")).minusDays(1).toString();
+        assertThat(myAudit(me, "to=" + yesterday).get("total").asLong()).isZero();
+        JsonNode paged = myAudit(me, "size=1&page=1");
+        assertThat(paged.get("items").size()).isEqualTo(1);
+        assertThat(paged.get("page").asInt()).isEqualTo(1);
+        assertThat(paged.get("size").asInt()).isEqualTo(1);
+
+        mvc.perform(get("/api/v1/auth/me/audit-logs"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("error.unauthorized"));
+        mvc.perform(get("/api/v1/auth/me/audit-logs?action=HACK").header("Authorization", me.bearer()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("error.param.invalid"));
+        mvc.perform(get("/api/v1/auth/me/audit-logs?from=hôm-qua").header("Authorization", me.bearer()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("admin.date.invalid"));
+    }
+
     /** Không ghi được nhật ký (vd. validator từ chối mọi document) thì đăng nhập vẫn thành công. */
     @Test
     void auditFailureNeverBreaksBusinessFlow() throws Exception {
@@ -682,6 +729,11 @@ class AdminFlowIntegrationTest {
 
     private JsonNode audit(Account admin, String query) throws Exception {
         return data(mvc.perform(get(ADMIN + "/audit-logs?" + query).header("Authorization", admin.bearer()))
+                .andExpect(status().isOk()));
+    }
+
+    private JsonNode myAudit(Account account, String query) throws Exception {
+        return data(mvc.perform(get("/api/v1/auth/me/audit-logs?" + query).header("Authorization", account.bearer()))
                 .andExpect(status().isOk()));
     }
 

@@ -279,7 +279,7 @@ class AdvisoryApiTest extends AbstractIntegrationTest {
                 .append("language", "en").append("themeMode", "dark").append("watchedRegionCodes", List.of("04"))
                 .append("updatedAt", new Date()));
 
-        mvc.perform(get("/api/v1/geo/favorites").header("X-User-Id", NEW_USER))
+        mvc.perform(get("/api/v1/geo/favorites").header(AUTHORIZATION, bearer(NEW_USER)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.regions.length()").value(0))
                 .andExpect(jsonPath("$.data.commuteWindows.length()").value(2))
@@ -288,7 +288,7 @@ class AdvisoryApiTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.commuteWindows[1].start").value("17:00"))
                 .andExpect(jsonPath("$.data.commuteWindows[1].end").value("19:00"));
         assertThat(mongo.getCollection(PREFS).countDocuments(new Document("_id", NEW_USER))).as("GET không tạo bản ghi").isZero();
-        mvc.perform(get("/api/v1/geo/favorites").header("X-User-Id", USER))
+        mvc.perform(get("/api/v1/geo/favorites").header(AUTHORIZATION, bearer(USER)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.regions.length()").value(1))
                 .andExpect(jsonPath("$.data.regions[0].regionCode").value("04"))
@@ -296,7 +296,7 @@ class AdvisoryApiTest extends AbstractIntegrationTest {
 
         Document hn = mongo.getCollection("region_weather_current").find(new Document("_id", "01")).first()
                 .get("metrics", Document.class);
-        mvc.perform(json(put("/api/v1/geo/favorites"), "{\"regionCodes\":[\"01\",\"79\",\"01\",\" 48 \"]}").header("X-User-Id", USER))
+        mvc.perform(json(put("/api/v1/geo/favorites"), "{\"regionCodes\":[\"01\",\"79\",\"01\",\" 48 \"]}").header(AUTHORIZATION, bearer(USER)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.regions.length()").value(3))
                 .andExpect(jsonPath("$.data.regions[0].regionCode").value("01"))
@@ -325,7 +325,7 @@ class AdvisoryApiTest extends AbstractIntegrationTest {
         assertThat(doc.getDate("updatedAt")).isNotNull();
         assertThat(doc).doesNotContainKeys("_class", "commuteWindows");
 
-        mvc.perform(get("/api/v1/geo/favorites").header("X-User-Id", USER).header("Accept-Language", "en"))
+        mvc.perform(get("/api/v1/geo/favorites").header(AUTHORIZATION, bearer(USER)).header("Accept-Language", "en"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.regions[0].advisories[0].title").value("Extreme heat, high of 39.5°C"))
                 .andExpect(jsonPath("$.data.regions[2].advisories[0].title").value("Fog, visibility 800 m"));
@@ -336,35 +336,35 @@ class AdvisoryApiTest extends AbstractIntegrationTest {
     void favoritesValidateRegionCodes() throws Exception {
         List<String> codes = catalog.provinces().stream().map(UnitCatalog.ProvinceInfo::code).toList();
         String eleven = json.writeValueAsString(Map.of("regionCodes", codes.subList(0, 11)));
-        mvc.perform(json(put("/api/v1/geo/favorites"), eleven).header("X-User-Id", NEW_USER))
+        mvc.perform(json(put("/api/v1/geo/favorites"), eleven).header(AUTHORIZATION, bearer(NEW_USER)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("geo.favorites.tooMany"))
                 .andExpect(jsonPath("$.message").value("Chỉ lưu được tối đa 10 địa điểm yêu thích"));
-        mvc.perform(json(put("/api/v1/geo/favorites"), eleven).header("X-User-Id", NEW_USER).header("Accept-Language", "en"))
+        mvc.perform(json(put("/api/v1/geo/favorites"), eleven).header(AUTHORIZATION, bearer(NEW_USER)).header("Accept-Language", "en"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("You can save at most 10 favourite places"));
         // 10 mã khác nhau + 1 mã trùng: hợp lệ sau khi bỏ trùng.
         List<String> tenAndDuplicate = new ArrayList<>(codes.subList(0, 10));
         tenAndDuplicate.add(codes.get(0));
         mvc.perform(json(put("/api/v1/geo/favorites"), json.writeValueAsString(Map.of("regionCodes", tenAndDuplicate)))
-                        .header("X-User-Id", NEW_USER))
+                        .header(AUTHORIZATION, bearer(NEW_USER)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.regions.length()").value(10));
         for (String bad : List.of("99", "00070")) {
-            mvc.perform(json(put("/api/v1/geo/favorites"), "{\"regionCodes\":[\"01\",\"" + bad + "\"]}").header("X-User-Id", NEW_USER))
+            mvc.perform(json(put("/api/v1/geo/favorites"), "{\"regionCodes\":[\"01\",\"" + bad + "\"]}").header(AUTHORIZATION, bearer(NEW_USER)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("geo.favorites.region.invalid"))
                     .andExpect(jsonPath("$.message").value("Mã tỉnh/thành phố không hợp lệ: " + bad));
         }
-        mvc.perform(json(put("/api/v1/geo/favorites"), "{}").header("X-User-Id", NEW_USER))
+        mvc.perform(json(put("/api/v1/geo/favorites"), "{}").header(AUTHORIZATION, bearer(NEW_USER)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("error.validation"))
                 .andExpect(jsonPath("$.errors.regionCodes").exists());
-        mvc.perform(json(put("/api/v1/geo/favorites"), "{\"regionCodes\":[\" \"]}").header("X-User-Id", NEW_USER))
+        mvc.perform(json(put("/api/v1/geo/favorites"), "{\"regionCodes\":[\" \"]}").header(AUTHORIZATION, bearer(NEW_USER)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors['regionCodes[0]']").exists());
         // Danh sách rỗng: xóa hết địa điểm yêu thích.
-        mvc.perform(json(put("/api/v1/geo/favorites"), "{\"regionCodes\":[]}").header("X-User-Id", NEW_USER))
+        mvc.perform(json(put("/api/v1/geo/favorites"), "{\"regionCodes\":[]}").header(AUTHORIZATION, bearer(NEW_USER)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.regions.length()").value(0));
         assertThat(mongo.getCollection(PREFS).find(new Document("_id", NEW_USER)).first().getList("watchedRegionCodes", String.class))
@@ -375,7 +375,7 @@ class AdvisoryApiTest extends AbstractIntegrationTest {
     @Order(9)
     void favoritesSaveCommuteWindowsUsedByRegionAdvisory() throws Exception {
         mvc.perform(json(put("/api/v1/geo/favorites/commute"), "{\"windows\":[{\"start\":\"07:30\",\"end\":\"08:30\"}]}")
-                        .header("X-User-Id", USER))
+                        .header(AUTHORIZATION, bearer(USER)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.commuteWindows.length()").value(1))
                 .andExpect(jsonPath("$.data.commuteWindows[0].start").value("07:30"))
@@ -386,14 +386,14 @@ class AdvisoryApiTest extends AbstractIntegrationTest {
         assertThat(doc.getList("watchedRegionCodes", String.class)).containsExactly("01", "79", "48");
         assertThat(doc.getString("tempUnit")).isEqualTo("F");
 
-        // Không truyền commute: dùng khung đã lưu của người dùng (X-User-Id); tham số commute vẫn được ưu tiên.
-        JsonNode mine = data(mvc.perform(get("/api/v1/map/advisories/79").header("X-User-Id", USER)).andExpect(status().isOk()));
+        // Không truyền commute: dùng khung đã lưu của người dùng (access token); tham số commute vẫn được ưu tiên.
+        JsonNode mine = data(mvc.perform(get("/api/v1/map/advisories/79").header(AUTHORIZATION, bearer(USER))).andExpect(status().isOk()));
         assertThat(mine.path("commute").findValuesAsText("start")).containsOnly("07:30");
         JsonNode morning = commute(mine.path("commute"), "TOMORROW", "07:30");
         assertThat(morning.path("precipitationSum").asDouble()).isEqualTo(1.5);
         assertThat(morning.path("verdict").asText()).isEqualTo("RAIN");
         assertThat(morning.path("message").asText()).isEqualTo("07:30–08:30: 70% khả năng mưa, khoảng 1,5 mm");
-        JsonNode param = data(mvc.perform(get("/api/v1/map/advisories/79").param("commute", "17:00-19:00").header("X-User-Id", USER))
+        JsonNode param = data(mvc.perform(get("/api/v1/map/advisories/79").param("commute", "17:00-19:00").header(AUTHORIZATION, bearer(USER)))
                 .andExpect(status().isOk()));
         assertThat(param.path("commute").findValuesAsText("start")).containsOnly("17:00");
 
@@ -401,16 +401,16 @@ class AdvisoryApiTest extends AbstractIntegrationTest {
                 "{\"windows\":[{\"start\":\"09:00\",\"end\":\"08:00\"}]}",
                 "{\"windows\":[{\"start\":\"06:00\",\"end\":\"07:00\"},{\"start\":\"07:00\",\"end\":\"08:00\"},"
                         + "{\"start\":\"17:00\",\"end\":\"18:00\"},{\"start\":\"18:00\",\"end\":\"19:00\"}]}")) {
-            mvc.perform(json(put("/api/v1/geo/favorites/commute"), bad).header("X-User-Id", USER))
+            mvc.perform(json(put("/api/v1/geo/favorites/commute"), bad).header(AUTHORIZATION, bearer(USER)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("advisory.commute.invalid"));
         }
         mvc.perform(json(put("/api/v1/geo/favorites/commute"), "{\"windows\":[{\"start\":\"7:30\",\"end\":\"08:30\"}]}")
-                        .header("X-User-Id", USER))
+                        .header(AUTHORIZATION, bearer(USER)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("error.validation"))
                 .andExpect(jsonPath("$.errors['windows[0].start']").value("Giờ phải có dạng HH:mm (00:00 đến 23:59)"));
-        mvc.perform(json(put("/api/v1/geo/favorites/commute"), "{}").header("X-User-Id", USER).header("Accept-Language", "en"))
+        mvc.perform(json(put("/api/v1/geo/favorites/commute"), "{}").header(AUTHORIZATION, bearer(USER)).header("Accept-Language", "en"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.windows").value("A list of time windows (windows) is required"));
         // Lần ghi lỗi không làm đổi khung đã lưu.

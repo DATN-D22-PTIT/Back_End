@@ -22,9 +22,19 @@
             <artifactId>commons</artifactId>
             <version>1.0.0</version>
         </dependency>
+        <!-- Giải mã access token (JwtAuthenticationFilter): quyền ADMIN của API quản trị cache lấy từ token, không từ header. -->
+        <dependency>
+            <groupId>com.weather</groupId>
+            <artifactId>security-common</artifactId>
+            <version>1.0.0</version>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
         </dependency>
         <!-- Phiên bản do Spring Boot 3.2.4 quản lý (Hazelcast 5.3.x). -->
         <dependency>

@@ -8,8 +8,11 @@ import com.hazelcast.config.MapConfig;
 import com.hazelcast.config.MaxSizePolicy;
 import com.hazelcast.core.HazelcastInstance;
 import com.hazelcast.map.IMap;
+import com.weather.security.config.JwtProperties;
+import com.weather.security.jwt.JwtTokenProvider;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -18,6 +21,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.io.IOException;
 import java.net.ServerSocket;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -29,7 +33,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * Khởi động member thật trên port trống, cluster name ngẫu nhiên để không đụng cụm dev đang chạy.
+ * Khởi động member thật trên port trống, cluster name ngẫu nhiên để không đụng cụm dev đang chạy. Quyền ADMIN lấy từ access
+ * token (Authorization: Bearer), header X-User-Roles của client bị bỏ qua.
  */
 @SpringBootTest(properties = {
         "spring.cloud.config.enabled=false",
@@ -57,6 +62,12 @@ class HazelcastServiceApplicationTests {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private JwtTokenProvider jwt;
+
+    @Value("${jwt.secret}")
+    private String secret;
 
     @Test
     void memberUsesContractMapConfigs() {
@@ -116,19 +127,37 @@ class HazelcastServiceApplicationTests {
     @Test
     void mapsRequireAdmin() throws Exception {
         mockMvc.perform(get("/api/v1/cache/maps"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.code").value("error.unauthorized"));
+        // Header định danh do client tự gửi không còn được tin.
+        mockMvc.perform(get("/api/v1/cache/maps").header("X-User-Roles", "ADMIN"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/cache/maps").header("Authorization", bearer("USER", "RESEARCHER")))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.success").value(false));
-        mockMvc.perform(get("/api/v1/cache/maps").header("X-User-Roles", "USER,RESEARCHER"))
-                .andExpect(status().isForbidden());
+                .andExpect(jsonPath("$.code").value("error.forbidden"));
+        mockMvc.perform(get("/api/v1/cache/maps").header("Authorization", "Bearer khong-phai-jwt"))
+                .andExpect(status().isUnauthorized());
         mockMvc.perform(delete("/api/v1/cache/maps/weather-current"))
-                .andExpect(status().isForbidden());
-        mockMvc.perform(delete("/api/v1/cache/maps/weather-current/01"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(delete("/api/v1/cache/maps/weather-current/01").header("Authorization", bearer("USER")))
                 .andExpect(status().isForbidden());
     }
 
     @Test
+    void expiredTokenIsForbiddenWithRefreshCode() throws Exception {
+        mockMvc.perform(get("/api/v1/cache/maps").header("Authorization", expiredBearer("ADMIN")).header("Accept-Language", "en"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("auth.token.expired"))
+                .andExpect(jsonPath("$.message").value("Your session has expired, please refresh the token"));
+        // /health public: token hết hạn bị bỏ qua.
+        mockMvc.perform(get("/api/v1/cache/health").header("Authorization", expiredBearer("USER")))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void adminCanListMaps() throws Exception {
-        mockMvc.perform(get("/api/v1/cache/maps").header("X-User-Roles", "USER,ADMIN"))
+        mockMvc.perform(get("/api/v1/cache/maps").header("Authorization", bearer("USER", "ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[*].name").value(hasItems(
                         "weather-current", "forecast-hourly", "map-search",
@@ -144,22 +173,22 @@ class HazelcastServiceApplicationTests {
         map.put("79", "{\"temp\":33}");
         map.put("48", "{\"temp\":31}");
 
-        mockMvc.perform(delete("/api/v1/cache/maps/weather-current/01").header("X-User-Roles", "ADMIN"))
+        mockMvc.perform(delete("/api/v1/cache/maps/weather-current/01").header("Authorization", bearer("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.removedEntries").value(1));
         assertThat(map.containsKey("01")).isFalse();
 
-        mockMvc.perform(delete("/api/v1/cache/maps/weather-current/01").header("X-User-Roles", "ADMIN"))
+        mockMvc.perform(delete("/api/v1/cache/maps/weather-current/01").header("Authorization", bearer("ADMIN")))
                 .andExpect(status().isNotFound());
 
-        mockMvc.perform(delete("/api/v1/cache/maps/weather-current").header("X-User-Roles", "ROLE_ADMIN"))
+        mockMvc.perform(delete("/api/v1/cache/maps/weather-current").header("Authorization", bearer("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("cache.map.cleared"))
                 .andExpect(jsonPath("$.message").value("Đã xóa dữ liệu map weather-current"))
                 .andExpect(jsonPath("$.data.removedEntries").value(2));
         assertThat(map.size()).isZero();
 
-        mockMvc.perform(delete("/api/v1/cache/maps/khong-ton-tai").header("X-User-Roles", "ADMIN"))
+        mockMvc.perform(delete("/api/v1/cache/maps/khong-ton-tai").header("Authorization", bearer("ADMIN")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.success").value(false));
     }
@@ -178,14 +207,18 @@ class HazelcastServiceApplicationTests {
     @Test
     void messagesFollowAcceptLanguage() throws Exception {
         mockMvc.perform(get("/api/v1/cache/maps"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("error.unauthorized"))
+                .andExpect(jsonPath("$.message").value("Bạn chưa đăng nhập hoặc phiên đăng nhập đã hết hạn"));
+        mockMvc.perform(get("/api/v1/cache/maps").header("Authorization", bearer("USER")))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("cache.forbidden"))
-                .andExpect(jsonPath("$.message").value("Bạn không có quyền quản trị cache"));
-        mockMvc.perform(get("/api/v1/cache/maps").header("Accept-Language", "en"))
+                .andExpect(jsonPath("$.code").value("error.forbidden"))
+                .andExpect(jsonPath("$.message").value("Bạn không có quyền thực hiện thao tác này"));
+        mockMvc.perform(get("/api/v1/cache/maps").header("Authorization", bearer("USER")).header("Accept-Language", "en"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("cache.forbidden"))
-                .andExpect(jsonPath("$.message").value("You do not have permission to manage the cache"));
-        mockMvc.perform(delete("/api/v1/cache/maps/khong-ton-tai").header("X-User-Roles", "ADMIN")
+                .andExpect(jsonPath("$.code").value("error.forbidden"))
+                .andExpect(jsonPath("$.message").value("You do not have permission to perform this action"));
+        mockMvc.perform(delete("/api/v1/cache/maps/khong-ton-tai").header("Authorization", bearer("ADMIN"))
                         .header("Accept-Language", "en-US,en;q=0.9"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("cache.map.notFound"))
@@ -197,6 +230,19 @@ class HazelcastServiceApplicationTests {
         mockMvc.perform(get("/api/v1/cache/khong-co"))
                 .andExpect(jsonPath("$.code").value("error.notFound"))
                 .andExpect(jsonPath("$.message").value("Không tìm thấy tài nguyên"));
+    }
+
+    private String bearer(String... roles) {
+        return "Bearer " + jwt.generateAccessToken("65f000000000000000000099", "admin@example.com", "Admin", List.of(roles));
+    }
+
+    /** Token đúng chữ ký nhưng đã hết hạn 60 giây trước. */
+    private String expiredBearer(String... roles) {
+        JwtProperties props = new JwtProperties();
+        props.setSecret(secret);
+        props.setAccessTokenExpiration(-60);
+        return "Bearer " + new JwtTokenProvider(props).generateAccessToken("65f000000000000000000099", "admin@example.com",
+                "Admin", List.of(roles));
     }
 
     private void assertTtl(String name, int ttl) {

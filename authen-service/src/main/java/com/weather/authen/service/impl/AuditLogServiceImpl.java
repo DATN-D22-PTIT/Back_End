@@ -97,6 +97,16 @@ public class AuditLogServiceImpl implements AuditLogService {
                 pageNumber, pageSize, found.getTotalElements());
     }
 
+    @Override
+    public PageResponse<AuditLogResponse> searchOwn(String userId, AuditAction action, String from, String to, int page,
+                                                    Integer size) {
+        if (!StringUtils.hasText(userId)) {
+            throw AppException.unauthorized("error.unauthorized");
+        }
+        // Cố định người thực hiện = chính người gọi; không nhận q / result để không lộ nhật ký của người khác.
+        return search(action, null, userId.trim(), null, from, to, page, size);
+    }
+
     private static Instant parseBound(String value, boolean endOfDay) {
         if (!StringUtils.hasText(value)) {
             return null;

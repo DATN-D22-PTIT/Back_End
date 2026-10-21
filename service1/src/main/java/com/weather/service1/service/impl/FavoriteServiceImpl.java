@@ -15,6 +15,7 @@ import com.weather.service1.repository.UserPreferenceRepository;
 import com.weather.service1.service.AdvisoryService;
 import com.weather.service1.service.FavoriteService;
 import com.weather.service1.service.WeatherSnapshotService;
+import com.weather.service1.util.CurrentUserUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -43,12 +44,12 @@ public class FavoriteServiceImpl implements FavoriteService {
 
     @Override
     public FavoritesResponse get(String userId) {
-        return response(preferenceRepository.findFavoritesById(requireUser(userId)).orElse(null));
+        return response(preferenceRepository.findFavoritesById(CurrentUserUtils.requireUser(userId)).orElse(null));
     }
 
     @Override
     public FavoritesResponse saveRegions(String userId, FavoritesRequest request) {
-        String uid = requireUser(userId);
+        String uid = CurrentUserUtils.requireUser(userId);
         Set<String> codes = new LinkedHashSet<>();
         for (String c : request.regionCodes() == null ? List.<String>of() : request.regionCodes()) {
             if (c != null && !c.isBlank()) {
@@ -69,7 +70,7 @@ public class FavoriteServiceImpl implements FavoriteService {
 
     @Override
     public FavoritesResponse saveCommuteWindows(String userId, CommuteWindowsRequest request) {
-        String uid = requireUser(userId);
+        String uid = CurrentUserUtils.requireUser(userId);
         List<CommuteWindow> valid = advisoryService.validateWindows(request.windows() == null ? List.of()
                 : request.windows().stream().map(w -> w == null ? null : preferenceMapper.toModel(w)).toList());
         return response(preferenceRepository.setCommuteWindows(uid, valid, Instant.now()));
@@ -87,14 +88,5 @@ public class FavoriteServiceImpl implements FavoriteService {
         List<CommuteWindow> windows = pref != null && pref.getCommuteWindows() != null && !pref.getCommuteWindows().isEmpty()
                 ? pref.getCommuteWindows() : advisoryService.defaultWindows();
         return preferenceMapper.toResponse(regions, windows);
-    }
-
-    /** userId (X-User-Id do gateway gắn khi access token hợp lệ); thiếu -> 401. */
-    private static String requireUser(String userId) {
-        String uid = userId == null ? "" : userId.trim();
-        if (uid.isEmpty()) {
-            throw AppException.unauthorized("error.unauthorized");
-        }
-        return uid;
     }
 }

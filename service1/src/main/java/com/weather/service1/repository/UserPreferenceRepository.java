@@ -14,6 +14,11 @@ public interface UserPreferenceRepository extends MongoRepository<UserPreference
     @Query(value = "{ '_id': ?0 }", fields = "{ 'watchedRegionCodes': 1, 'commuteWindows': 1, 'updatedAt': 1 }")
     Optional<UserPreference> findFavoritesById(String userId);
 
+    /** Tùy chọn cá nhân UC6.4 (chỉ đọc defaultRegionCode, tempUnit, windUnit, language, themeMode, updatedAt). */
+    @Query(value = "{ '_id': ?0 }",
+            fields = "{ 'defaultRegionCode': 1, 'tempUnit': 1, 'windUnit': 1, 'language': 1, 'themeMode': 1, 'updatedAt': 1 }")
+    Optional<UserPreference> findPersonalById(String userId);
+
     /** Cài đặt thông báo: phần chung và vị trí mặc định (chỉ đọc notifications, defaultRegionCode). */
     @Query(value = "{ '_id': ?0 }", fields = "{ 'notifications': 1, 'defaultRegionCode': 1 }")
     Optional<UserPreference> findNotificationsById(String userId);

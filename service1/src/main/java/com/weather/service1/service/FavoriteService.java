@@ -5,8 +5,8 @@ import com.weather.service1.dto.request.FavoritesRequest;
 import com.weather.service1.dto.response.FavoritesResponse;
 
 /**
- * Địa điểm yêu thích và khung giờ đi làm của người dùng đăng nhập (user_preferences, _id = userId từ header X-User-Id do
- * gateway gắn). Thiếu userId -> 401 error.unauthorized. Chỉ ghi watchedRegionCodes / commuteWindows / updatedAt ($set).
+ * Địa điểm yêu thích và khung giờ đi làm của người dùng đăng nhập (user_preferences, _id = userId lấy từ access
+ * token). Thiếu userId -> 401 error.unauthorized. Chỉ ghi watchedRegionCodes / commuteWindows / updatedAt ($set).
  * Mọi thao tác trả {@link FavoritesResponse}: các tỉnh đã lưu kèm thời tiết hiện tại (region_weather_current) và cảnh báo
  * đang hiệu lực ({@link AdvisoryService#activeByRegion()}), cùng khung giờ đi làm (chưa lưu -> khung mặc định).
  */

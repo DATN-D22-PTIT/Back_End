@@ -18,8 +18,8 @@ import com.weather.service1.repository.NotificationEventRepository;
 import com.weather.service1.repository.UserNotificationRepository;
 import com.weather.service1.service.NotificationService;
 import com.weather.service1.service.NotificationSettingsService;
+import com.weather.service1.util.CurrentUserUtils;
 import com.weather.service1.util.PagingUtils;
-import com.weather.service1.util.UserHeaderUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -55,7 +55,7 @@ public class NotificationServiceImpl implements NotificationService {
 
     @Override
     public NotificationListResponse list(String userId, String status, String type, Integer page, Integer size) {
-        String uid = UserHeaderUtils.requireUser(userId);
+        String uid = CurrentUserUtils.requireUser(userId);
         boolean unreadOnly = unreadOnly(status);
         NotificationType t = type(type);
         int p = PagingUtils.page(page);
@@ -75,14 +75,14 @@ public class NotificationServiceImpl implements NotificationService {
 
     @Override
     public UnreadCountResponse unreadCount(String userId) {
-        String uid = UserHeaderUtils.requireUser(userId);
+        String uid = CurrentUserUtils.requireUser(userId);
         syncBroadcasts(uid);
         return new UnreadCountResponse(userNotificationRepository.count(uid, true, null));
     }
 
     @Override
     public NotificationItemResponse markRead(String userId, String id) {
-        String uid = UserHeaderUtils.requireUser(userId);
+        String uid = CurrentUserUtils.requireUser(userId);
         String eventId = id == null ? "" : id.trim();
         UserNotification n = userNotificationRepository.markRead(uid, eventId, Instant.now())
                 .orElseThrow(() -> AppException.notFound("notification.notFound", eventId));
@@ -93,12 +93,12 @@ public class NotificationServiceImpl implements NotificationService {
 
     @Override
     public ReadAllResponse markAllRead(String userId) {
-        return new ReadAllResponse(userNotificationRepository.markAllRead(UserHeaderUtils.requireUser(userId), Instant.now()));
+        return new ReadAllResponse(userNotificationRepository.markAllRead(CurrentUserUtils.requireUser(userId), Instant.now()));
     }
 
     @Override
     public void delete(String userId, String id) {
-        String uid = UserHeaderUtils.requireUser(userId);
+        String uid = CurrentUserUtils.requireUser(userId);
         String eventId = id == null ? "" : id.trim();
         if (!userNotificationRepository.softDelete(uid, eventId)) {
             throw AppException.notFound("notification.notFound", eventId);

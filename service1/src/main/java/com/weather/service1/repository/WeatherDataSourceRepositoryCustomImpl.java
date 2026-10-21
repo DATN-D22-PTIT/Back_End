@@ -1,5 +1,6 @@
 package com.weather.service1.repository;
 
+import com.weather.service1.constant.DataSourceStatus;
 import com.weather.service1.model.WeatherDataSource;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -32,7 +33,7 @@ public class WeatherDataSourceRepositoryCustomImpl implements WeatherDataSourceR
 
     @Override
     public void updateSyncStatus(WeatherDataSource onInsert, String status, boolean synced, Instant now) {
-        Update update = new Update().set("status", status).set("updatedAt", now);
+        Update update = new Update().set("updatedAt", now);
         if (synced) {
             update.set("lastSyncAt", now);
         }
@@ -41,7 +42,11 @@ public class WeatherDataSourceRepositoryCustomImpl implements WeatherDataSourceR
                 .setOnInsert("connectionMethod", onInsert.getConnectionMethod())
                 .setOnInsert("endpointUrl", onInsert.getEndpointUrl())
                 .setOnInsert("coverageArea", onInsert.getCoverageArea())
-                .setOnInsert("createdAt", onInsert.getCreatedAt());
+                .setOnInsert("createdAt", onInsert.getCreatedAt())
+                .setOnInsert("status", status);
         mongoTemplate.upsert(query(where("_id").is(onInsert.getId())), update, WeatherDataSource.class);
+        // Nguồn bị quản trị viên tắt (INACTIVE) giữ nguyên trạng thái, chỉ cập nhật lastSyncAt / updatedAt ở trên.
+        mongoTemplate.updateFirst(query(where("_id").is(onInsert.getId()).and("status").ne(DataSourceStatus.INACTIVE)),
+                new Update().set("status", status), WeatherDataSource.class);
     }
 }

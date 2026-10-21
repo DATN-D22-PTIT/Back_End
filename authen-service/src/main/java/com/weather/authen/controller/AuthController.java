@@ -8,10 +8,14 @@ import com.weather.authen.dto.request.RegisterRequest;
 import com.weather.authen.dto.request.SendOtpRequest;
 import com.weather.authen.dto.request.UpdateProfileRequest;
 import com.weather.authen.dto.request.VerifyOtpRequest;
+import com.weather.authen.dto.response.AuditLogResponse;
 import com.weather.authen.dto.response.AuthResponse;
+import com.weather.authen.dto.response.PageResponse;
 import com.weather.authen.dto.response.ProviderResponse;
 import com.weather.authen.dto.response.SendOtpResponse;
 import com.weather.authen.dto.response.UserResponse;
+import com.weather.authen.model.AuditAction;
+import com.weather.authen.service.AuditLogService;
 import com.weather.authen.service.AuthService;
 import com.weather.authen.service.OtpService;
 import com.weather.authen.service.SocialLoginService;
@@ -28,6 +32,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -42,6 +47,7 @@ public class AuthController {
     private final OtpService otpService;
     private final TokenService tokenService;
     private final SocialLoginService socialLoginService;
+    private final AuditLogService auditLogService;
     private final Messages messages;
 
     @PostMapping("/register")
@@ -82,6 +88,20 @@ public class AuthController {
     public ApiResponse<UserResponse> updateProfile(@AuthenticationPrincipal JwtUserPrincipal principal,
                                                    @Valid @RequestBody UpdateProfileRequest request) {
         return ok("auth.profile.updated", authService.updateProfile(principal.userId(), request));
+    }
+
+    /**
+     * Lịch sử hoạt động của chính người dùng (UC6.6): chỉ nhật ký do người dùng này thực hiện, mới nhất trước. Lọc theo
+     * action, khoảng thời gian from / to (cùng định dạng với trang quản trị); page từ 0, size mặc định / tối đa như quản trị.
+     */
+    @GetMapping("/me/audit-logs")
+    public ApiResponse<PageResponse<AuditLogResponse>> myAuditLogs(@AuthenticationPrincipal JwtUserPrincipal principal,
+                                                                   @RequestParam(required = false) AuditAction action,
+                                                                   @RequestParam(required = false) String from,
+                                                                   @RequestParam(required = false) String to,
+                                                                   @RequestParam(defaultValue = "0") int page,
+                                                                   @RequestParam(required = false) Integer size) {
+        return ApiResponse.ok(auditLogService.searchOwn(principal.userId(), action, from, to, page, size));
     }
 
     @PostMapping("/change-password")

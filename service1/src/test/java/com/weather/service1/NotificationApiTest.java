@@ -189,7 +189,7 @@ class NotificationApiTest extends AbstractIntegrationTest {
     @Test
     @Order(2)
     void settingsDefaultsValidationAndStorage() throws Exception {
-        mvc.perform(get("/api/v1/notifications/settings").header("X-User-Id", U8))
+        mvc.perform(get("/api/v1/notifications/settings").header(AUTHORIZATION, bearer(U8)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.enabled").value(true))
                 .andExpect(jsonPath("$.data.types.SEVERE_WEATHER").value(true))
@@ -207,38 +207,38 @@ class NotificationApiTest extends AbstractIntegrationTest {
         assertThat(mongo.getCollection("user_preferences").countDocuments(new Document("_id", U8))).as("GET không ghi").isZero();
         for (String bad : List.of("99", "00070", "Hà Nội")) {
             mvc.perform(json(put("/api/v1/notifications/settings"), settings(true, Map.of(), "DEFAULT", "INFO", false, "22:00", "06:00",
-                            bad)).header("X-User-Id", U8))
+                            bad)).header(AUTHORIZATION, bearer(U8)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("notification.settings.defaultRegion.invalid"))
                     .andExpect(jsonPath("$.message").value("Vị trí mặc định không hợp lệ (cần mã tỉnh/thành phố): " + bad));
         }
         mvc.perform(json(put("/api/v1/notifications/settings"), settings(true, Map.of(), "DEFAULT", "INFO", false, "22:00", "06:00",
-                        "99")).header("X-User-Id", U8).header("Accept-Language", "en"))
+                        "99")).header(AUTHORIZATION, bearer(U8)).header("Accept-Language", "en"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Invalid default location (a province/city code is required): 99"));
 
         mvc.perform(json(put("/api/v1/notifications/settings"), settings(true, Map.of(), "ALL", "WARNING", false, "22:00", "06:00"))
-                        .header("X-User-Id", U8))
+                        .header(AUTHORIZATION, bearer(U8)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("error.validation"))
                 .andExpect(jsonPath("$.errors.scope").value("scope chỉ nhận FAVORITES hoặc DEFAULT"));
         mvc.perform(json(put("/api/v1/notifications/settings"), settings(true, Map.of(), "DEFAULT", "HIGH", true, "7:00", "06:00"))
-                        .header("X-User-Id", U8).header("Accept-Language", "en"))
+                        .header(AUTHORIZATION, bearer(U8)).header("Accept-Language", "en"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.minLevel").value("minLevel must be INFO, WARNING or DANGER"))
                 .andExpect(jsonPath("$.errors['quietHours.start']").value("Quiet hours must be formatted HH:mm (00:00 to 23:59)"));
-        mvc.perform(json(put("/api/v1/notifications/settings"), "{\"enabled\":true}").header("X-User-Id", U8))
+        mvc.perform(json(put("/api/v1/notifications/settings"), "{\"enabled\":true}").header(AUTHORIZATION, bearer(U8)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.types").value("Cần danh sách loại thông báo (types)"))
                 .andExpect(jsonPath("$.errors.quietHours").exists());
         mvc.perform(json(put("/api/v1/notifications/settings"), settings(true, Map.of(), "DEFAULT", "INFO", true, "22:00", "22:00"))
-                        .header("X-User-Id", U8))
+                        .header(AUTHORIZATION, bearer(U8)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("notification.settings.quietHours.invalid"))
                 .andExpect(jsonPath("$.message").value("Giờ bắt đầu và kết thúc của giờ yên lặng phải khác nhau"));
         for (String bad : List.of("FOO", "SIMULATION")) {
             mvc.perform(json(put("/api/v1/notifications/settings"), settings(true, Map.of(bad, true), "DEFAULT", "INFO", false,
-                            "22:00", "06:00")).header("X-User-Id", U8))
+                            "22:00", "06:00")).header(AUTHORIZATION, bearer(U8)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("notification.settings.type.invalid"))
                     .andExpect(jsonPath("$.message").value("Loại thông báo không hợp lệ hoặc thiếu giá trị: " + bad));
@@ -247,7 +247,7 @@ class NotificationApiTest extends AbstractIntegrationTest {
 
         // Lưu lần đầu: loại không gửi giữ mặc định; start = end khi giờ yên lặng tắt vẫn hợp lệ.
         mvc.perform(json(put("/api/v1/notifications/settings"), settings(true, Map.of("DAILY_SUMMARY", true, "RAIN_ALERT", false),
-                        "DEFAULT", "DANGER", false, "23:00", "23:00", " 92 ")).header("X-User-Id", U8))
+                        "DEFAULT", "DANGER", false, "23:00", "23:00", " 92 ")).header(AUTHORIZATION, bearer(U8)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.defaultRegionCode").value("92"))
                 .andExpect(jsonPath("$.data.types.DAILY_SUMMARY").value(true))
@@ -260,7 +260,7 @@ class NotificationApiTest extends AbstractIntegrationTest {
         Document n = pref.get("notifications", Document.class);
         assertThat(pref).doesNotContainKeys("_class", "watchedRegionCodes");
         assertThat(pref.getString("defaultRegionCode")).isEqualTo("92");
-        mvc.perform(get("/api/v1/notifications/settings").header("X-User-Id", U8))
+        mvc.perform(get("/api/v1/notifications/settings").header(AUTHORIZATION, bearer(U8)))
                 .andExpect(jsonPath("$.data.defaultRegionCode").value("92"))
                 .andExpect(jsonPath("$.data.scope").value("DEFAULT"));
         assertThat(n.getBoolean("enabled")).isTrue();
@@ -282,7 +282,7 @@ class NotificationApiTest extends AbstractIntegrationTest {
 
         // Lưu lại: createdAt giữ nguyên, loại đã lưu không gửi giữ nguyên, không thêm dòng.
         mvc.perform(json(put("/api/v1/notifications/settings"), settings(false, Map.of("SYSTEM", false), "FAVORITES", "INFO", true,
-                        "22:30", "05:45")).header("X-User-Id", U8).header("Accept-Language", "en"))
+                        "22:30", "05:45")).header(AUTHORIZATION, bearer(U8)).header("Accept-Language", "en"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.enabled").value(false))
                 .andExpect(jsonPath("$.data.types.DAILY_SUMMARY").value(true))
@@ -469,7 +469,7 @@ class NotificationApiTest extends AbstractIntegrationTest {
     @Test
     @Order(6)
     void listTranslatesFiltersAndPaginates() throws Exception {
-        JsonNode vi = data(mvc.perform(get("/api/v1/notifications").header("X-User-Id", U1)).andExpect(status().isOk()));
+        JsonNode vi = data(mvc.perform(get("/api/v1/notifications").header(AUTHORIZATION, bearer(U1))).andExpect(status().isOk()));
         assertThat(vi.path("total").asLong()).isEqualTo(5);
         assertThat(vi.path("unreadCount").asLong()).isEqualTo(5);
         assertThat(vi.path("page").asInt()).isZero();
@@ -490,7 +490,7 @@ class NotificationApiTest extends AbstractIntegrationTest {
         assertThat(heat.path("id").asText()).isEqualTo(event(advisoryKey(AdvisoryType.HEAT_EXTREME, A, baseline.get(A).get(0)))
                 .getObjectId("_id").toHexString());
 
-        JsonNode en = data(mvc.perform(get("/api/v1/notifications").header("X-User-Id", U1).header("Accept-Language", "en"))
+        JsonNode en = data(mvc.perform(get("/api/v1/notifications").header(AUTHORIZATION, bearer(U1)).header("Accept-Language", "en"))
                 .andExpect(status().isOk()));
         Advisory a = baseline.get(A).get(0);
         assertThat(find(en.path("items"), "TEMPERATURE_ALERT").path("title").asText())
@@ -501,30 +501,30 @@ class NotificationApiTest extends AbstractIntegrationTest {
         assertThat(find(en.path("items"), "RAIN_ALERT").path("title").asText())
                 .isEqualTo("Rain during your commute in " + name(H) + " (" + windowStart + "–" + windowEnd + ")");
 
-        mvc.perform(get("/api/v1/notifications").param("type", "severe_weather").header("X-User-Id", U1))
+        mvc.perform(get("/api/v1/notifications").param("type", "severe_weather").header(AUTHORIZATION, bearer(U1)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total").value(3))
                 .andExpect(jsonPath("$.data.unreadCount").value(5))
                 .andExpect(jsonPath("$.data.items[0].type").value("SEVERE_WEATHER"));
-        JsonNode p0 = data(mvc.perform(get("/api/v1/notifications").param("size", "3").header("X-User-Id", U1)));
-        JsonNode p1 = data(mvc.perform(get("/api/v1/notifications").param("size", "3").param("page", "1").header("X-User-Id", U1)));
+        JsonNode p0 = data(mvc.perform(get("/api/v1/notifications").param("size", "3").header(AUTHORIZATION, bearer(U1))));
+        JsonNode p1 = data(mvc.perform(get("/api/v1/notifications").param("size", "3").param("page", "1").header(AUTHORIZATION, bearer(U1))));
         assertThat(p0.path("items")).hasSize(3);
         assertThat(p1.path("items")).hasSize(2);
         assertThat(p1.path("total").asLong()).isEqualTo(5);
         assertThat(p1.path("items").findValuesAsText("id")).doesNotContainAnyElementsOf(p0.path("items").findValuesAsText("id"));
-        mvc.perform(get("/api/v1/notifications").param("size", "1000").param("page", "-3").header("X-User-Id", U1))
+        mvc.perform(get("/api/v1/notifications").param("size", "1000").param("page", "-3").header(AUTHORIZATION, bearer(U1)))
                 .andExpect(jsonPath("$.data.size").value(100))
                 .andExpect(jsonPath("$.data.page").value(0));
 
-        mvc.perform(get("/api/v1/notifications").param("status", "read").header("X-User-Id", U1))
+        mvc.perform(get("/api/v1/notifications").param("status", "read").header(AUTHORIZATION, bearer(U1)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("notification.status.invalid"))
                 .andExpect(jsonPath("$.message").value("status chỉ nhận all hoặc unread"));
-        mvc.perform(get("/api/v1/notifications").param("type", "SIMULATION").header("X-User-Id", U1).header("Accept-Language", "en"))
+        mvc.perform(get("/api/v1/notifications").param("type", "SIMULATION").header(AUTHORIZATION, bearer(U1)).header("Accept-Language", "en"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("notification.type.invalid"))
                 .andExpect(jsonPath("$.message").value("Invalid notification type: SIMULATION"));
-        mvc.perform(get("/api/v1/notifications").param("page", "x").header("X-User-Id", U1))
+        mvc.perform(get("/api/v1/notifications").param("page", "x").header(AUTHORIZATION, bearer(U1)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("error.param.invalid"));
     }
@@ -533,10 +533,10 @@ class NotificationApiTest extends AbstractIntegrationTest {
     @Order(7)
     void markReadReadAllAndDelete() throws Exception {
         String heatId = event(advisoryKey(AdvisoryType.HEAT_EXTREME, A, baseline.get(A).get(0))).getObjectId("_id").toHexString();
-        mvc.perform(get("/api/v1/notifications/unread-count").header("X-User-Id", U1))
+        mvc.perform(get("/api/v1/notifications/unread-count").header(AUTHORIZATION, bearer(U1)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.unreadCount").value(5));
-        mvc.perform(post("/api/v1/notifications/" + heatId + "/read").header("X-User-Id", U1).header("Accept-Language", "en"))
+        mvc.perform(post("/api/v1/notifications/" + heatId + "/read").header(AUTHORIZATION, bearer(U1)).header("Accept-Language", "en"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(heatId))
                 .andExpect(jsonPath("$.data.isRead").value(true))
@@ -545,47 +545,47 @@ class NotificationApiTest extends AbstractIntegrationTest {
                 .first().getDate("readAt");
         assertThat(readAt).isNotNull();
         // Đọc lại: giữ readAt lần đầu.
-        mvc.perform(post("/api/v1/notifications/" + heatId + "/read").header("X-User-Id", U1)).andExpect(status().isOk());
+        mvc.perform(post("/api/v1/notifications/" + heatId + "/read").header(AUTHORIZATION, bearer(U1))).andExpect(status().isOk());
         assertThat(mongo.getCollection("user_notifications").find(new Document("userId", U1).append("eventId", new ObjectId(heatId)))
                 .first().getDate("readAt")).isEqualTo(readAt);
-        mvc.perform(get("/api/v1/notifications/unread-count").header("X-User-Id", U1))
+        mvc.perform(get("/api/v1/notifications/unread-count").header(AUTHORIZATION, bearer(U1)))
                 .andExpect(jsonPath("$.data.unreadCount").value(4));
-        mvc.perform(get("/api/v1/notifications").param("status", "unread").header("X-User-Id", U1))
+        mvc.perform(get("/api/v1/notifications").param("status", "unread").header(AUTHORIZATION, bearer(U1)))
                 .andExpect(jsonPath("$.data.total").value(4))
                 .andExpect(jsonPath("$.data.unreadCount").value(4));
 
         // Thông báo của người khác / id lạ / không phải ObjectId -> 404.
         for (String[] c : new String[][]{{U5, heatId}, {U1, new ObjectId().toHexString()}, {U1, "abc"}}) {
-            mvc.perform(post("/api/v1/notifications/" + c[1] + "/read").header("X-User-Id", c[0]))
+            mvc.perform(post("/api/v1/notifications/" + c[1] + "/read").header(AUTHORIZATION, bearer(c[0])))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value("notification.notFound"))
                     .andExpect(jsonPath("$.message").value("Không tìm thấy thông báo " + c[1]));
         }
 
-        mvc.perform(post("/api/v1/notifications/read-all").header("X-User-Id", U1))
+        mvc.perform(post("/api/v1/notifications/read-all").header(AUTHORIZATION, bearer(U1)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.updated").value(4));
-        mvc.perform(post("/api/v1/notifications/read-all").header("X-User-Id", U1))
+        mvc.perform(post("/api/v1/notifications/read-all").header(AUTHORIZATION, bearer(U1)))
                 .andExpect(jsonPath("$.data.updated").value(0));
         // Người khác không bị ảnh hưởng.
-        mvc.perform(get("/api/v1/notifications/unread-count").header("X-User-Id", U4))
+        mvc.perform(get("/api/v1/notifications/unread-count").header(AUTHORIZATION, bearer(U4)))
                 .andExpect(jsonPath("$.data.unreadCount").value(4));
 
-        mvc.perform(delete("/api/v1/notifications/" + heatId).header("X-User-Id", U1))
+        mvc.perform(delete("/api/v1/notifications/" + heatId).header(AUTHORIZATION, bearer(U1)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.code").value("notification.deleted"))
                 .andExpect(jsonPath("$.message").value("Đã xóa thông báo"));
-        mvc.perform(delete("/api/v1/notifications/" + heatId).header("X-User-Id", U1).header("Accept-Language", "en"))
+        mvc.perform(delete("/api/v1/notifications/" + heatId).header(AUTHORIZATION, bearer(U1)).header("Accept-Language", "en"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("Notification " + heatId + " not found"));
-        mvc.perform(post("/api/v1/notifications/" + heatId + "/read").header("X-User-Id", U1)).andExpect(status().isNotFound());
-        JsonNode list = data(mvc.perform(get("/api/v1/notifications").header("X-User-Id", U1)));
+        mvc.perform(post("/api/v1/notifications/" + heatId + "/read").header(AUTHORIZATION, bearer(U1))).andExpect(status().isNotFound());
+        JsonNode list = data(mvc.perform(get("/api/v1/notifications").header(AUTHORIZATION, bearer(U1))));
         assertThat(list.path("total").asLong()).isEqualTo(4);
         assertThat(list.path("items").findValuesAsText("id")).doesNotContain(heatId);
         // Đã xóa: job chạy lại không tạo lại.
         dispatch.dispatchAdvisories();
-        assertThat(data(mvc.perform(get("/api/v1/notifications").header("X-User-Id", U1))).path("total").asLong()).isEqualTo(4);
+        assertThat(data(mvc.perform(get("/api/v1/notifications").header(AUTHORIZATION, bearer(U1)))).path("total").asLong()).isEqualTo(4);
         assertThat(mongo.getCollection("user_notifications").find(new Document("userId", U1).append("eventId", new ObjectId(heatId)))
                 .first().getBoolean("deleted")).isTrue();
     }
@@ -619,7 +619,7 @@ class NotificationApiTest extends AbstractIntegrationTest {
                 + "%, lượng mưa khoảng " + (rainToday ? 2 : 0) + " mm. Lưu ý: Nắng nóng, cao nhất 36,2°C.");
         assertThat(daily.getDate("expiresAt").toInstant())
                 .isEqualTo(today.plusDays(1).atStartOfDay(VN).toInstant().plus(Duration.ofDays(7)));
-        mvc.perform(get("/api/v1/notifications").param("type", "DAILY_SUMMARY").header("X-User-Id", U1).header("Accept-Language", "en"))
+        mvc.perform(get("/api/v1/notifications").param("type", "DAILY_SUMMARY").header(AUTHORIZATION, bearer(U1)).header("Accept-Language", "en"))
                 .andExpect(jsonPath("$.data.total").value(1))
                 .andExpect(jsonPath("$.data.items[0].title").value("Morning briefing " + today.format(DateTimeFormatter.ofPattern("dd/MM"))
                         + ": " + name(H)))
@@ -635,49 +635,44 @@ class NotificationApiTest extends AbstractIntegrationTest {
     @Order(9)
     void broadcastRequiresAdminAndIsDeliveredLazily() throws Exception {
         String body = broadcast("Bảo trì hệ thống", "Hệ thống bảo trì lúc 23:00", "INFO", "/notifications", 24);
-        for (String roles : new String[]{null, "USER", "USER,RESEARCHER", "ADMINISTRATOR"}) {
-            MockHttpServletRequestBuilder r = json(post("/api/v1/notifications/broadcast"), body).header("X-User-Id", U1);
-            if (roles != null) {
-                r.header("X-User-Roles", roles);
-            }
+        // Vai trò lấy từ access token; header X-User-Roles do client tự gửi bị bỏ qua.
+        for (String[] roles : new String[][]{{}, {"USER"}, {"USER", "RESEARCHER"}, {"ADMINISTRATOR"}}) {
+            MockHttpServletRequestBuilder r = json(post("/api/v1/notifications/broadcast"), body)
+                    .header(AUTHORIZATION, bearer(U1, roles)).header("X-User-Roles", "ADMIN");
             mvc.perform(r)
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.code").value("error.forbidden"))
                     .andExpect(jsonPath("$.message").value("Bạn không có quyền thực hiện thao tác này"));
         }
-        mvc.perform(get("/api/v1/notifications/broadcasts").header("X-User-Id", U1).header("X-User-Roles", "USER"))
+        mvc.perform(get("/api/v1/notifications/broadcasts").header(AUTHORIZATION, bearer(U1, "USER")))
                 .andExpect(status().isForbidden());
         assertThat(mongo.getCollection("notification_events").countDocuments(new Document("type", "SYSTEM"))).isZero();
 
-        mvc.perform(json(post("/api/v1/notifications/broadcast"), broadcast(" ", "x", "INFO", null, null)).header("X-User-Id", ADMIN)
-                        .header("X-User-Roles", "ADMIN"))
+        mvc.perform(json(post("/api/v1/notifications/broadcast"), broadcast(" ", "x", "INFO", null, null)).header(AUTHORIZATION, bearer(ADMIN, "ADMIN")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.title").value("Cần tiêu đề thông báo"));
-        mvc.perform(json(post("/api/v1/notifications/broadcast"), broadcast("t", "x", "HIGH", null, null)).header("X-User-Id", ADMIN)
-                        .header("X-User-Roles", "ADMIN").header("Accept-Language", "en"))
+        mvc.perform(json(post("/api/v1/notifications/broadcast"), broadcast("t", "x", "HIGH", null, null)).header(AUTHORIZATION, bearer(ADMIN, "ADMIN")).header("Accept-Language", "en"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.severity").value("severity must be INFO, WARNING or DANGER"));
         for (String link : List.of("https://evil.example", "//evil.example", "/a b", "javascript:alert(1)")) {
-            mvc.perform(json(post("/api/v1/notifications/broadcast"), broadcast("t", "x", "INFO", link, null)).header("X-User-Id", ADMIN)
-                            .header("X-User-Roles", "ADMIN"))
+            mvc.perform(json(post("/api/v1/notifications/broadcast"), broadcast("t", "x", "INFO", link, null)).header(AUTHORIZATION, bearer(ADMIN, "ADMIN")))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("notification.broadcast.link.invalid"));
         }
         for (int hours : new int[]{0, 721}) {
             mvc.perform(json(post("/api/v1/notifications/broadcast"), broadcast("t", "x", "INFO", null, hours))
-                            .header("X-User-Id", ADMIN).header("X-User-Roles", "ADMIN"))
+                            .header(AUTHORIZATION, bearer(ADMIN, "ADMIN")))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("notification.broadcast.expiresInHours.invalid"))
                     .andExpect(jsonPath("$.message").value("expiresInHours phải từ 1 đến 720 giờ"));
         }
         mvc.perform(json(post("/api/v1/notifications/broadcast"), broadcast("x".repeat(201), "x", "INFO", null, null))
-                        .header("X-User-Id", ADMIN).header("X-User-Roles", "ADMIN"))
+                        .header(AUTHORIZATION, bearer(ADMIN, "ADMIN")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("Tiêu đề tối đa 200 ký tự"));
 
         long u1Unread = unread(U1);
-        JsonNode sent = data(mvc.perform(json(post("/api/v1/notifications/broadcast"), body).header("X-User-Id", ADMIN)
-                        .header("X-User-Roles", "USER,ADMIN"))
+        JsonNode sent = data(mvc.perform(json(post("/api/v1/notifications/broadcast"), body).header(AUTHORIZATION, bearer(ADMIN, "USER", "ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("notification.broadcast.sent"))
                 .andExpect(jsonPath("$.message").value("Đã gửi thông báo hệ thống")));
@@ -697,7 +692,7 @@ class NotificationApiTest extends AbstractIntegrationTest {
         // Nhận lười: đếm / lấy danh sách thì tạo; nội dung nguyên văn ở mọi ngôn ngữ.
         assertThat(unread(U1)).isEqualTo(u1Unread + 1);
         assertThat(unread(U1)).isEqualTo(u1Unread + 1);
-        mvc.perform(get("/api/v1/notifications").param("type", "SYSTEM").header("X-User-Id", U1).header("Accept-Language", "en"))
+        mvc.perform(get("/api/v1/notifications").param("type", "SYSTEM").header(AUTHORIZATION, bearer(U1)).header("Accept-Language", "en"))
                 .andExpect(jsonPath("$.data.total").value(1))
                 .andExpect(jsonPath("$.data.items[0].id").value(id))
                 .andExpect(jsonPath("$.data.items[0].title").value("Bảo trì hệ thống"))
@@ -706,12 +701,12 @@ class NotificationApiTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].link").value("/notifications"))
                 .andExpect(jsonPath("$.data.items[0].regionCode").doesNotExist());
         // Người dùng mới (chưa có cài đặt / dữ liệu) cũng nhận; tắt tổng (U5) thì không; giờ yên lặng (U7) chỉ nhận DANGER.
-        assertThat(data(mvc.perform(get("/api/v1/notifications").header("X-User-Id", U8))).path("total").asLong()).isEqualTo(1);
+        assertThat(data(mvc.perform(get("/api/v1/notifications").header(AUTHORIZATION, bearer(U8)))).path("total").asLong()).isEqualTo(1);
         assertThat(unread(U5)).isZero();
         assertThat(unread(U6)).isEqualTo(3);
         long u7 = unread(U7);
         mvc.perform(json(post("/api/v1/notifications/broadcast"), broadcast("Cảnh báo khẩn", "Sơ tán", "DANGER", null, null))
-                        .header("X-User-Id", ADMIN).header("X-User-Roles", "ROLE_ADMIN"))
+                        .header(AUTHORIZATION, bearer(ADMIN, "ADMIN")))
                 .andExpect(status().isOk());
         assertThat(unread(U7)).isEqualTo(u7 + 1);
         assertThat(mongo.getCollection("user_notifications").countDocuments(new Document("userId", U7).append("type", "SYSTEM")))
@@ -721,7 +716,7 @@ class NotificationApiTest extends AbstractIntegrationTest {
                 "22:00", "06:00"));
         assertThat(unread(U6)).isEqualTo(3);
 
-        mvc.perform(get("/api/v1/notifications/broadcasts").param("size", "1").header("X-User-Id", ADMIN).header("X-User-Roles", "ADMIN"))
+        mvc.perform(get("/api/v1/notifications/broadcasts").param("size", "1").header(AUTHORIZATION, bearer(ADMIN, "ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total").value(2))
                 .andExpect(jsonPath("$.data.size").value(1))
@@ -729,8 +724,7 @@ class NotificationApiTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].title").value("Cảnh báo khẩn"))
                 .andExpect(jsonPath("$.data.items[0].severity").value("DANGER"))
                 .andExpect(jsonPath("$.data.items[0].createdBy").value(ADMIN));
-        mvc.perform(get("/api/v1/notifications/broadcasts").param("page", "1").param("size", "1").header("X-User-Id", ADMIN)
-                        .header("X-User-Roles", "admin"))
+        mvc.perform(get("/api/v1/notifications/broadcasts").param("page", "1").param("size", "1").header(AUTHORIZATION, bearer(ADMIN, "ADMIN")))
                 .andExpect(jsonPath("$.data.items[0].id").value(id))
                 .andExpect(jsonPath("$.data.items[0].link").value("/notifications"))
                 .andExpect(jsonPath("$.data.items[0].expiresAt").exists());
@@ -781,7 +775,7 @@ class NotificationApiTest extends AbstractIntegrationTest {
     }
 
     private void saveSettings(String userId, String body) throws Exception {
-        mvc.perform(json(put("/api/v1/notifications/settings"), body).header("X-User-Id", userId)).andExpect(status().isOk());
+        mvc.perform(json(put("/api/v1/notifications/settings"), body).header(AUTHORIZATION, bearer(userId))).andExpect(status().isOk());
     }
 
     private String settings(boolean enabled, Map<String, Boolean> types, String scope, String minLevel, boolean quiet, String start,
@@ -832,7 +826,7 @@ class NotificationApiTest extends AbstractIntegrationTest {
     }
 
     private long unread(String userId) throws Exception {
-        return data(mvc.perform(get("/api/v1/notifications/unread-count").header("X-User-Id", userId)).andExpect(status().isOk()))
+        return data(mvc.perform(get("/api/v1/notifications/unread-count").header(AUTHORIZATION, bearer(userId))).andExpect(status().isOk()))
                 .path("unreadCount").asLong();
     }
 

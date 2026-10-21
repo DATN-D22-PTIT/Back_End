@@ -8,7 +8,7 @@ import com.weather.service1.model.UserPreference;
 import java.util.Map;
 
 /**
- * Cài đặt thông báo của người dùng đăng nhập (X-User-Id do gateway gắn; thiếu -> 401 error.unauthorized). Phần chung (bật / tắt
+ * Cài đặt thông báo của người dùng đăng nhập (userId lấy từ access token; thiếu -> 401 error.unauthorized). Phần chung (bật / tắt
  * tổng, phạm vi, mức tối thiểu, giờ yên lặng) lưu ở user_preferences.notifications, vị trí mặc định ở
  * user_preferences.defaultRegionCode, bật / tắt từng loại ở notification_settings (kênh IN_APP, regionCode null). Trường chưa lưu
  * dùng mặc định app.notification.defaults.
