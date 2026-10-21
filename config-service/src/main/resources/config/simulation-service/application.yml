@@ -1,0 +1,124 @@
+# Cấu hình simulation-service (mô phỏng - Module 3, dữ liệu & mô hình AI - Module 5) do config-service phát. Giá trị mặc định
+# đầy đủ nằm trong simulation-service/src/main/resources/application.yml (service chạy được cả khi không có config server) và
+# simulation-service/.../config/AppProperties.java. Khóa có ở cả hai file phải cùng giá trị / cùng biến môi trường.
+server:
+  port: 8085
+
+spring:
+  application:
+    name: simulation-service
+  data:
+    mongodb:
+      uri: ${WEATHER_MONGODB_URI:mongodb://localhost:27017/weather_db}
+      auto-index-creation: false
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+  task:
+    scheduling:
+      pool:
+        size: 2
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+logging:
+  level:
+    org.mongodb.driver: WARN
+
+# Kiểm tra JWT (security-common): mọi API yêu cầu RESEARCHER / ADMIN (ghi Module 5: ADMIN).
+jwt:
+  secret: ${JWT_SECRET:WEATHER_FORECAST_SECRET_KEY_CHANGE_ME_2026_AT_LEAST_32_BYTES}
+  issuer: weather-forecast-authen
+
+app:
+  simulation:
+    # Tham số điều chỉnh (GET /api/v1/simulation/params). kind: DELTA = cộng thêm theo unit, PERCENT = % giá trị gốc.
+    params:
+      - { key: temperature, unit: "°C", kind: DELTA, min: -10, max: 10, step: 0.5, default-value: 0 }
+      - { key: humidity, unit: "%", kind: DELTA, min: -30, max: 30, step: 1, default-value: 0 }
+      - { key: precipitation, unit: "%", kind: PERCENT, min: -100, max: 200, step: 5, default-value: 0 }
+      - { key: windSpeed, unit: "%", kind: PERCENT, min: -100, max: 200, step: 5, default-value: 0 }
+      - { key: pressure, unit: "hPa", kind: DELTA, min: -20, max: 20, step: 0.5, default-value: 0 }
+      - { key: cloudCover, unit: "%", kind: DELTA, min: -50, max: 50, step: 1, default-value: 0 }
+    # Giới hạn kịch bản (GET /api/v1/simulation/limits).
+    limits:
+      max-hours: 72
+      max-past-days: 7
+      max-future-days: 7
+      max-regions: 34
+    default-hours: 24
+    max-custom-areas: 10
+    region-cache-ttl: 10m
+    # Thread pool chạy mô phỏng (hàng đợi đầy -> 503 simulation.queue.full).
+    executor:
+      core-pool-size: 2
+      max-pool-size: 4
+      queue-capacity: 20
+    # Phiên QUEUED / RUNNING quá khoảng này -> FAILED (quét theo stale-check-cron).
+    stale-after: 30m
+    stale-check-cron: "0 */5 * * * *"
+    # Nguồn baseline: hourly_forecasts của nguồn này -> forecast_archive -> observed_weather_history.
+    baseline:
+      forecast-source-type: EXTERNAL_API
+      forecast-source-code: OPEN_METEO
+      archive-max-lead-hours: 72
+
+  # ai-engine (Python FastAPI, không đăng ký Eureka).
+  ai-engine:
+    base-url: ${AI_ENGINE_URL:http://localhost:8090}
+    # Header X-Api-Key, chỉ cần khi ai-engine đặt AI_ENGINE_API_KEY (rỗng = không gửi).
+    api-key: ${AI_ENGINE_API_KEY:}
+    connect-timeout: 2s
+    read-timeout: 120s
+    health-timeout: 2s
+    health-cache-ttl: 15s
+    retries: 1
+    retry-backoff: 1s
+
+  # Tra cứu quan trắc (GET /api/v1/data/observations).
+  data:
+    observation-max-range-days: 31
+    observation-default-range: 1d
+
+  # Xuất Excel (POST /api/v1/data/exports).
+  exports:
+    dir: ${EXPORTS_DIR:${user.home}/weathertwin/exports}
+    retention: 7d
+    max-rows: 200000
+    max-range-days: 366
+    default-range: 7d
+    timezone: ${EXPORTS_TIMEZONE:Asia/Ho_Chi_Minh}
+    row-window-size: 500
+    executor:
+      core-pool-size: 1
+      max-pool-size: 2
+      queue-capacity: 20
+    cleanup-cron: "0 0 * * * *"
+    stale-after: 30m
+
+  # Đồng bộ thủ công nguồn dữ liệu: nguồn -> serviceId (Eureka) sở hữu job (POST /internal/jobs/{sourceCode}/run).
+  jobs:
+    owners:
+      - { source-code: OPEN_METEO, service: service1 }
+      - { source-code: OPEN_METEO_MARINE, service: service1 }
+      - { source-code: OPEN_METEO_FLOOD, service: service1 }
+      - { source-code: GDACS, service: service1 }
+      - { source-code: OPEN_METEO_ARCHIVE, service: service2 }
+    base-path: /internal/jobs
+    connect-timeout: 3s
+    read-timeout: 10s
+
+  paging:
+    default-size: 20
+    max-size: 100

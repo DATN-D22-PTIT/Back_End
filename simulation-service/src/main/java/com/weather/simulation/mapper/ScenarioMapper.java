@@ -1,0 +1,29 @@
+package com.weather.simulation.mapper;
+
+import com.weather.simulation.dto.response.ScenarioResponse;
+import com.weather.simulation.model.SimulationScenario;
+import org.springframework.stereotype.Component;
+
+import java.util.List;
+import java.util.Map;
+
+/** Kịch bản mô phỏng -> DTO. */
+@Component
+public class ScenarioMapper {
+
+    public ScenarioResponse toResponse(SimulationScenario s) {
+        List<ScenarioResponse.CustomArea> areas = s.getCustomAreas() == null ? List.of() : s.getCustomAreas().stream()
+                .map(a -> new ScenarioResponse.CustomArea(a.getName(), a.getPolygon(),
+                        a.getAffectedRegionCodes() == null ? List.of() : a.getAffectedRegionCodes(),
+                        a.getAdjustedParams() == null ? Map.of() : a.getAdjustedParams()))
+                .toList();
+        ScenarioResponse.Area area = new ScenarioResponse.Area(s.getAreaType(), s.getTargetRegionCode(),
+                s.getTargetZoneCode(), areas);
+        SimulationScenario.ScenarioPeriod p = s.getPeriod();
+        ScenarioResponse.Period period = p == null ? null : new ScenarioResponse.Period(p.getStart(), p.getEnd(), p.getHours());
+        return new ScenarioResponse(s.getId(), s.getName(), s.getDescription(), area, period,
+                s.getAdjustedParams() == null ? Map.of() : s.getAdjustedParams(),
+                s.getRegionCodes() == null ? List.of() : s.getRegionCodes(),
+                s.getStatus(), s.getCreatedBy(), s.getCreatedAt(), s.getUpdatedAt());
+    }
+}

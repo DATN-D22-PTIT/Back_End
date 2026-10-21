@@ -1,0 +1,51 @@
+[
+  {
+    "id": "B1",
+    "name": "Tây Bắc",
+    "description": "Vùng khí hậu Tây Bắc Bộ (B1): Lai Châu, Điện Biên, Sơn La, Lào Cai",
+    "geometry": null,
+    "regionCodes": ["11", "12", "14", "15"]
+  },
+  {
+    "id": "B2",
+    "name": "Đông Bắc",
+    "description": "Vùng khí hậu Đông Bắc Bộ (B2): Tuyên Quang, Cao Bằng, Lạng Sơn, Thái Nguyên, Phú Thọ, Bắc Ninh, Quảng Ninh",
+    "geometry": null,
+    "regionCodes": ["04", "08", "19", "20", "22", "24", "25"]
+  },
+  {
+    "id": "B3",
+    "name": "Đồng bằng Bắc Bộ",
+    "description": "Vùng khí hậu Đồng bằng Bắc Bộ (B3): Hà Nội, Hải Phòng, Hưng Yên, Ninh Bình",
+    "geometry": null,
+    "regionCodes": ["01", "31", "33", "37"]
+  },
+  {
+    "id": "B4",
+    "name": "Bắc Trung Bộ",
+    "description": "Vùng khí hậu Bắc Trung Bộ (B4): Thanh Hóa, Nghệ An, Hà Tĩnh, Quảng Trị, Huế",
+    "geometry": null,
+    "regionCodes": ["38", "40", "42", "44", "46"]
+  },
+  {
+    "id": "N1",
+    "name": "Nam Trung Bộ",
+    "description": "Vùng khí hậu Nam Trung Bộ (N1): Đà Nẵng, Quảng Ngãi, Gia Lai, Khánh Hòa",
+    "geometry": null,
+    "regionCodes": ["48", "51", "52", "56"]
+  },
+  {
+    "id": "N2",
+    "name": "Tây Nguyên",
+    "description": "Vùng khí hậu Tây Nguyên (N2): Đắk Lắk, Lâm Đồng",
+    "geometry": null,
+    "regionCodes": ["66", "68"]
+  },
+  {
+    "id": "N3",
+    "name": "Nam Bộ",
+    "description": "Vùng khí hậu Nam Bộ (N3): TP. Hồ Chí Minh, Đồng Nai, Tây Ninh, Cần Thơ, Vĩnh Long, Đồng Tháp, Cà Mau, An Giang",
+    "geometry": null,
+    "regionCodes": ["75", "79", "80", "82", "86", "91", "92", "96"]
+  }
+]

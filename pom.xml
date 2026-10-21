@@ -25,6 +25,7 @@
         <module>service2</module>
         <module>hazelcast-service</module>
         <module>authen-service</module>
+        <module>simulation-service</module>
     </modules>
 
     <properties>
