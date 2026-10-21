@@ -1,0 +1,52 @@
+# Cấu hình huấn luyện chính: U-Net trên ERA5 Việt Nam (0.25°, 81x81), bước 6 giờ.
+# Chạy (từ ai-engine/):  python -m training.train --config training/configs/era5_vn.yaml
+# GPU T4 16 GB (Colab) / P100 (Kaggle): batch 16, base 32 vừa bộ nhớ; RTX 3050 4 GB: batch 4-8, base 24.
+run_name: unet-era5-vn
+out_dir: runs/unet-era5-vn
+
+data:
+  # Thư mục kho do `python -m training.data.preprocess_era5` tạo (tương đối so với ai-engine/ hoặc tuyệt đối).
+  store: data/era5_vn_6h
+  synthetic: null
+  # Chia theo thời gian (không trộn): thống kê chuẩn hóa + khí hậu CHỈ tính trên train.
+  split:
+    train: ["2010-01-01T00:00:00", "2021-12-31T18:00:00"]
+    val: ["2022-01-01T00:00:00", "2022-12-31T18:00:00"]
+    test: ["2023-01-01T00:00:00", "2024-12-31T18:00:00"]
+
+model:
+  base_channels: 32
+  depth: 3
+  dropout: 0.0
+
+train:
+  epochs: 40
+  batch_size: 16
+  lr: 0.001
+  weight_decay: 0.0001
+  warmup_epochs: 1
+  amp: true
+  grad_clip: 1.0
+  patience: 6
+  num_workers: 2
+  # Số bước cuộn khi tính loss (1 = một bước 6 giờ; 2-4 giúp cuộn dài ổn định hơn, tốn bộ nhớ hơn).
+  rollout_steps: 1
+  # Trọng số loss theo biến (mặc định 1).
+  loss_weights:
+    tp: 1.0
+  max_steps_per_epoch: null
+  seed: 42
+  device: auto
+
+# Tham số ghi vào model.json khi export (cách UNetEmulator dựng điều kiện ban đầu / trải điều chỉnh từ tỉnh ra lưới).
+export:
+  analysis:
+    lengthScaleKm: 250
+    noise: 0.1
+  simulation:
+    # Điều chỉnh đủ giá trị trong bán kính quanh tâm tỉnh, tắt dần Gauss ra ngoài; blend: độ rộng trộn giữa tỉnh kề nhau.
+    perturbationRadiusKm: 50
+    perturbationLengthScaleKm: 150
+    perturbationBlendKm: 30
+  forecast:
+    maxInitAgeHours: 240

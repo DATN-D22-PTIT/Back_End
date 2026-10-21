@@ -1,0 +1,34 @@
+# Smoke test pipeline trên CPU với dữ liệu TỔNG HỢP (không phải dữ liệu thật): 2 epoch rất nhỏ, vài chục giây.
+#   python -m training.train --config training/configs/smoke.yaml
+extends: era5_vn.yaml
+run_name: smoke
+out_dir: runs/smoke
+
+data:
+  store: null
+  synthetic:
+    height: 20
+    width: 20
+    steps: 200          # 50 ngày x 4 mốc
+    start: "2020-01-01T00:00:00"
+    stepHours: 6
+    seed: 7
+  split:
+    train: ["2020-01-01T00:00:00", "2020-02-05T18:00:00"]
+    val: ["2020-02-06T00:00:00", "2020-02-14T18:00:00"]
+    test: ["2020-02-15T00:00:00", "2020-02-19T18:00:00"]
+
+model:
+  base_channels: 8
+  depth: 2
+
+train:
+  epochs: 2
+  batch_size: 8
+  lr: 0.002
+  warmup_epochs: 0
+  amp: false
+  patience: 3
+  num_workers: 0
+  max_steps_per_epoch: 20
+  device: cpu

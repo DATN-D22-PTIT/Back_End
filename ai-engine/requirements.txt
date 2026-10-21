@@ -1,0 +1,7 @@
+# Phụ thuộc chạy server ai-engine (không gồm torch: chỉ cần khi triển khai model PyTorch như UNetEmulator).
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.30,<1.0
+pydantic>=2.7,<3.0
+pydantic-settings>=2.3,<3.0
+pymongo>=4.7,<5.0
+numpy>=1.26,<3.0

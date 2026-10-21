@@ -1,0 +1,21 @@
+# Môi trường Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Dữ liệu, kết quả huấn luyện, artifact model (lớn, không commit)
+/data/
+/runs/
+/artifacts/*
+!/artifacts/.gitkeep
+*.nc
+*.nc.part
+*.parquet
+*.pt
+*.pt2
+*.npy
+*.npz
+
+# Cấu hình riêng từng máy (mẫu: .env.example)
+.env
