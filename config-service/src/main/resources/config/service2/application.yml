@@ -92,6 +92,17 @@ app:
     observation-cron: "0 20 */6 * * *"
     observation-slot: 6h
     observation-backfill-days: 2
+    # Nạp bù khi hệ thống tắt nhiều ngày: tỉnh có quan trắc mới nhất cũ hơn cửa sổ trên thì nạp từ ngày đó, tối đa
+    # chừng này ngày (tỉnh chưa có quan trắc nào: chỉ cửa sổ trên; lịch sử dài: ai-engine/training/data/backfill_openmeteo_archive.py).
+    observation-catch-up-days: 30
+    refresh-lock-stripes: 64
+    # Một bản raw_weather_ingestions (OPEN_METEO, JSON) gộp các lượt nạp dự báo mỗi khoảng này.
+    ingestion-flush-interval: 15m
+    # forecast_archive: chuỗi dự báo tỉnh cho huấn luyện AI; retention 0 = giữ vĩnh viễn.
+    archive:
+      enabled: ${FORECAST_ARCHIVE_ENABLED:true}
+      max-lead-hours: 72
+      retention: ${FORECAST_ARCHIVE_RETENTION:0s}
     trend:
       temp-epsilon: 0.5
       humidity-epsilon: 2.0
@@ -110,3 +121,16 @@ app:
     rate-limit:
       enabled: true
       requests-per-second: 20
+      # X-Forwarded-For (hop cuối) chỉ được tin khi kết nối đến từ các proxy này.
+      trusted-proxies: ["127.0.0.1", "::1", "0:0:0:0:0:0:0:1"]
+      max-clients: 10000
+      client-idle-ttl: 5m
+  jobs:
+    manual-cooldown: 2m
+    executor:
+      core-size: 1
+      max-size: 2
+      queue-capacity: 4
+  mongo:
+    search-history-ttl: 180d
+    job-lock-ttl: 2d

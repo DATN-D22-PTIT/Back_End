@@ -29,8 +29,12 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /** Cài đặt UC2.1 & UC2.2. */
 @Slf4j
@@ -121,11 +125,22 @@ public class LocationServiceImpl implements LocationService {
     @Override
     public List<RecentLocationItem> recent(String userId) {
         List<UserSearchHistory> histories = searchHistoryRepository.findRecent(userId, props.getLocations().getRecentMax());
+        // Một truy vấn cho mọi địa điểm của danh sách (thay vì một truy vấn mỗi mục).
+        Set<String> codes = new LinkedHashSet<>();
+        for (UserSearchHistory h : histories) {
+            if (h.getRegionCode() != null) {
+                codes.add(h.getRegionCode());
+            }
+        }
+        Map<String, AdministrativeBoundary> boundaries = new HashMap<>();
+        if (!codes.isEmpty()) {
+            for (AdministrativeBoundary b : boundaryRepository.findDetailsByIds(codes)) {
+                boundaries.put(b.getId(), b);
+            }
+        }
         List<RecentLocationItem> items = new ArrayList<>(histories.size());
         for (UserSearchHistory h : histories) {
-            AdministrativeBoundary boundary = h.getRegionCode() == null ? null
-                    : boundaryRepository.findDetailById(h.getRegionCode()).orElse(null);
-            items.add(mapper.toRecent(h, boundary));
+            items.add(mapper.toRecent(h, h.getRegionCode() == null ? null : boundaries.get(h.getRegionCode())));
         }
         return items;
     }
@@ -135,7 +150,10 @@ public class LocationServiceImpl implements LocationService {
         AdministrativeBoundary boundary = boundaryRepository.findDetailById(request.locationId())
                 .orElseThrow(() -> AppException.notFound("location.detail.notFound", request.locationId()));
         String placeName = boundary.getFullName() != null ? boundary.getFullName() : boundary.getName();
-        searchHistoryRepository.upsertRecent(userId, boundary.getId(), placeName, placeName,
+        // Lưu riêng từ khóa người dùng gõ (query) và địa điểm đã chọn (regionCode + placeName). Không gửi query (chọn trên bản
+        // đồ / GPS): giữ từ khóa đã lưu trước đó, mục mới thì dùng tên địa điểm (validator yêu cầu query không rỗng).
+        String query = request.query() == null || request.query().isBlank() ? null : request.query().trim();
+        searchHistoryRepository.upsertRecent(userId, boundary.getId(), query, placeName,
                 boundary.getCentroid(), Instant.now());
         searchHistoryRepository.trim(userId, props.getLocations().getRecentMax());
     }

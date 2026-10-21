@@ -8,7 +8,10 @@ import java.util.List;
 
 public interface UserSearchHistoryRepositoryCustom {
 
-    /** Upsert theo (userId, regionCode): có rồi thì cập nhật searchedAt + placeName, chưa có thì thêm. */
+    /**
+     * Upsert theo (userId, regionCode): có rồi thì cập nhật searchedAt + placeName + location (và query nếu có), chưa có thì
+     * thêm. {@code query} = từ khóa người dùng gõ; null thì giữ query đã lưu, bản ghi mới lấy placeName làm query.
+     */
     void upsertRecent(String userId, String regionCode, String query, String placeName,
                       GeoJsonPoint location, Instant searchedAt);
 

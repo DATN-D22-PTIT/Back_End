@@ -24,7 +24,8 @@ import java.util.Optional;
 
 /**
  * Dựng và cache ảnh chụp dự báo; gộp các bản trùng thời điểm, giữ issuedAt mới nhất. Khóa cache = CacheNames.SNAPSHOT_KEY_PREFIX
- * + mã vùng.
+ * + mã vùng. Chỉ đọc dự báo của nguồn Open-Meteo (sourceType EXTERNAL_API, sourceCode OPEN_METEO) vì ảnh chụp gắn nhãn
+ * source = OPEN_METEO: dự báo của nguồn khác (vd. model AI ghi sau này) không bị trộn hay gắn nhầm nhãn.
  */
 @Service
 @RequiredArgsConstructor
@@ -61,7 +62,8 @@ public class ForecastSnapshotServiceImpl implements ForecastSnapshotService {
 
     private HourlyForecastSnapshot loadHourly(String regionCode) {
         List<HourlyForecast> rows =
-                hourlyRepository.findByRegionCodeOrderByForecastTimeAscIssuedAtDesc(regionCode);
+                hourlyRepository.findByRegionCodeAndSourceTypeAndSourceCodeOrderByForecastTimeAscIssuedAtDesc(
+                        regionCode, ForecastSources.EXTERNAL_API, ForecastSources.OPEN_METEO);
         Map<Instant, HourlyForecastSnapshot.Entry> byTime = new LinkedHashMap<>();
         Instant generatedAt = null;
         boolean allCurrent = !rows.isEmpty();
@@ -83,7 +85,8 @@ public class ForecastSnapshotServiceImpl implements ForecastSnapshotService {
 
     private DailyForecastSnapshot loadDaily(String regionCode) {
         List<DailyForecast> rows =
-                dailyRepository.findByRegionCodeOrderByForecastDateAscIssuedAtDesc(regionCode);
+                dailyRepository.findByRegionCodeAndSourceTypeAndSourceCodeOrderByForecastDateAscIssuedAtDesc(
+                        regionCode, ForecastSources.EXTERNAL_API, ForecastSources.OPEN_METEO);
         Map<String, DailyForecastSnapshot.Entry> byDate = new LinkedHashMap<>();
         Instant generatedAt = null;
         for (DailyForecast f : rows) {

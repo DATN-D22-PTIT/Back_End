@@ -32,11 +32,11 @@ public class LocationMapper {
     public RecentLocationItem toRecent(UserSearchHistory h, AdministrativeBoundary b) {
         if (b != null) {
             return new RecentLocationItem(b.getId(), b.getName(), b.getFullName(), b.getLevel(), b.getParentCode(),
-                    lat(b), lon(b), h.getSearchedAt());
+                    lat(b), lon(b), h.getSearchedAt(), h.getQuery());
         }
         GeoJsonPoint p = h.getLocation();
         return new RecentLocationItem(h.getRegionCode(), h.getPlaceName(), h.getPlaceName(), null, null,
-                p == null ? null : p.getY(), p == null ? null : p.getX(), h.getSearchedAt());
+                p == null ? null : p.getY(), p == null ? null : p.getX(), h.getSearchedAt(), h.getQuery());
     }
 
     private static Double lat(AdministrativeBoundary b) {

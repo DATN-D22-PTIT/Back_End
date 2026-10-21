@@ -4,6 +4,7 @@ import com.weather.service2.client.OpenMeteoForecastClient;
 import com.weather.service2.service.ObservationIngestionService;
 import com.weather.service2.support.AbstractIntegrationTest;
 import com.weather.service2.support.GeoSeed;
+import com.weather.service2.support.ObservationWindow;
 import org.bson.Document;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,8 +35,9 @@ class ObservationIngestionTest extends AbstractIntegrationTest {
     @Test
     void ingest_tao_quan_trac_va_chay_lai_ghi_de_khong_trung() {
         int first = ingestion.ingestRecent();
-        // Mặc định nạp lại 2 ngày trước + hôm nay = 72 giờ cho tỉnh duy nhất của GeoSeed.
-        assertThat(first).isEqualTo(72);
+        // Mặc định nạp lại 2 ngày trước + hôm nay = 72 giờ cho tỉnh duy nhất của GeoSeed (00:00-07:00 giờ VN: Archive chỉ
+        // nhận tới ngày UTC nên 48 giờ).
+        assertThat(first).isEqualTo(ObservationWindow.backfillHours());
         long count = mongo.getCollection("observed_weather_history").countDocuments();
         assertThat(count).isEqualTo(first);
         assertThat(List.of(STUB.lastArchiveQuery.get("hourly").split(",")))
@@ -67,6 +69,6 @@ class ObservationIngestionTest extends AbstractIntegrationTest {
         assertThat(metrics.getDouble("surfacePressure")).isEqualTo(1008.0);
         assertThat(metrics.getDouble("dewPoint")).isEqualTo(20.0);
         assertThat(metrics.getDouble("cloudBase")).isNotNull();
-        assertThat(mongo.getCollection("observed_weather_history").countDocuments()).isEqualTo(72);
+        assertThat(mongo.getCollection("observed_weather_history").countDocuments()).isEqualTo(ObservationWindow.backfillHours());
     }
 }

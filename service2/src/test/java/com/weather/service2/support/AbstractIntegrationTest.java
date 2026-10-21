@@ -2,8 +2,11 @@ package com.weather.service2.support;
 
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
+import com.weather.service2.scheduler.ForecastIngestionLogScheduler;
 import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -14,6 +17,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -61,6 +66,22 @@ public abstract class AbstractIntegrationTest {
                 throw new IllegalStateException("Test chỉ được chạy trên DB wf_test_s2_*: " + mongo.getDb().getName());
             }
             return new DbDropper(mongo.getDb().getName());
+        }
+
+        /**
+         * Lịch ghi nhật ký nạp dự báo ghi nốt cửa sổ khi tắt context (@PreDestroy): cho nó phụ thuộc dbDropper để được hủy
+         * TRƯỚC khi DB tạm bị drop (không tạo lại DB sau khi đã drop).
+         */
+        @Bean
+        static BeanFactoryPostProcessor flushBeforeDrop() {
+            return bf -> {
+                for (String name : bf.getBeanNamesForType(ForecastIngestionLogScheduler.class, false, false)) {
+                    BeanDefinition def = bf.getBeanDefinition(name);
+                    List<String> deps = new ArrayList<>(def.getDependsOn() == null ? List.of() : List.of(def.getDependsOn()));
+                    deps.add("dbDropper");
+                    def.setDependsOn(deps.toArray(String[]::new));
+                }
+            };
         }
     }
 

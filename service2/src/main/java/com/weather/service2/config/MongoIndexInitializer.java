@@ -15,6 +15,7 @@ import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -22,19 +23,19 @@ import java.util.concurrent.TimeUnit;
 /**
  * Tạo collection time-series observed_weather_history và index của weather_db mà service2 dùng (idempotent).
  * Đây là nguồn chuẩn về index của service2 ({@code auto-index-creation=false}); tên index phải khớp script
- * database/mongodb/02_init_weather_db.js. Chạy khi ứng dụng sẵn sàng (trước các request sau đó).
+ * database/mongodb/02_init_weather_db.js. Chạy khi ứng dụng sẵn sàng (trước các request sau đó). TTL lấy từ cấu hình
+ * (app.mongo.*, app.forecast.archive.retention).
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class MongoIndexInitializer implements SmartInitializingSingleton {
 
-    /** TTL user_search_histories (180 ngày). */
-    private static final long SEARCH_HISTORY_TTL_SECONDS = 15_552_000L;
-    /** TTL job_locks (2 ngày). */
-    private static final long JOB_LOCK_TTL_SECONDS = 172_800L;
+    /** TTL tùy chọn của forecast_archive (chỉ có khi cấu hình app.forecast.archive.retention). */
+    public static final String ARCHIVE_TTL_INDEX = "ttl_archive_created";
 
     private final MongoTemplate mongoTemplate;
+    private final AppProperties props;
 
     @Override
     public void afterSingletonsInstantiated() {
@@ -83,21 +84,34 @@ public class MongoIndexInitializer implements SmartInitializingSingleton {
                 new Document("regionCode", 1).append("forecastDate", 1).append("issuedAt", -1),
                 new IndexOptions().name("ix_daily_latest"));
 
+        // Lưu trữ chuỗi dự báo tỉnh (huấn luyện AI): một document mỗi (tỉnh, lượt phát hành); TTL chỉ khi cấu hình retention.
+        ensureIndex(MongoCollections.FORECAST_ARCHIVE,
+                new Document("regionCode", 1).append("issuedAt", 1),
+                new IndexOptions().name("ux_archive_region_issue").unique(true));
+        ensureIndex(MongoCollections.FORECAST_ARCHIVE,
+                new Document("regionCode", 1).append("startTime", 1),
+                new IndexOptions().name("ix_archive_region_start"));
+        Duration retention = props.getForecast().getArchive().getRetention();
+        if (retention != null && retention.toSeconds() > 0) {
+            ensureTtlIndex(MongoCollections.FORECAST_ARCHIVE, "createdAt", ARCHIVE_TTL_INDEX, retention, true);
+        } else {
+            dropIndexIfExists(MongoCollections.FORECAST_ARCHIVE, ARCHIVE_TTL_INDEX);
+        }
+
         // Quan trắc lịch sử (time-series).
         ensureIndex(MongoCollections.OBSERVED_WEATHER_HISTORY,
                 new Document("meta.regionCode", 1).append("meta.granularity", 1).append("observedAt", -1),
                 new IndexOptions().name("ix_history_region_time"));
 
-        // Lịch sử tìm kiếm theo user.
+        // Lịch sử tìm kiếm theo user (collection của service2: đổi TTL trong cấu hình thì chỉnh index bằng collMod).
         ensureIndex(MongoCollections.USER_SEARCH_HISTORIES,
                 new Document("userId", 1).append("searchedAt", -1),
                 new IndexOptions().name("ix_search_user"));
-        ensureIndex(MongoCollections.USER_SEARCH_HISTORIES, new Document("searchedAt", 1),
-                new IndexOptions().name("ttl_search").expireAfter(SEARCH_HISTORY_TTL_SECONDS, TimeUnit.SECONDS));
+        ensureTtlIndex(MongoCollections.USER_SEARCH_HISTORIES, "searchedAt", "ttl_search",
+                props.getMongo().getSearchHistoryTtl(), true);
 
-        // Khóa job quan trắc.
-        ensureIndex(MongoCollections.JOB_LOCKS, new Document("createdAt", 1),
-                new IndexOptions().name("ttl_job_locks").expireAfter(JOB_LOCK_TTL_SECONDS, TimeUnit.SECONDS));
+        // Khóa job (dùng chung với service1): chỉ tạo khi chưa có, không chỉnh TTL của service khác.
+        ensureTtlIndex(MongoCollections.JOB_LOCKS, "createdAt", "ttl_job_locks", props.getMongo().getJobLockTtl(), false);
     }
 
     /** Tạo index nếu chưa có index cùng tên; index trùng key khác tên hoặc khác option chỉ ghi cảnh báo. */
@@ -116,6 +130,49 @@ public class MongoIndexInitializer implements SmartInitializingSingleton {
                 log.warn("Index {}.{} trùng định nghĩa đã có, giữ nguyên: {}", collection, options.getName(), e.getErrorMessage());
             } else {
                 throw e;
+            }
+        }
+    }
+
+    /**
+     * Index TTL {@code name} trên {@code field}: chưa có thì tạo; đã có mà khác thời gian thì chỉnh bằng collMod (khi
+     * {@code adjustExisting}) hoặc chỉ cảnh báo.
+     */
+    private void ensureTtlIndex(String collection, String field, String name, Duration ttl, boolean adjustExisting) {
+        if (ttl == null || ttl.toSeconds() <= 0) {
+            log.warn("TTL {}.{} không hợp lệ ({}), bỏ qua", collection, name, ttl);
+            return;
+        }
+        long seconds = ttl.toSeconds();
+        MongoCollection<Document> coll = mongoTemplate.getCollection(collection);
+        for (Document idx : coll.listIndexes()) {
+            if (!name.equals(idx.getString("name"))) {
+                continue;
+            }
+            Number current = idx.get("expireAfterSeconds", Number.class);
+            if (current != null && current.longValue() == seconds) {
+                return;
+            }
+            if (adjustExisting) {
+                mongoTemplate.getDb().runCommand(new Document("collMod", collection)
+                        .append("index", new Document("name", name).append("expireAfterSeconds", seconds)));
+                log.info("Đã đổi TTL {}.{} thành {} giây", collection, name, seconds);
+            } else {
+                log.warn("Index {}.{} có TTL {} giây khác cấu hình {} giây, giữ nguyên", collection, name, current, seconds);
+            }
+            return;
+        }
+        ensureIndex(collection, new Document(field, 1),
+                new IndexOptions().name(name).expireAfter(seconds, TimeUnit.SECONDS));
+    }
+
+    private void dropIndexIfExists(String collection, String name) {
+        MongoCollection<Document> coll = mongoTemplate.getCollection(collection);
+        for (Document idx : coll.listIndexes()) {
+            if (name.equals(idx.getString("name"))) {
+                coll.dropIndex(name);
+                log.info("Đã xóa index {}.{} (không còn cấu hình thời gian giữ)", collection, name);
+                return;
             }
         }
     }

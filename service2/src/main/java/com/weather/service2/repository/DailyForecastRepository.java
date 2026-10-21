@@ -15,6 +15,10 @@ public interface DailyForecastRepository extends MongoRepository<DailyForecast, 
             sort = "{ 'forecastDate': 1, 'issuedAt': -1 }")
     List<DailyForecast> findRange(String regionCode, String fromDate, String toDate);
 
-    /** Toàn bộ mốc dự báo ngày của một vùng, sắp tăng theo ngày (dựng ảnh chụp cache). */
-    List<DailyForecast> findByRegionCodeOrderByForecastDateAscIssuedAtDesc(String regionCode);
+    /**
+     * Toàn bộ mốc dự báo ngày của một vùng từ một nguồn, sắp tăng theo ngày rồi issuedAt giảm dần (dựng ảnh chụp cache, không
+     * lẫn dự báo nguồn khác).
+     */
+    List<DailyForecast> findByRegionCodeAndSourceTypeAndSourceCodeOrderByForecastDateAscIssuedAtDesc(
+            String regionCode, String sourceType, String sourceCode);
 }

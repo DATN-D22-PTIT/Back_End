@@ -129,6 +129,21 @@ app:
     observation-slot: 6h
     # Số ngày gần nhất nạp lại quan trắc (bao gồm hôm qua) để đối chiếu.
     observation-backfill-days: 2
+    # Nạp bù khi hệ thống tắt nhiều ngày: tỉnh có quan trắc mới nhất cũ hơn cửa sổ trên thì nạp từ ngày đó, tối đa
+    # chừng này ngày (tỉnh chưa có quan trắc nào: chỉ cửa sổ trên; lịch sử dài: ai-engine/training/data/backfill_openmeteo_archive.py).
+    observation-catch-up-days: 30
+    # Số khóa (striped lock) chống gọi Open-Meteo trùng cho cùng vùng trong một instance.
+    refresh-lock-stripes: 64
+    # Gộp các lượt nạp dự báo thành MỘT bản raw_weather_ingestions (OPEN_METEO, JSON) mỗi khoảng này; không có lượt nào thì
+    # bỏ qua; tắt service thì ghi nốt.
+    ingestion-flush-interval: 15m
+    # Lưu chuỗi dự báo giờ của tỉnh vào forecast_archive (dữ liệu huấn luyện AI) sau mỗi lượt nạp thành công.
+    archive:
+      enabled: ${FORECAST_ARCHIVE_ENABLED:true}
+      # Số giờ tối đa của chuỗi (từ giờ phát hành, bước 1 giờ).
+      max-lead-hours: 72
+      # Thời gian giữ (TTL index ttl_archive_created theo createdAt). 0 = giữ vĩnh viễn (không có TTL; index TTL cũ bị xóa).
+      retention: ${FORECAST_ARCHIVE_RETENTION:0s}
     # Ngưỡng epsilon xác định trend FLAT theo từng chỉ số.
     trend:
       temp-epsilon: 0.5
@@ -152,3 +167,25 @@ app:
     rate-limit:
       enabled: true
       requests-per-second: 20
+      # IP client = địa chỉ kết nối; chỉ khi kết nối đến từ proxy tin cậy (api-gateway cùng máy...) mới lấy hop CUỐI của
+      # X-Forwarded-For. Gateway chạy ở máy khác: thêm địa chỉ của nó vào đây.
+      trusted-proxies: ["127.0.0.1", "::1", "0:0:0:0:0:0:0:1"]
+      # Số IP theo dõi tối đa (bỏ IP lâu không truy cập nhất) và thời gian bỏ bộ đếm của IP rảnh.
+      max-clients: 10000
+      client-idle-ttl: 5m
+
+  # Job đồng bộ chạy thủ công: POST /internal/jobs/{sourceCode}/run (chỉ ADMIN).
+  jobs:
+    # Mỗi nguồn chỉ chạy thủ công một lần trong khoảng này (khóa job_locks dùng chung giữa các instance).
+    manual-cooldown: 2m
+    executor:
+      core-size: 1
+      max-size: 2
+      queue-capacity: 4
+
+  # TTL các collection service2 tạo index (config/MongoIndexInitializer).
+  mongo:
+    # user_search_histories theo searchedAt (index ttl_search).
+    search-history-ttl: 180d
+    # job_locks theo createdAt (index ttl_job_locks, dùng chung với service1: giữ cùng giá trị).
+    job-lock-ttl: 2d

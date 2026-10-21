@@ -63,9 +63,15 @@ public class CompareYesterdayServiceImpl implements CompareYesterdayService {
         LocalDate yesterday = today.minusDays(1);
 
         String key = CacheNames.SNAPSHOT_KEY_PREFIX + "c:" + locationId + ':' + today;
+        // Chỉ ghi cache khi dựng mới: ghi lại lúc trúng cache sẽ kéo dài TTL mãi (ảnh chụp không bao giờ hết hạn).
         Optional<CompareSnapshot> cached = cache.getJson(CacheNames.COMPARE, key, CompareSnapshot.class);
-        CompareSnapshot snapshot = cached.orElseGet(() -> build(boundary, locationId, today, yesterday, zone));
-        cache.putJson(CacheNames.COMPARE, key, snapshot, props.getForecast().getCompareCacheTtl());
+        CompareSnapshot snapshot;
+        if (cached.isPresent()) {
+            snapshot = cached.get();
+        } else {
+            snapshot = build(boundary, locationId, today, yesterday, zone);
+            cache.putJson(CacheNames.COMPARE, key, snapshot, props.getForecast().getCompareCacheTtl());
+        }
 
         ForecastMeta meta = new ForecastMeta(null, null, null, null,
                 snapshot.available() ? List.of() : List.of("NO_COMPARISON_DATA"), null);
@@ -74,12 +80,17 @@ public class CompareYesterdayServiceImpl implements CompareYesterdayService {
 
     private CompareSnapshot build(AdministrativeBoundary boundary, String locationId,
                                   LocalDate today, LocalDate yesterday, ZoneId zone) {
-        // Nạp dự báo hôm nay (bỏ qua lỗi nguồn: vẫn có thể dùng dữ liệu đã có).
+        // Nạp dự báo hôm nay (bỏ qua lỗi nguồn: vẫn có thể dùng dữ liệu đã có). Vùng thiếu centroid: không gọi Open-Meteo với
+        // toạ độ giả (0, 0), chỉ dùng dữ liệu đã có (không có thì available = false, cảnh báo NO_COMPARISON_DATA).
         GeoJsonPoint center = boundary.getCentroid();
-        try {
-            ingestion.ensureFresh(locationId, center == null ? 0 : center.getY(), center == null ? 0 : center.getX());
-        } catch (RuntimeException e) {
-            log.warn("Không nạp được dự báo cho {} khi đối chiếu: {}", locationId, e.getMessage());
+        if (center == null) {
+            log.warn("Vùng {} không có centroid, bỏ qua nạp dự báo Open-Meteo khi đối chiếu", locationId);
+        } else {
+            try {
+                ingestion.ensureFresh(locationId, center.getY(), center.getX());
+            } catch (RuntimeException e) {
+                log.warn("Không nạp được dự báo cho {} khi đối chiếu: {}", locationId, e.getMessage());
+            }
         }
 
         List<ObservedWeatherHistory> yObserved = observedFor(locationId, boundary, yesterday, today);

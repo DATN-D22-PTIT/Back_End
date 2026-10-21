@@ -14,6 +14,10 @@ public interface HourlyForecastRepository extends MongoRepository<HourlyForecast
     List<HourlyForecast> findByRegionCodeAndForecastTimeBetweenOrderByForecastTimeAscIssuedAtDesc(
             String regionCode, Instant from, Instant to);
 
-    /** Toàn bộ mốc dự báo của một vùng, sắp tăng theo thời điểm (dùng dựng ảnh chụp cache). */
-    List<HourlyForecast> findByRegionCodeOrderByForecastTimeAscIssuedAtDesc(String regionCode);
+    /**
+     * Toàn bộ mốc dự báo của một vùng từ một nguồn (sourceType + sourceCode), sắp tăng theo thời điểm rồi issuedAt giảm dần
+     * (mốc đầu của mỗi thời điểm là lượt phát hành mới nhất) - dùng dựng ảnh chụp cache, không lẫn dự báo nguồn khác (AI).
+     */
+    List<HourlyForecast> findByRegionCodeAndSourceTypeAndSourceCodeOrderByForecastTimeAscIssuedAtDesc(
+            String regionCode, String sourceType, String sourceCode);
 }

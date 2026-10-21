@@ -24,10 +24,14 @@ public class UserSearchHistoryRepositoryCustomImpl implements UserSearchHistoryR
                              GeoJsonPoint location, Instant searchedAt) {
         Query key = query(where("userId").is(userId).and("regionCode").is(regionCode));
         Update update = new Update()
-                .set("query", query)
                 .set("placeName", placeName)
                 .set("location", location)
                 .set("searchedAt", searchedAt);
+        if (query != null) {
+            update.set("query", query);
+        } else {
+            update.setOnInsert("query", placeName);
+        }
         mongoTemplate.upsert(key, update, UserSearchHistory.class);
     }
 

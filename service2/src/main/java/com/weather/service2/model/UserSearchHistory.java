@@ -30,11 +30,16 @@ public class UserSearchHistory {
 
     private String userId;
 
-    /** Từ khóa hoặc tên địa điểm (validator yêu cầu không rỗng). */
+    /**
+     * Từ khóa người dùng gõ khi tìm (UC2.2); chọn địa điểm không qua tìm kiếm thì là tên địa điểm (validator yêu cầu không
+     * rỗng). Tách khỏi địa điểm đã chọn (regionCode, placeName).
+     */
     private String query;
 
+    /** Địa điểm đã chọn (mã tỉnh / xã). */
     private String regionCode;
 
+    /** Tên đầy đủ của địa điểm đã chọn lúc ghi. */
     private String placeName;
 
     private GeoJsonPoint location;

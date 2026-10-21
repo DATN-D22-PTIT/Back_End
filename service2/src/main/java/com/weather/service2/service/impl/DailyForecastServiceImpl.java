@@ -54,12 +54,8 @@ public class DailyForecastServiceImpl implements DailyForecastService {
         }
         AdministrativeBoundary boundary = boundaryRepository.findDetailById(locationId)
                 .orElseThrow(() -> AppException.notFound("forecast.location.notFound", locationId));
-        GeoJsonPoint center = boundary.getCentroid();
-        double lat = center == null ? 0 : center.getY();
-        double lon = center == null ? 0 : center.getX();
-
         ZoneId zone = TimeUtils.zone(props.getForecast().getTimezone());
-        boolean upstreamFailed = ensureFresh(locationId, lat, lon);
+        boolean upstreamFailed = ensureFresh(locationId, boundary.getCentroid());
         DailyForecastSnapshot daily = snapshots.daily(locationId);
         HourlyForecastSnapshot hourly = snapshots.hourly(locationId);
 
@@ -89,9 +85,17 @@ public class DailyForecastServiceImpl implements DailyForecastService {
         return mapper.toDaily(daily, items, zone, meta);
     }
 
-    private boolean ensureFresh(String regionCode, double lat, double lon) {
+    /**
+     * Nạp dự báo nếu cần; trả true nếu KHÔNG làm mới được (nguồn lỗi, hoặc vùng thiếu centroid: không gọi Open-Meteo với toạ độ
+     * giả (0, 0), chỉ dùng dữ liệu đã có - không có thì response rỗng kèm cảnh báo NO_DATA).
+     */
+    private boolean ensureFresh(String regionCode, GeoJsonPoint center) {
+        if (center == null) {
+            log.warn("Vùng {} không có centroid, bỏ qua nạp dự báo Open-Meteo", regionCode);
+            return true;
+        }
         try {
-            ingestion.ensureFresh(regionCode, lat, lon);
+            ingestion.ensureFresh(regionCode, center.getY(), center.getX());
             return false;
         } catch (ForecastUpstreamException e) {
             log.warn("Không nạp được dự báo Open-Meteo cho {}: {}", regionCode, e.getMessage());

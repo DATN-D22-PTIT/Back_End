@@ -12,6 +12,7 @@ import org.springframework.http.MediaType;
 import java.util.Date;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -135,6 +136,51 @@ class LocationApiTest extends AbstractIntegrationTest {
                 .andExpect(status().isOk());
         mvc.perform(get("/api/v1/locations/recent").header("Authorization", auth))
                 .andExpect(jsonPath("$.data.length()").value(1));
+    }
+
+    @Test
+    void recent_luu_rieng_tu_khoa_va_dia_diem_da_chon() throws Exception {
+        String auth = token();
+        // FE gửi kèm từ khóa đã gõ: lưu query riêng, địa điểm ở regionCode + placeName.
+        mvc.perform(post("/api/v1/locations/recent").header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"locationId\":\"" + GeoSeed.COMMUNE + "\",\"query\":\"  ba dinh \"}"))
+                .andExpect(status().isOk());
+        Document doc = mongo.getCollection("user_search_histories").find(new Document("regionCode", GeoSeed.COMMUNE)).first();
+        assertThat(doc.getString("userId")).isEqualTo(userId);
+        assertThat(doc.getString("query")).isEqualTo("ba dinh");
+        assertThat(doc.getString("placeName")).isEqualTo("Phường Ba Đình");
+
+        // Chọn lại cùng địa điểm không qua tìm kiếm (body cũ chỉ có locationId): giữ từ khóa đã lưu.
+        mvc.perform(post("/api/v1/locations/recent").header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"locationId\":\"" + GeoSeed.COMMUNE + "\"}"))
+                .andExpect(status().isOk());
+        assertThat(mongo.getCollection("user_search_histories").find(new Document("regionCode", GeoSeed.COMMUNE)).first()
+                .getString("query")).isEqualTo("ba dinh");
+
+        // Mục mới không có từ khóa: query = tên địa điểm (validator yêu cầu không rỗng).
+        mvc.perform(post("/api/v1/locations/recent").header("Authorization", auth)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"locationId\":\"" + GeoSeed.PROVINCE + "\"}"))
+                .andExpect(status().isOk());
+        assertThat(mongo.getCollection("user_search_histories").find(new Document("regionCode", GeoSeed.PROVINCE)).first()
+                .getString("query")).isEqualTo("Thành phố Hà Nội");
+
+        mvc.perform(get("/api/v1/locations/recent").header("Authorization", auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[0].locationId").value(GeoSeed.PROVINCE))
+                .andExpect(jsonPath("$.data[1].locationId").value(GeoSeed.COMMUNE))
+                .andExpect(jsonPath("$.data[1].name").value("Ba Đình"))
+                .andExpect(jsonPath("$.data[1].query").value("ba dinh"));
+    }
+
+    @Test
+    void recent_tu_khoa_qua_dai_tra_400() throws Exception {
+        mvc.perform(post("/api/v1/locations/recent").header("Authorization", token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"locationId\":\"" + GeoSeed.COMMUNE + "\",\"query\":\"" + "x".repeat(101) + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.query").value("Từ khóa tìm kiếm tối đa 100 ký tự"));
     }
 
     @Test

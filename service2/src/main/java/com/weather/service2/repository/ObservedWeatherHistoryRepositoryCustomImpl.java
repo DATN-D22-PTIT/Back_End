@@ -10,6 +10,7 @@ import org.springframework.data.mongodb.core.query.Query;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 import static org.springframework.data.mongodb.core.query.Query.query;
@@ -48,6 +49,17 @@ public class ObservedWeatherHistoryRepositoryCustomImpl implements ObservedWeath
         ops.remove(existing);
         ops.insert(records);
         return ops.execute().getInsertedCount();
+    }
+
+    @Override
+    public Optional<Instant> findLatestHourlyTime(String regionCode) {
+        Query q = query(where("meta.regionCode").is(regionCode)
+                .and("meta.granularity").is(ForecastSources.GRANULARITY_HOURLY))
+                .with(Sort.by(Sort.Direction.DESC, "observedAt"))
+                .limit(1);
+        q.fields().include("observedAt");
+        return Optional.ofNullable(mongoTemplate.findOne(q, ObservedWeatherHistory.class))
+                .map(ObservedWeatherHistory::getObservedAt);
     }
 
     @Override

@@ -1,11 +1,13 @@
 # service2 – Hướng dẫn cho lập trình viên
 
 Tài liệu này dành cho người được giao làm service2: đã biết Spring Boot nhưng chưa quen codebase này.
-Hiện service2 **mới là khung trống** (cổng 8082), chưa có nghiệp vụ. Khung này còn sót cấu hình SQL Server từ trước,
-nên phải sửa theo mục 2 trước khi viết code.
+service2 (cổng 8082, Eureka `SERVICE2`) chạy Module 2 trên MongoDB `weather_db`: xác định vị trí, tìm kiếm & lịch sử
+(UC2.1–2.2, `/api/v1/locations/**`), dự báo giờ / ngày và đối chiếu hôm qua (UC2.3–2.5, `/api/v1/forecast/**`), job quan trắc,
+lưu trữ dự báo cho huấn luyện AI và job đồng bộ nội bộ (`/internal/jobs`). Hiện trạng khung: [mục 2.1](#21-hiện-trạng).
 
-> Cập nhật: module Dự báo (UC2.3–2.5, `/api/v1/forecast/**`) đã chạy; thông số Open-Meteo, đơn vị, API, lịch job và hạn mức
-> của phần này ở [mục 13](#13-module-dự-báo-m2-đã-triển-khai-thông-số-api-lịch--hạn-mức).
+> Module Dự báo: thông số Open-Meteo, đơn vị, API, lịch job và hạn mức ở
+> [mục 13](#13-module-dự-báo-m2-đã-triển-khai-thông-số-api-lịch--hạn-mức). Job nội bộ, `forecast_archive`, nhật ký thu thập,
+> rate limit sau proxy và các tham số mới ở [mục 14](#14-job-nội-bộ-dữ-liệu-huấn-luyện-ai--nhật-ký-thu-thập).
 
 Mọi quy ước dưới đây lấy từ code đang chạy của `service1`, `authen-service`, `hazelcast-service` và `commons`. Khi phân vân,
 mở file tương ứng trong service1 và làm giống vậy. Quy ước chung của cả backend: [`../README.md`](../README.md).
@@ -33,10 +35,15 @@ Tài liệu liên quan: [`../README.md`](../README.md) (quy ước, biến môi 
 11. [API mà FE đang chờ](#11-api-mà-fe-đang-chờ)
 12. [Checklist trước khi tạo PR](#12-checklist-trước-khi-tạo-pr)
 13. [Module Dự báo (M2) đã triển khai: thông số, API, lịch & hạn mức](#13-module-dự-báo-m2-đã-triển-khai-thông-số-api-lịch--hạn-mức)
+14. [Job nội bộ, dữ liệu huấn luyện AI & nhật ký thu thập](#14-job-nội-bộ-dữ-liệu-huấn-luyện-ai--nhật-ký-thu-thập)
 
 ---
 
 ## 1. Mục tiêu & phạm vi
+
+> Cập nhật 2026-10: Module 3 (mô phỏng) và Module 5 (dữ liệu & AI: ingestion, nguồn dữ liệu, model AI, xuất dữ liệu) do
+> **simulation-service** đảm nhận; "Đồng bộ ngay" (UC5.5) gọi job nội bộ `/internal/jobs` của service1 / service2 (mục 14.1).
+> Mục 1 giữ lại như ghi chép kế hoạch ban đầu.
 
 ### 1.1 Phần dự kiến giao cho service2 [ĐỀ XUẤT]
 
@@ -97,23 +104,20 @@ Với hai collection đó, service2 chỉ đọc hoặc phải phối hợp vớ
 
 ### 2.1 Hiện trạng
 
-Git chỉ theo dõi 3 file của service2:
+Khung đã chuyển xong sang MongoDB (không còn JPA / SQL Server / MapStruct); các mục 2.2–2.8 dưới đây giữ lại như ghi chép
+các bước đã làm khi dựng khung, dùng để tham khảo khi tạo service mới.
 
-| File | Hiện tại | Vấn đề |
-|---|---|---|
-| `service2/pom.xml` | web, **data-jpa**, **mssql-jdbc**, eureka-client, config, **mapstruct 1.5.5**, actuator; compiler plugin khai Lombok **1.18.30** (viết cứng) + `mapstruct-processor` | Dự án đã chuyển hết sang MongoDB. Không module nào dùng MapStruct (mapper viết tay). Lombok 1.18.30 chưa hỗ trợ JDK 22, trong khi pom gốc khai `lombok.version` = 1.18.34. Thiếu `commons`, `data-mongodb`, `validation` |
-| `src/main/java/com/weather/service2/Service2Application.java` | `@SpringBootApplication` + `@EnableDiscoveryClient` | Không có `scanBasePackages`, nên `GlobalExceptionHandler`, `Messages`, `I18nConfig` của commons sẽ **không** được nạp. Thiếu `@ConfigurationPropertiesScan` |
-| `src/main/resources/application.yml` | chỉ có tên + `optional:configserver:http://localhost:8888` | URL viết cứng. Không có `server.port`: chạy không có config-service thì service2 lên cổng 8080, trùng api-gateway |
-| `config-service/src/main/resources/config/service2/application.yml` | `server.port: 8082`, `spring.datasource` SQL Server (`weather_db_2`, user `sa` / `password`), `jpa.hibernate.ddl-auto: update`, Eureka URL viết cứng, `jwt.secret` | Dự án không còn SQL Server, nên với cấu hình này service2 sẽ lỗi khi khởi động (suy ra từ cấu hình, chưa chạy thử). Không có Mongo, `management`, `app.*` |
+| Phần | Hiện tại |
+|---|---|
+| `service2/pom.xml` | `<parent>` của pom gốc; `commons`, `security-common`, web, **data-mongodb**, validation, security, actuator, Hazelcast client, JTS, Resilience4j (rate limiter, circuit breaker), eureka-client, config. Lombok + `spring-boot-starter-test` lấy từ pom gốc. Không còn data-jpa, mssql-jdbc, mapstruct |
+| `Service2Application` | `scanBasePackages = {"com.weather.service2", "com.weather.commons"}`, `@ConfigurationPropertiesScan`, `@EnableDiscoveryClient`, `@EnableScheduling` |
+| `src/main/resources/application.yml` | Cổng 8082, `optional:configserver:${CONFIG_SERVER_URL}`, Mongo `${WEATHER_MONGODB_URI:mongodb://localhost:27017/weather_db}` (`auto-index-creation: false`), `jwt.*`, toàn bộ `app.*` (mặc định = `config/AppProperties`) |
+| `config-service/.../config/service2/application.yml` | Cùng khóa / cùng biến môi trường với bản cục bộ (không có `spring.datasource` / `jpa`) |
+| Dữ liệu | `weather_db` (MongoDB): đọc `administrative_boundaries`, `user_preferences`; ghi `hourly_forecasts`, `daily_forecasts`, `forecast_archive`, `observed_weather_history`, `user_search_histories`, `raw_weather_ingestions`, `job_locks`, trạng thái nguồn `OPEN_METEO_ARCHIVE` trong `weather_data_sources`. Index: `config/MongoIndexInitializer` (khớp `database/mongodb/02_init_weather_db.js`) |
+| Bảo mật | security-common (`JwtAuthenticationFilter`): `/api/v1/locations/recent` cần đăng nhập, `/internal/jobs/**` chỉ ADMIN, còn lại public (token tùy chọn) |
 
-Một số thứ chỉ có trên máy đã build trước đây, không có trong git:
-- Thư mục package rỗng `common/`, `config/`, `controller/`, `dto/`, `mapper/`, `repository/`, `service/`. Không cần giữ:
-  quy ước là chỉ tạo package khi có class, và `common/` không thuộc quy ước (code dùng chung để ở module `commons`).
-  Package `model/` còn thiếu.
-- `service2/target/` là bản build cũ (kèm Hibernate / SQL Server). Chạy `mvn clean` là sạch.
-
-service2 đã có trong `<modules>` của pom gốc. Vì vậy `mvn clean install` ở thư mục gốc cũng build service2, và service2
-build lỗi sẽ làm hỏng build cả dự án.
+service2 có trong `<modules>` của pom gốc: build lỗi ở service2 làm hỏng build cả dự án. Build / test riêng module:
+`mvn -q -B clean test -pl service2` (luôn kèm `clean`).
 
 ### 2.2 `service2/pom.xml`
 
@@ -1736,8 +1740,9 @@ chung cho người làm service2.
 - Nạp theo yêu cầu (`ForecastIngestionServiceImpl.ensureFresh`): request `/hourly`, `/daily`, `/compare-yesterday` của một vùng
   chỉ gọi Open-Meteo khi lượt phát hành mới nhất trong `hourly_forecasts` cũ hơn cửa sổ làm mới của vùng
   (`component/ForecastRefreshPolicy`) **hoặc** thuộc phiên bản bộ chỉ số cũ (`metricsVersion` < `MetricsSchema.CURRENT_VERSION`).
-  Lượt mới: tính chỉ số thêm (`component/MetricsDerivation`), xóa lượt cũ cùng nguồn, upsert `hourly_forecasts` /
-  `daily_forecasts` (kèm `metricsVersion` = 2), làm mới ảnh chụp cache.
+  Lượt mới: tính chỉ số thêm (`component/MetricsDerivation`), upsert lượt mới vào `hourly_forecasts` / `daily_forecasts`
+  (kèm `metricsVersion` = 2), lưu `forecast_archive` (tỉnh), **rồi mới** xóa lượt cũ cùng nguồn, làm mới ảnh chụp cache
+  (thứ tự và khóa theo vùng: mục 14.4).
 - Cache Hazelcast (`forecast-hourly`, `forecast-daily`, `forecast-compare`) lưu JSON của `HourlyForecastSnapshot`,
   `DailyForecastSnapshot`, `CompareSnapshot`; khóa có tiền tố `CacheNames.SNAPSHOT_KEY_PREFIX` (`v2:`). Đổi hình dạng ảnh chụp
   thì tăng tiền tố: bản cũ (do instance cũ ghi) nằm dưới khóa khác nên không bị đọc, tự hết theo TTL. `GeoCache.getJson` vẫn
@@ -1841,7 +1846,9 @@ Document của `hourly_forecasts`, `daily_forecasts`, `observed_weather_history`
 `observation-backfill-days` (2) ngày trước tới hết hôm nay, **ghi đè** các giờ đã lưu trong `observed_weather_history`
 (`ObservedWeatherHistoryRepositoryCustom.replaceHourly`: một bulk có thứ tự xóa đúng các mốc rồi chèn; time-series không có
 upsert, MongoDB ≥ 7 cho phép xóa theo trường thời gian). Mốc Archive chưa có số liệu (mọi chỉ số cốt lõi null) không ghi đè
-bản đã lưu. Archive trả cả giờ còn lại của hôm nay (số liệu mô hình), các lượt sau sẽ hiệu chỉnh.
+bản đã lưu. Archive trả cả giờ còn lại của hôm nay (số liệu mô hình), các lượt sau sẽ hiệu chỉnh. Bản ghi mới mang
+`meta.sourceCode = OPEN_METEO_ARCHIVE` (bản cũ mang `OPEN_METEO` vẫn được đọc, bị ghi đè dần); mỗi lượt ghi một bản
+`raw_weather_ingestions` và cập nhật trạng thái nguồn; nguồn `INACTIVE` thì lượt theo lịch bị bỏ qua (mục 14.3).
 
 ### 13.8 Tham số (`AppProperties.Forecast`, `app.forecast.*`, cả hai yml)
 
@@ -1869,3 +1876,111 @@ Gói miễn phí: 10.000 lượt/ngày; một lượt = 1 điểm × tối đa 1
 | Tổng service2 | | ≈ 2.013 + 25,6 × N (N = 30 → ≈ 2.781) |
 
 Thiếu hạn mức thì tăng `commune-refresh-window` trước (xã chỉ có người xem lẻ tẻ), sau đó `refresh-window`.
+
+---
+
+## 14. Job nội bộ, dữ liệu huấn luyện AI & nhật ký thu thập
+
+### 14.1 Job đồng bộ nội bộ `/internal/jobs` (chỉ ADMIN)
+
+Gọi service-to-service (simulation-service, nút "Đồng bộ ngay" của trang Dữ liệu & AI) qua Eureka `lb://SERVICE2`, kèm
+`Authorization: Bearer <access token ADMIN>`. api-gateway **không** định tuyến `/internal/**`. Lớp:
+`controller/InternalJobController` → `service/JobTriggerService` → `service/impl/JobTriggerServiceImpl`.
+
+| Endpoint | Trả |
+|---|---|
+| `GET /internal/jobs` | 200 `ApiResponse<[{sourceCode, jobName, cron}]>` = `[{"sourceCode": "OPEN_METEO_ARCHIVE", "jobName": "forecast-observation", "cron": "0 20 */6 * * *"}]` |
+| `POST /internal/jobs/{sourceCode}/run` | 202 `ApiResponse<{sourceCode, started}>`. `started=true`: đã xếp lượt chạy bất đồng bộ (executor `config/AsyncConfig`, `app.jobs.executor.*`). `started=false`: nguồn đã được chạy thủ công trong `app.jobs.manual-cooldown` (2m) trên bất kỳ instance nào (khóa `job_locks` `forecast-observation:MANUAL:<mốc>`) hoặc hàng đợi đầy; không xếp thêm |
+
+- Nguồn không do service2 đồng bộ (vd. `OPEN_METEO`, của service1) → 404 `job.source.unknown`
+  ("Không có job đồng bộ cho nguồn dữ liệu {0}" / "No sync job for data source {0}").
+- Thiếu / sai token → 401 `error.unauthorized`; token hết hạn → 403 `auth.token.expired`; không phải ADMIN → 403
+  `error.forbidden`.
+- Chạy thủ công được cả khi nguồn đang `INACTIVE` (quản trị viên chủ động yêu cầu) và cả khi
+  `app.forecast.observation-enabled=false`; trạng thái `INACTIVE` được giữ nguyên (chỉ cập nhật `lastSyncAt`). Lượt thủ công
+  và lượt theo lịch không chạy chồng nhau trong một instance.
+
+### 14.2 `forecast_archive`: dữ liệu dự báo cho huấn luyện AI
+
+Mỗi lượt nạp Open-Meteo thành công của một **tỉnh** (mã 2 chữ số; xã / phường không lưu) ghi một document, **trước** khi lượt
+cũ bị xóa khỏi `hourly_forecasts` (`service/ForecastArchiveService` → `mapper/ForecastArchiveMapper` →
+`repository/ForecastArchiveRepository.upsert`, upsert idempotent theo `(regionCode, issuedAt)`). Lỗi ghi archive chỉ log WARN,
+không làm hỏng lượt nạp.
+
+```json
+{ "regionCode": "01", "issuedAt": "2026-10-20T03:15:07.123Z", "sourceType": "EXTERNAL_API", "sourceCode": "OPEN_METEO",
+  "startTime": "2026-10-20T03:00:00Z", "stepHours": 1, "leadHours": 72,
+  "series": { "temp": [..72], "humidity": [..], "precipitation": [..], "windSpeed": [..], "pressure": [..], "cloudCover": [..],
+              "dewPoint": [..], "windDirection": [..], "windGusts": [..], "weatherCode": [..] },
+  "metricsVersion": 2, "createdAt": "2026-10-20T03:15:08Z" }
+```
+
+- `series.<chỉ số>[i]` = giá trị tại `startTime + i` giờ; `startTime` = `issuedAt` làm tròn xuống giờ (thời hạn dự báo 0);
+  `leadHours` = min(`app.forecast.archive.max-lead-hours` (72), số giờ dự báo còn lại); giờ thiếu → `null`.
+- Đơn vị giống hệt `hourly_forecasts.metrics` (mục 13.3): °C, %, mm, **m/s**, hPa (mực biển), độ, mã WMO.
+- Index: `ux_archive_region_issue` (`regionCode 1, issuedAt 1`, unique), `ix_archive_region_start` (`regionCode 1,
+  startTime 1`). Giữ vĩnh viễn; chỉ khi đặt `app.forecast.archive.retention` (> 0) mới có TTL `ttl_archive_created` theo
+  `createdAt`; bỏ cấu hình thì index TTL bị xóa ở lần khởi động sau.
+- Dung lượng ước tính: 34 tỉnh × tối đa 8 lượt/ngày × ~8 KB ≈ 2 MB/ngày ≈ 0,8 GB/năm (thực tế ít hơn vì tỉnh chỉ nạp lại khi
+  có người xem / service1 đọc).
+
+### 14.3 Nhật ký thu thập (`raw_weather_ingestions`) và trạng thái nguồn (`weather_data_sources`)
+
+Cùng hình dạng với bản ghi của service1 (`component/IngestionRecorder`); `regionCode`, `dataPath`, `errorMessage` luôn có
+(kể cả `null`); lỗi ghi nhật ký chỉ log.
+
+| Nguồn | Khi nào | Bản ghi |
+|---|---|---|
+| `OPEN_METEO_ARCHIVE` (job quan trắc) | Mỗi lượt chạy (theo lịch hoặc thủ công) một bản | `dataType: "TABLE"`, `collectedAt` = lúc bắt đầu, `status` `PROCESSED` / `FAILED` (mọi tỉnh lỗi hoặc không đọc được danh sách tỉnh), `dataPath` vd. `observed_weather_history HOURLY 34 tỉnh, 2026-10-17T17Z..2026-10-20T17Z`, `errorMessage` = lỗi gần nhất (≤ 500 ký tự), `content: {job: "forecast-observation", service: "service2", durationMs, summary: {provinces, succeeded, failed, skipped, hoursWritten}}` |
+| `OPEN_METEO` (nạp dự báo theo yêu cầu) | Gộp theo cửa sổ `app.forecast.ingestion-flush-interval` (15m), cửa sổ không có lượt nạp thì bỏ qua, tắt service thì ghi nốt | `dataType: "JSON"`, `collectedAt` = đầu cửa sổ, `status` `FAILED` chỉ khi mọi lượt trong cửa sổ đều lỗi, `errorMessage` = lỗi gần nhất, `content: {job: "forecast-refresh", service: "service2", durationMs (cộng dồn), summary: {refreshes, failures, regions, archived}}` |
+
+Trạng thái nguồn `OPEN_METEO_ARCHIVE` (service2 chỉ quản lý bản ghi này; `OPEN_METEO` do service1 quản lý): sau mỗi lượt quan
+trắc thành công → `ACTIVE` + `lastSyncAt`, lỗi → `ERROR`; **không bao giờ ghi đè `INACTIVE`** (cập nhật có điều kiện
+`status != INACTIVE`; nguồn `INACTIVE` chỉ được cập nhật `lastSyncAt`). Chưa có bản ghi thì tạo với `name` "Open-Meteo
+Historical (ERA5)", `type` `EXTERNAL_API`, `connectionMethod` `REST`, `endpointUrl` = `app.forecast.archive-url`,
+`coverageArea` "Toàn cầu". Nguồn `INACTIVE` → lượt theo lịch bị bỏ qua (log INFO, không giành khóa, không ghi gì).
+
+### 14.4 Nạp dự báo an toàn khi đọc đồng thời
+
+- Khóa theo vùng trong một instance (`component/RegionLocks`, `app.forecast.refresh-lock-stripes` khóa): request cùng vùng
+  chờ nhau, request vào sau kiểm tra lại và dùng luôn lượt vừa nạp (không gọi Open-Meteo trùng). Giữa các instance không khóa:
+  upsert theo khóa unique nên lượt trùng hiếm hoi vẫn đúng.
+- Thứ tự ghi: upsert lượt mới → `forecast_archive` → xóa lượt cũ (`issuedAt` < lượt mới; `issuedAt` cắt tới mili giây như
+  MongoDB lưu) → dựng lại ảnh chụp. Người đọc lấy lượt mới nhất cho mỗi mốc nên không bao giờ thấy cửa sổ rỗng. Lượt mới bị
+  validator từ chối một phần thì giữ lượt cũ.
+- Ảnh chụp (`ForecastSnapshotServiceImpl`) chỉ đọc `sourceType = EXTERNAL_API`, `sourceCode = OPEN_METEO`: dự báo của nguồn
+  khác (model AI sau này) không bị trộn / gắn nhầm nhãn `source = OPEN_METEO`.
+- Vùng thiếu `centroid`: không gọi Open-Meteo (không dùng toạ độ giả 0, 0); trả dữ liệu đã có, không có thì `items` rỗng kèm
+  `meta.warnings = ["NO_DATA"]` (đối chiếu: `available = false`, `NO_COMPARISON_DATA`).
+- `compare-yesterday`: chỉ ghi cache khi dựng mới (trúng cache không ghi lại nên TTL không bị kéo dài mãi).
+
+### 14.5 Rate limit sau proxy
+
+IP client = địa chỉ kết nối (`remoteAddr`). Chỉ khi kết nối đến từ proxy tin cậy (`app.security.rate-limit.trusted-proxies`,
+mặc định `127.0.0.1`, `::1`, `0:0:0:0:0:0:0:1`: api-gateway chạy cùng máy) mới lấy hop **cuối** của `X-Forwarded-For` (địa
+chỉ proxy đó nhìn thấy; các hop phía trước do client tự gửi nên không tin). Gateway chạy ở máy khác: thêm địa chỉ của nó vào
+danh sách. Bộ đếm theo IP nằm trong bảng LRU có giới hạn (`max-clients`) và bỏ IP rảnh quá `client-idle-ttl`
+(`util/ClientIpUtils`, `security/RateLimitFilter`).
+
+### 14.6 Lịch sử tìm kiếm (UC2.2)
+
+`POST /api/v1/locations/recent` nhận thêm `query` (tùy chọn, ≤ 100 ký tự, lỗi 400 `location.recent.query.long`): từ khóa
+người dùng gõ được lưu riêng ở `user_search_histories.query`, địa điểm đã chọn ở `regionCode` + `placeName`. Body cũ chỉ có
+`locationId` vẫn hợp lệ: giữ từ khóa đã lưu, mục mới lấy tên địa điểm làm `query` (validator yêu cầu không rỗng).
+`GET /recent` trả thêm `query` ở mỗi mục và tra tên địa điểm bằng một truy vấn (không N+1).
+
+### 14.7 Tham số mới (cả hai yml, mặc định = `config/AppProperties`)
+
+| Khóa | Mặc định | Ý nghĩa |
+|---|---|---|
+| `app.forecast.archive.enabled` | `true` (`FORECAST_ARCHIVE_ENABLED`) | Ghi `forecast_archive` |
+| `app.forecast.archive.max-lead-hours` | 72 | Số giờ tối đa mỗi chuỗi |
+| `app.forecast.archive.retention` | `0s` (`FORECAST_ARCHIVE_RETENTION`) | > 0: TTL `ttl_archive_created`; 0 = giữ vĩnh viễn |
+| `app.forecast.ingestion-flush-interval` | 15m | Chu kỳ ghi một bản nhật ký nạp dự báo |
+| `app.forecast.refresh-lock-stripes` | 64 | Số khóa theo vùng |
+| `app.jobs.manual-cooldown` | 2m | Cooldown chạy thủ công mỗi nguồn (mọi instance) |
+| `app.jobs.executor.core-size` / `max-size` / `queue-capacity` | 1 / 2 / 4 | Executor job thủ công |
+| `app.security.rate-limit.trusted-proxies` | `127.0.0.1`, `::1`, `0:0:0:0:0:0:0:1` | Proxy được tin `X-Forwarded-For` |
+| `app.security.rate-limit.max-clients` / `client-idle-ttl` | 10000 / 5m | Giới hạn bảng bộ đếm theo IP |
+| `app.mongo.search-history-ttl` | 180d | TTL `user_search_histories` (`ttl_search`; đổi thì chỉnh index bằng collMod) |
+| `app.mongo.job-lock-ttl` | 2d | TTL `job_locks` (`ttl_job_locks`, dùng chung với service1: chỉ tạo khi chưa có, không chỉnh) |

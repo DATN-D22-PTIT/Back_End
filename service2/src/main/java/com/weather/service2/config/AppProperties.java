@@ -7,7 +7,8 @@ import java.time.Duration;
 import java.util.List;
 
 /**
- * Cấu hình "app.*" của service2 (vị trí, dự báo, cache, rate limit). Giá trị mặc định dùng được khi không có config server.
+ * Cấu hình "app.*" của service2 (vị trí, dự báo, cache, rate limit, job nội bộ, TTL MongoDB). Giá trị mặc định dùng được khi
+ * không có config server.
  */
 @Data
 @ConfigurationProperties(prefix = "app")
@@ -17,6 +18,8 @@ public class AppProperties {
     private Locations locations = new Locations();
     private Forecast forecast = new Forecast();
     private Security security = new Security();
+    private Jobs jobs = new Jobs();
+    private Mongo mongo = new Mongo();
 
     @Data
     public static class Cache {
@@ -93,11 +96,44 @@ public class AppProperties {
         private String observationCron = "0 20 */6 * * *";
         private Duration observationSlot = Duration.ofHours(6);
         private int observationBackfillDays = 2;
+        /**
+         * Nạp bù khi đứt quãng (hệ thống tắt nhiều ngày): tỉnh có quan trắc mới nhất cũ hơn cửa sổ backfill thì nạp từ ngày đó,
+         * tối đa chừng này ngày trở về trước. Tỉnh chưa có quan trắc nào chỉ nạp cửa sổ backfill (lịch sử dài: script
+         * ai-engine/training/data/backfill_openmeteo_archive.py).
+         */
+        private int observationCatchUpDays = 30;
         private Trend trend = new Trend();
         private Thunder thunder = new Thunder();
         /** Rate limiter + circuit breaker cho Open-Meteo (gọi nguồn ngoài). */
         private int requestsPerSecond = 5;
         private CircuitBreakerProps circuitBreaker = new CircuitBreakerProps();
+        /**
+         * Số khóa (striped lock) chống gọi Open-Meteo trùng: các request cùng vùng chờ nhau trong một instance, request vào
+         * sau dùng luôn bản vừa nạp.
+         */
+        private int refreshLockStripes = 64;
+        /**
+         * Chu kỳ ghi MỘT bản raw_weather_ingestions (sourceCode OPEN_METEO, dataType JSON) tổng hợp các lượt nạp dự báo trong
+         * cửa sổ; cửa sổ không có lượt nạp nào thì bỏ qua. Lúc tắt service ghi nốt phần còn lại (best-effort).
+         */
+        private Duration ingestionFlushInterval = Duration.ofMinutes(15);
+        private Archive archive = new Archive();
+    }
+
+    /**
+     * Lưu trữ chuỗi dự báo giờ của tỉnh vào forecast_archive (dữ liệu huấn luyện / đánh giá AI): mỗi lượt nạp thành công một
+     * document (regionCode, issuedAt), ghi trước khi xóa lượt cũ khỏi hourly_forecasts.
+     */
+    @Data
+    public static class Archive {
+        private boolean enabled = true;
+        /** Số giờ tối đa của chuỗi (tính từ giờ phát hành, bước 1 giờ). */
+        private int maxLeadHours = 72;
+        /**
+         * Thời gian giữ (TTL index ttl_archive_created theo createdAt). null hoặc 0 = giữ vĩnh viễn (không có TTL; nếu trước đó
+         * đã cấu hình thì index TTL bị xóa khi khởi động).
+         */
+        private Duration retention;
     }
 
     /** Circuit breaker cho Open-Meteo (đếm theo số lần gọi). */
@@ -144,9 +180,47 @@ public class AppProperties {
         private RateLimit rateLimit = new RateLimit();
     }
 
+    /**
+     * Rate limit theo IP client. IP = địa chỉ kết nối (remoteAddr); chỉ khi kết nối đến từ một proxy tin cậy (api-gateway
+     * cùng máy...) mới lấy hop CUỐI của X-Forwarded-For (hop do proxy đó thêm, client không giả được).
+     */
     @Data
     public static class RateLimit {
         private boolean enabled = true;
         private int requestsPerSecond = 20;
+        /** Địa chỉ proxy tin cậy (so khớp đúng chuỗi remoteAddr). */
+        private List<String> trustedProxies = List.of("127.0.0.1", "::1", "0:0:0:0:0:0:0:1");
+        /** Số IP theo dõi tối đa (vượt: bỏ IP lâu không truy cập nhất). */
+        private int maxClients = 10_000;
+        /** IP không truy cập quá khoảng này thì bỏ bộ đếm (phải ≥ 1 giây = chu kỳ làm mới hạn mức). */
+        private Duration clientIdleTtl = Duration.ofMinutes(5);
+    }
+
+    /** Job đồng bộ chạy thủ công qua /internal/jobs/{sourceCode}/run. */
+    @Data
+    public static class Jobs {
+        /**
+         * Mỗi nguồn chỉ chạy thủ công một lần trong mỗi khoảng này (khóa job_locks dùng chung giữa các instance); gọi lại
+         * trong khoảng đó trả started = false.
+         */
+        private Duration manualCooldown = Duration.ofMinutes(2);
+        private Executor executor = new Executor();
+    }
+
+    /** Pool chạy job thủ công bất đồng bộ (nhỏ, có giới hạn hàng đợi). */
+    @Data
+    public static class Executor {
+        private int coreSize = 1;
+        private int maxSize = 2;
+        private int queueCapacity = 4;
+    }
+
+    /** TTL của collection service2 tạo index (config/MongoIndexInitializer). */
+    @Data
+    public static class Mongo {
+        /** TTL user_search_histories theo searchedAt (index ttl_search). */
+        private Duration searchHistoryTtl = Duration.ofDays(180);
+        /** TTL job_locks theo createdAt (index ttl_job_locks, dùng chung với service1: giữ cùng giá trị). */
+        private Duration jobLockTtl = Duration.ofDays(2);
     }
 }

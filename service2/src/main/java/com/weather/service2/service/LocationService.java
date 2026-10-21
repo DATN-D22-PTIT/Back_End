@@ -24,10 +24,13 @@ public interface LocationService {
     /** UC2.2: autocomplete địa điểm hành chính (không dấu, ưu tiên tiền tố). */
     List<LocationRef> search(String q, Integer limit);
 
-    /** UC2.2: danh sách địa điểm xem gần đây, mới nhất trước. */
+    /** UC2.2: danh sách địa điểm xem gần đây, mới nhất trước (tên địa điểm tra trong một truy vấn). */
     List<RecentLocationItem> recent(String userId);
 
-    /** UC2.2: ghi nhận lượt chọn địa điểm (upsert, giữ tối đa N). */
+    /**
+     * UC2.2: ghi nhận lượt chọn địa điểm (upsert theo (user, địa điểm), giữ tối đa app.locations.recent-max mục). Lưu riêng từ
+     * khóa người dùng gõ ({@code request.query}, tùy chọn) và địa điểm đã chọn (regionCode, placeName).
+     */
     void addRecent(String userId, RecentLocationRequest request);
 
     /** UC2.2: xóa một mục lịch sử. */

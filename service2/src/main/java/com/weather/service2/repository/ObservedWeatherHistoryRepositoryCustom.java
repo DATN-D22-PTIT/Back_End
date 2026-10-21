@@ -4,6 +4,7 @@ import com.weather.service2.model.ObservedWeatherHistory;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 public interface ObservedWeatherHistoryRepositoryCustom {
 
@@ -19,6 +20,9 @@ public interface ObservedWeatherHistoryRepositoryCustom {
      * cho phép xóa theo trường thời gian). Trả số bản ghi đã chèn.
      */
     int replaceHourly(String regionCode, List<ObservedWeatherHistory> records);
+
+    /** Mốc quan trắc theo giờ mới nhất của một vùng (rỗng nếu chưa có). */
+    Optional<Instant> findLatestHourlyTime(String regionCode);
 
     /** Quan trắc theo giờ trong khoảng [from, to), sắp tăng dần. */
     List<ObservedWeatherHistory> findHourly(String regionCode, Instant from, Instant to);

@@ -1,6 +1,7 @@
 package com.weather.service2.config;
 
 import com.weather.service2.constant.ApiPaths;
+import com.weather.service2.constant.Roles;
 import com.weather.service2.security.RestAccessDeniedHandler;
 import com.weather.service2.security.RestAuthenticationEntryPoint;
 import com.weather.security.jwt.JwtAuthenticationFilter;
@@ -15,8 +16,9 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 /**
- * Bảo mật của service2: endpoint công khai (resolve/search/detail/dự báo) cho khách; /locations/current và
- * /locations/recent yêu cầu đăng nhập (JWT) - phân quyền ở tầng BE, không dựa vào UI.
+ * Bảo mật của service2: endpoint công khai (resolve/search/detail/dự báo) cho khách; /locations/recent yêu cầu đăng nhập (JWT)
+ * và job nội bộ /internal/jobs/** chỉ ADMIN - phân quyền ở tầng BE, không dựa vào UI. Lỗi: thiếu / sai token -> 401
+ * error.unauthorized, token hết hạn -> 403 auth.token.expired, sai vai trò -> 403 error.forbidden.
  */
 @Configuration
 @EnableWebSecurity
@@ -34,6 +36,7 @@ public class SecurityConfig {
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(ApiPaths.INTERNAL_JOBS, ApiPaths.INTERNAL_JOBS + "/**").hasRole(Roles.ADMIN)
                         // /current là tùy chọn (chưa đăng nhập -> 204); /recent bắt buộc đăng nhập (BA §8).
                         .requestMatchers(ApiPaths.LOCATIONS + "/recent", ApiPaths.LOCATIONS + "/recent/**").authenticated()
                         .anyRequest().permitAll())
