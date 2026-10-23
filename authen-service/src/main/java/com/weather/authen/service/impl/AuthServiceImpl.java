@@ -136,7 +136,7 @@ public class AuthServiceImpl implements AuthService {
         }
     }
 
-    /** Kiểm tra mật khẩu và trạng thái (sai tài khoản / mật khẩu → 401, bị khóa → 403) rồi cấp token. */
+    /** Kiểm tra mật khẩu và trạng thái (sai tài khoản / mật khẩu → 401, bị khóa → 401 auth.account.locked) rồi cấp token. */
     private AuthResponse authenticate(User user, String password) {
         if (user == null) {
             throw AppException.unauthorized(INVALID_CREDENTIALS);
@@ -149,7 +149,7 @@ public class AuthServiceImpl implements AuthService {
         }
         // Chỉ báo "bị khóa" khi đã đúng mật khẩu: không để lộ trạng thái tài khoản cho người không biết mật khẩu.
         if (user.getStatus() != UserStatus.ACTIVE) {
-            throw AppException.forbidden("auth.account.locked");
+            throw AppException.unauthorized("auth.account.locked");
         }
         Instant now = Instant.now();
         userRepository.updateLastLoginAt(user.getId(), now);
@@ -260,7 +260,7 @@ public class AuthServiceImpl implements AuthService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> AppException.notFound("auth.user.notFound"));
         if (user.getStatus() != UserStatus.ACTIVE) {
-            throw AppException.forbidden("auth.account.locked");
+            throw AppException.unauthorized("auth.account.locked");
         }
         return user;
     }

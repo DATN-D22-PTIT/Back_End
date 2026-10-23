@@ -52,7 +52,7 @@ public final class CurrentUserUtils {
     public static String requireRole(String userId, Collection<String> roles, String role) {
         String uid = requireUser(userId);
         if (!hasRole(roles, role)) {
-            throw AppException.forbidden("error.forbidden");
+            throw AppException.unauthorized("error.forbidden");
         }
         return uid;
     }

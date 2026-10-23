@@ -35,8 +35,8 @@ Biến môi trường: `WEATHER_MONGODB_URI` (mặc định `mongodb://localhost
 | `GET /api/v1/data/**` còn lại | `RESEARCHER`, `ADMIN` |
 | `POST/PUT/DELETE /api/v1/data/**` còn lại | `ADMIN` |
 
-Thiếu / sai token → 401 `error.unauthorized`; token hết hạn → 403 `auth.token.expired`; sai vai trò → 403 `error.forbidden`.
-Kịch bản / phiên / yêu cầu xuất: chỉ chủ sở hữu hoặc `ADMIN` (khác → 403 `error.forbidden`); `all=true` chỉ cho `ADMIN`.
+Thiếu / sai token → 401 `error.unauthorized`; token hết hạn → 403 `auth.token.expired`; sai vai trò → 401 `error.forbidden` (403 chỉ dành cho token hết hạn).
+Kịch bản / phiên / yêu cầu xuất: chỉ chủ sở hữu hoặc `ADMIN` (khác → 401 `error.forbidden`); `all=true` chỉ cho `ADMIN`.
 
 Mọi response bọc trong `ApiResponse` (`{success, code, message, data}`), thời gian ISO-8601 UTC, trang dạng
 `{items, page, size, total}` (page từ 0, size mặc định 20, tối đa 100). Chỉ số: `temp` °C, `humidity` %, `precipitation` mm/h,

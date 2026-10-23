@@ -18,7 +18,7 @@ import java.util.function.Supplier;
  * có hiệu lực ngay dù access token cũ chưa hết hạn.
  * <p>
  * Chưa đăng nhập (khách) → từ chối → ExceptionTranslationFilter gọi RestAuthenticationEntryPoint (401);
- * đã đăng nhập nhưng không đủ quyền → RestAccessDeniedHandler (403).
+ * đã đăng nhập nhưng không đủ quyền → RestAccessDeniedHandler (401 error.forbidden; 403 chỉ dành cho token hết hạn).
  */
 @Component
 @RequiredArgsConstructor

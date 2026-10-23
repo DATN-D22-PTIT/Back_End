@@ -36,10 +36,10 @@ class SecurityAndCatalogTest extends AbstractIntegrationTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("error.unauthorized"));
         mvc.perform(get("/api/v1/simulation/params").header("Authorization", user()))
-                .andExpect(status().isForbidden())
+                .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("error.forbidden"));
         mvc.perform(get("/api/v1/data/sources").header("Authorization", user()))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/simulation/params").header("Authorization", researcher()))
                 .andExpect(status().isOk());
         mvc.perform(get("/api/v1/simulation/params").header("Authorization", admin()))
@@ -69,7 +69,7 @@ class SecurityAndCatalogTest extends AbstractIntegrationTest {
         String body = toJson(map("code", "MY_SOURCE", "name", "Nguồn thử", "type", "MANUAL", "connectionMethod", "MANUAL"));
         mvc.perform(post("/api/v1/data/sources").header("Authorization", researcher())
                         .contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isForbidden())
+                .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("error.forbidden"));
         mvc.perform(post("/api/v1/data/sources").header("Authorization", admin())
                         .contentType(MediaType.APPLICATION_JSON).content(body))

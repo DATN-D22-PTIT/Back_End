@@ -66,7 +66,7 @@ public class ExportServiceImpl implements ExportService {
             SimulationSession session = sessionRepository.findById(request.sessionId().trim())
                     .orElseThrow(() -> AppException.notFound(MessageKeys.SESSION_NOT_FOUND));
             if (!SecurityUtils.canAccess(user, session.getRunBy())) {
-                throw AppException.forbidden(MessageKeys.FORBIDDEN);
+                throw AppException.unauthorized(MessageKeys.FORBIDDEN);
             }
             if (!SimulationStatuses.SESSION_COMPLETED.equals(session.getStatus())) {
                 throw AppException.conflict(MessageKeys.SESSION_NOT_COMPLETED);
@@ -114,7 +114,7 @@ public class ExportServiceImpl implements ExportService {
     @Override
     public PageResponse<ExportJobResponse> list(JwtUserPrincipal user, boolean all, Integer page, Integer size) {
         if (all && !SecurityUtils.isAdmin(user)) {
-            throw AppException.forbidden(MessageKeys.FORBIDDEN);
+            throw AppException.unauthorized(MessageKeys.FORBIDDEN);
         }
         Pageable pageable = PagingUtils.pageable(page, size, props.getPaging(), Sort.by(Sort.Direction.DESC, "createdAt"));
         Page<ExportJob> result = all ? jobRepository.findAll(pageable) : jobRepository.findByRequestedBy(user.userId(), pageable);
@@ -175,7 +175,7 @@ public class ExportServiceImpl implements ExportService {
     private ExportJob load(JwtUserPrincipal user, String id) {
         ExportJob job = jobRepository.findById(id).orElseThrow(() -> AppException.notFound(MessageKeys.EXPORT_NOT_FOUND));
         if (!SecurityUtils.canAccess(user, job.getRequestedBy())) {
-            throw AppException.forbidden(MessageKeys.FORBIDDEN);
+            throw AppException.unauthorized(MessageKeys.FORBIDDEN);
         }
         return job;
     }

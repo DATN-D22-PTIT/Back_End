@@ -27,11 +27,19 @@ public class AppException extends RuntimeException {
         return new AppException(HttpStatus.BAD_REQUEST, messageKey, args);
     }
 
+    /**
+     * 401: mọi lỗi xác thực / phân quyền KHÔNG phải token hết hạn (thiếu / sai token, không đủ quyền {@code error.forbidden},
+     * tài khoản bị khóa...), phân biệt bằng {@code code}.
+     */
     public static AppException unauthorized(String messageKey, Object... args) {
         return new AppException(HttpStatus.UNAUTHORIZED, messageKey, args);
     }
 
-    public static AppException forbidden(String messageKey, Object... args) {
+    /**
+     * 403: CHỈ dùng khi token hết hạn (quy ước của nhóm: client bắt 403 = hết hạn -> làm mới / lấy token mới). Lỗi khác dùng
+     * {@link #unauthorized}.
+     */
+    public static AppException tokenExpired(String messageKey, Object... args) {
         return new AppException(HttpStatus.FORBIDDEN, messageKey, args);
     }
 

@@ -52,7 +52,7 @@ public class SessionServiceImpl implements SessionService {
     public PageResponse<SessionResponse> list(JwtUserPrincipal user, String scenarioId, String status, boolean all,
                                               Integer page, Integer size) {
         if (all && !SecurityUtils.isAdmin(user)) {
-            throw AppException.forbidden(MessageKeys.FORBIDDEN);
+            throw AppException.unauthorized(MessageKeys.FORBIDDEN);
         }
         String st = status == null || status.isBlank() ? null : status.trim().toUpperCase();
         if (st != null && !SimulationStatuses.SESSION_ALL.contains(st)) {
@@ -143,7 +143,7 @@ public class SessionServiceImpl implements SessionService {
         SimulationSession s = sessionRepository.findById(id)
                 .orElseThrow(() -> AppException.notFound(MessageKeys.SESSION_NOT_FOUND));
         if (!SecurityUtils.canAccess(user, s.getRunBy())) {
-            throw AppException.forbidden(MessageKeys.FORBIDDEN);
+            throw AppException.unauthorized(MessageKeys.FORBIDDEN);
         }
         return s;
     }

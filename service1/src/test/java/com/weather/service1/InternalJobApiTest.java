@@ -58,7 +58,7 @@ class InternalJobApiTest extends AbstractIntegrationTest {
         mvc.perform(post(URL + "/GDACS/run").header("X-User-Id", "x").header("X-User-Roles", "ADMIN"))
                 .andExpect(status().isUnauthorized());
         mvc.perform(get(URL).header(AUTHORIZATION, bearer("job-user", "USER", "RESEARCHER")))
-                .andExpect(status().isForbidden())
+                .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("error.forbidden"));
         mvc.perform(post(URL + "/GDACS/run").header(AUTHORIZATION, expiredAdmin()))
                 .andExpect(status().isForbidden())

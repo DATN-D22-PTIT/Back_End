@@ -186,7 +186,7 @@ class DataApiTest extends AbstractIntegrationTest {
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("data.source.sync_failed"));
         mvc.perform(post("/api/v1/data/sources/OPEN_METEO/sync").header("Authorization", researcher()))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
 
         // Xóa: nguồn có job / có dữ liệu -> 409; nguồn mới không dùng -> xóa được.
         mvc.perform(delete("/api/v1/data/sources/OPEN_METEO").header("Authorization", admin()))
@@ -217,7 +217,7 @@ class DataApiTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.code").value("data.model.duplicate"));
         mvc.perform(post("/api/v1/data/models").header("Authorization", researcher())
                         .contentType(MediaType.APPLICATION_JSON).content(request))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
 
         // Triển khai bản 1, rồi bản 2 -> bản 1 RETIRED; engine được yêu cầu nạp lại.
         mvc.perform(put("/api/v1/data/models/" + firstId + "/status").header("Authorization", admin())

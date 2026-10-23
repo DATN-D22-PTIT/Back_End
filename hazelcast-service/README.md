@@ -47,7 +47,7 @@ Member không giải tuần tự value (API quản trị không đọc value), n
 
 Quyền ADMIN lấy từ access token (`Authorization: Bearer ...`, service tự giải mã bằng `security-common`, cùng `JWT_SECRET` /
 issuer với authen-service); header `X-User-Id` / `X-User-Roles` do client gửi bị bỏ qua. Lỗi dạng `ApiResponse`: thiếu / sai
-token -> 401 `error.unauthorized`, token hết hạn -> 403 `auth.token.expired`, không phải ADMIN -> 403 `error.forbidden`.
+token -> 401 `error.unauthorized`, token hết hạn -> 403 `auth.token.expired`, không phải ADMIN -> 401 `error.forbidden`.
 `/api/v1/cache/health` và actuator public (gateway cũng để `/api/v1/cache/health` trong `public-paths`).
 Actuator: `/actuator/health` có component `hazelcast`.
 

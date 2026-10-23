@@ -280,7 +280,7 @@ class SimulationRunTest extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.note").value("đã kiểm tra"));
         mvc.perform(get(SESSIONS + "/" + sessionId).header("Authorization", otherResearcher()))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         mvc.perform(get(SESSIONS + "/" + sessionId).header("Authorization", admin())).andExpect(status().isOk());
         mvc.perform(delete(SESSIONS + "/" + sessionId).header("Authorization", researcher())).andExpect(status().isOk());
         assertThat(mongo.getCollection("simulation_results").countDocuments()).isZero();

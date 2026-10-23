@@ -18,6 +18,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtException;
+import org.springframework.security.oauth2.jwt.JwtValidationException;
 import org.springframework.stereotype.Service;
 
 import static com.weather.authen.util.AuditUtils.details;
@@ -33,6 +34,7 @@ public class GoogleTokenLoginServiceImpl implements GoogleTokenLoginService {
 
     private static final String NOT_CONFIGURED = "auth.google.notConfigured";
     private static final String INVALID_TOKEN = "auth.google.idTokenInvalid";
+    private static final String EXPIRED_TOKEN = "auth.google.idTokenExpired";
     private static final String UNAVAILABLE = "auth.google.unavailable";
 
     private final GoogleIdTokenClient googleIdTokenClient;
@@ -48,6 +50,12 @@ public class GoogleTokenLoginServiceImpl implements GoogleTokenLoginService {
         Jwt jwt;
         try {
             jwt = googleIdTokenClient.verify(request.idToken().trim());
+        } catch (JwtValidationException e) {
+            // Chữ ký đúng, chỉ hết hạn -> 403 theo quy ước (client lấy ID token mới); sai iss / aud / sub... -> 401.
+            boolean expired = GoogleIdTokenClient.isExpiredOnly(e);
+            log.info("Google ID token bị từ chối ({}): {}", expired ? "hết hạn" : "không hợp lệ", e.getMessage());
+            recordFailure(expired ? EXPIRED_TOKEN : INVALID_TOKEN);
+            throw expired ? AppException.tokenExpired(EXPIRED_TOKEN) : AppException.unauthorized(INVALID_TOKEN);
         } catch (BadJwtException e) {
             // Sai định dạng / chữ ký / iss / aud / hết hạn: lỗi của token, không lộ chi tiết cho client.
             log.info("Google ID token bị từ chối: {}", e.getMessage());

@@ -74,9 +74,9 @@ class InternalJobApiTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.code").value("error.unauthorized"));
         mvc.perform(post(RUN)).andExpect(status().isUnauthorized());
         mvc.perform(get(JOBS).header("Authorization", "Bearer abc.def.ghi")).andExpect(status().isUnauthorized());
-        mvc.perform(get(JOBS).header("Authorization", bearer("USER"))).andExpect(status().isForbidden())
+        mvc.perform(get(JOBS).header("Authorization", bearer("USER"))).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("error.forbidden"));
-        mvc.perform(post(RUN).header("Authorization", bearer("RESEARCHER"))).andExpect(status().isForbidden())
+        mvc.perform(post(RUN).header("Authorization", bearer("RESEARCHER"))).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("error.forbidden"));
         mvc.perform(get(JOBS).header("Authorization", expiredAdmin())).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("auth.token.expired"));

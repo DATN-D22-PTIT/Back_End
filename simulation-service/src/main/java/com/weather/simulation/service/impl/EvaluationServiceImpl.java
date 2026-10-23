@@ -182,7 +182,7 @@ public class EvaluationServiceImpl implements EvaluationService {
         SimulationSession s = sessionRepository.findById(id)
                 .orElseThrow(() -> AppException.notFound(MessageKeys.SESSION_NOT_FOUND));
         if (!SecurityUtils.canAccess(user, s.getRunBy())) {
-            throw AppException.forbidden(MessageKeys.FORBIDDEN);
+            throw AppException.unauthorized(MessageKeys.FORBIDDEN);
         }
         return s;
     }

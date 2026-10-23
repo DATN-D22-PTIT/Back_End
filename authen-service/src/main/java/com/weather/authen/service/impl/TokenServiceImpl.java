@@ -76,7 +76,7 @@ public class TokenServiceImpl implements TokenService {
                     .orElseThrow(() -> AppException.unauthorized("auth.refreshToken.invalid"));
             // Khóa tài khoản thu hồi mọi refresh token: báo rõ "đã bị khóa" thay vì coi là token bị đánh cắp.
             if (isLocked(existing.getUserId())) {
-                throw AppException.forbidden(ACCOUNT_LOCKED);
+                throw AppException.unauthorized(ACCOUNT_LOCKED);
             }
             if (existing.isRevoked() && existing.getRotatedAt() != null
                     && existing.getRotatedAt().plus(appProperties.getAuth().getRefreshRotationGrace()).isAfter(now)
@@ -99,7 +99,7 @@ public class TokenServiceImpl implements TokenService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> AppException.unauthorized("auth.refreshToken.invalid"));
         if (user.getStatus() != UserStatus.ACTIVE) {
-            throw AppException.forbidden(ACCOUNT_LOCKED);
+            throw AppException.unauthorized(ACCOUNT_LOCKED);
         }
         return issueTokens(user);
     }

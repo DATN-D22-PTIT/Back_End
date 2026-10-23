@@ -113,7 +113,7 @@ public class DataSourceServiceImpl implements DataSourceService {
             log.warn("Đồng bộ {} qua {} lỗi: {}", code, service, e.getMessage());
             throw switch (e.getKind()) {
                 case UNSUPPORTED -> AppException.conflict(MessageKeys.SOURCE_SYNC_UNSUPPORTED);
-                case FORBIDDEN -> AppException.forbidden(MessageKeys.FORBIDDEN);
+                case FORBIDDEN -> AppException.unauthorized(MessageKeys.FORBIDDEN);
                 case FAILED -> AppException.serviceUnavailable(MessageKeys.SOURCE_SYNC_FAILED);
             };
         }

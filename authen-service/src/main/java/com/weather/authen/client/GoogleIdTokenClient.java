@@ -8,20 +8,24 @@ import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimNames;
 import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtException;
-import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
+import org.springframework.security.oauth2.jwt.JwtValidationException;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -38,6 +42,8 @@ public class GoogleIdTokenClient {
 
     /** Client-id còn để giá trị mẫu trong cấu hình (chưa cấu hình thật). */
     private static final String PLACEHOLDER_PREFIX = "your-";
+    /** Mã lỗi riêng của validator hết hạn, để phân biệt "chỉ hết hạn" với token sai. */
+    private static final String EXPIRED_ERROR_CODE = "id_token_expired";
 
     private final List<String> audiences;
     private final JwtDecoder decoder;
@@ -97,8 +103,8 @@ public class GoogleIdTokenClient {
                 .build();
         List<String> issuers = List.copyOf(config.getIssuers());
         OAuth2TokenValidator<Jwt> validator = new DelegatingOAuth2TokenValidator<>(
-                new JwtTimestampValidator(config.getClockSkew()),
-                new JwtClaimValidator<Object>(JwtClaimNames.EXP, Objects::nonNull),
+                expiryValidator(config.getClockSkew()),
+                issuedAtValidator(config.getClockSkew()),
                 // "iss" có thể là chuỗi có / không có https:// (Google dùng cả hai).
                 new JwtClaimValidator<Object>(JwtClaimNames.ISS, iss -> iss != null && issuers.contains(iss.toString())),
                 new JwtClaimValidator<Collection<String>>(JwtClaimNames.AUD,
@@ -106,5 +112,37 @@ public class GoogleIdTokenClient {
                 new JwtClaimValidator<Object>(JwtClaimNames.SUB, sub -> sub != null && StringUtils.hasText(sub.toString())));
         nimbus.setJwtValidator(validator);
         return nimbus;
+    }
+
+    /**
+     * Token bị từ chối CHỈ vì hết hạn (chữ ký, iss, aud, sub đều đúng): theo quy ước của hệ thống trả 403 để client lấy ID token
+     * mới; mọi lỗi khác (kể cả vừa hết hạn vừa sai aud) là token sai -> 401.
+     */
+    public static boolean isExpiredOnly(JwtValidationException e) {
+        return !e.getErrors().isEmpty()
+                && e.getErrors().stream().allMatch(err -> EXPIRED_ERROR_CODE.equals(err.getErrorCode()));
+    }
+
+    /** exp bắt buộc; quá exp + clockSkew -> lỗi {@link #EXPIRED_ERROR_CODE} (khác lỗi invalid_token của các claim khác). */
+    private static OAuth2TokenValidator<Jwt> expiryValidator(Duration clockSkew) {
+        return jwt -> {
+            Instant exp = jwt.getExpiresAt();
+            if (exp == null) {
+                return OAuth2TokenValidatorResult.failure(new OAuth2Error(OAuth2ErrorCodes.INVALID_TOKEN, "Missing exp", null));
+            }
+            return Instant.now().minus(clockSkew).isAfter(exp)
+                    ? OAuth2TokenValidatorResult.failure(new OAuth2Error(EXPIRED_ERROR_CODE, "Google ID token expired at " + exp, null))
+                    : OAuth2TokenValidatorResult.success();
+        };
+    }
+
+    /** iat (nếu có) không được ở tương lai quá clockSkew. */
+    private static OAuth2TokenValidator<Jwt> issuedAtValidator(Duration clockSkew) {
+        return jwt -> {
+            Instant iat = jwt.getIssuedAt();
+            return iat != null && iat.isAfter(Instant.now().plus(clockSkew))
+                    ? OAuth2TokenValidatorResult.failure(new OAuth2Error(OAuth2ErrorCodes.INVALID_TOKEN, "iat in the future", null))
+                    : OAuth2TokenValidatorResult.success();
+        };
     }
 }

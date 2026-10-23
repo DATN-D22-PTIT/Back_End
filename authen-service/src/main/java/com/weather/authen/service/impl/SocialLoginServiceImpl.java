@@ -129,7 +129,7 @@ public class SocialLoginServiceImpl implements SocialLoginService {
         }
 
         if (user.getStatus() != UserStatus.ACTIVE) {
-            throw AppException.forbidden("auth.account.locked");
+            throw AppException.unauthorized("auth.account.locked");
         }
 
         // Chỉ ghi avatarUrl khi user chưa có ảnh; chỉ đánh dấu emailVerified khi nhà cung cấp xác nhận đúng email này.

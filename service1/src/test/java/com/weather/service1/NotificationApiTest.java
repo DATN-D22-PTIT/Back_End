@@ -640,12 +640,12 @@ class NotificationApiTest extends AbstractIntegrationTest {
             MockHttpServletRequestBuilder r = json(post("/api/v1/notifications/broadcast"), body)
                     .header(AUTHORIZATION, bearer(U1, roles)).header("X-User-Roles", "ADMIN");
             mvc.perform(r)
-                    .andExpect(status().isForbidden())
+                    .andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.code").value("error.forbidden"))
                     .andExpect(jsonPath("$.message").value("Bạn không có quyền thực hiện thao tác này"));
         }
         mvc.perform(get("/api/v1/notifications/broadcasts").header(AUTHORIZATION, bearer(U1, "USER")))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         assertThat(mongo.getCollection("notification_events").countDocuments(new Document("type", "SYSTEM"))).isZero();
 
         mvc.perform(json(post("/api/v1/notifications/broadcast"), broadcast(" ", "x", "INFO", null, null)).header(AUTHORIZATION, bearer(ADMIN, "ADMIN")))

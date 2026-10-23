@@ -98,31 +98,31 @@ class AdminFlowIntegrationTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("error.unauthorized"));
         mvc.perform(get(ADMIN + "/users").header("Authorization", user.bearer()))
-                .andExpect(status().isForbidden())
+                .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("error.forbidden"))
                 .andExpect(jsonPath("$.message").value("Bạn không có quyền thực hiện thao tác này"));
         mvc.perform(get(ADMIN + "/stats").header("Authorization", user.bearer()).header("Accept-Language", "en"))
-                .andExpect(status().isForbidden())
+                .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value("You do not have permission to perform this action"));
         mvc.perform(get(ADMIN + "/audit-logs").header("Authorization", user.bearer()))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
 
         Account researcher = register("Nhà Nghiên Cứu", null);
         setRoles(researcher.id(), "RESEARCHER", "USER");
         mvc.perform(get(ADMIN + "/roles").header("Authorization", login(researcher).bearer()))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
 
         mvc.perform(get(ADMIN + "/stats").header("Authorization", admin.bearer())).andExpect(status().isOk());
         mvc.perform(get(ADMIN + "/users").header("Authorization", admin.bearer())).andExpect(status().isOk());
 
         // Gỡ ADMIN / khóa trong DB có hiệu lực ngay dù access token cũ vẫn còn vai trò ADMIN.
         setRoles(admin.id(), "USER");
-        mvc.perform(get(ADMIN + "/stats").header("Authorization", admin.bearer())).andExpect(status().isForbidden());
+        mvc.perform(get(ADMIN + "/stats").header("Authorization", admin.bearer())).andExpect(status().isUnauthorized());
         setRoles(admin.id(), "ADMIN", "USER");
         mvc.perform(get(ADMIN + "/stats").header("Authorization", admin.bearer())).andExpect(status().isOk());
         mongoTemplate.getCollection("users").updateOne(new Document("_id", new ObjectId(admin.id())),
                 new Document("$set", new Document("status", "LOCKED")));
-        mvc.perform(get(ADMIN + "/stats").header("Authorization", admin.bearer())).andExpect(status().isForbidden());
+        mvc.perform(get(ADMIN + "/stats").header("Authorization", admin.bearer())).andExpect(status().isUnauthorized());
     }
 
     // ---------- Khóa / mở khóa ----------
@@ -142,7 +142,7 @@ class AdminFlowIntegrationTest {
 
         // Khóa thu hồi mọi refresh token: làm mới báo rõ "bị khóa" (403), không phải lỗi phiên chung chung.
         postJson("/api/v1/auth/refresh", "{\"refreshToken\":\"" + target.refreshToken() + "\"}")
-                .andExpect(status().isForbidden())
+                .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("auth.account.locked"));
         Document token = mongoTemplate.getCollection("refresh_tokens")
                 .find(new Document("userId", target.id())).first();
@@ -152,7 +152,7 @@ class AdminFlowIntegrationTest {
         mvc.perform(post("/api/v1/auth/login").header("Accept-Language", "en")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"identifier\":\"" + target.email() + "\",\"password\":\"" + PASSWORD + "\"}"))
-                .andExpect(status().isForbidden())
+                .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("auth.account.locked"))
                 .andExpect(jsonPath("$.message").value("This account has been locked, please contact an administrator"));
         // Sai mật khẩu vẫn chỉ là 401: không lộ trạng thái khóa cho người không biết mật khẩu.
@@ -162,7 +162,7 @@ class AdminFlowIntegrationTest {
         String otp = data(postJson("/api/v1/auth/otp/send", "{\"phone\":\"0351000001\"}")
                 .andExpect(status().isOk())).get("devOtp").asText();
         postJson("/api/v1/auth/otp/verify", "{\"phone\":\"0351000001\",\"code\":\"" + otp + "\"}")
-                .andExpect(status().isForbidden())
+                .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("auth.account.locked"));
 
         // Trạng thái không đổi: không ghi thêm nhật ký.

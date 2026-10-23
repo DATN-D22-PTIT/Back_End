@@ -108,9 +108,9 @@ class ExportApiTest extends AbstractIntegrationTest {
         }
 
         // Người khác không xem / tải được; ADMIN xem được; danh sách của mình.
-        mvc.perform(get(EXPORTS + "/" + id).header("Authorization", otherResearcher())).andExpect(status().isForbidden());
+        mvc.perform(get(EXPORTS + "/" + id).header("Authorization", otherResearcher())).andExpect(status().isUnauthorized());
         mvc.perform(get(EXPORTS + "/" + id + "/download").header("Authorization", otherResearcher()))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         mvc.perform(get(EXPORTS + "/" + id).header("Authorization", admin())).andExpect(status().isOk());
         mvc.perform(get(EXPORTS).header("Authorization", researcher()))
                 .andExpect(jsonPath("$.data.total").value(1))
@@ -181,7 +181,7 @@ class ExportApiTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.code").value("data.range.tooLarge"));
         mvc.perform(post(EXPORTS).header("Authorization", user()).contentType(MediaType.APPLICATION_JSON)
                         .content(toJson(map("dataset", "OBSERVATIONS"))))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
 
         // Phiên của người khác / chưa xong.
         Document session = new Document("scenarioId", "x").append("runBy", OTHER_RESEARCHER_ID).append("status", "COMPLETED")
@@ -190,7 +190,7 @@ class ExportApiTest extends AbstractIntegrationTest {
         mvc.perform(post(EXPORTS).header("Authorization", researcher()).contentType(MediaType.APPLICATION_JSON)
                         .content(toJson(map("dataset", "SIMULATION_RESULTS", "sessionId",
                                 session.getObjectId("_id").toHexString()))))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
 
         // Job chưa xong -> tải 409.
         Document pending = new Document("requestedBy", RESEARCHER_ID).append("status", "RUNNING").append("format", "XLSX")

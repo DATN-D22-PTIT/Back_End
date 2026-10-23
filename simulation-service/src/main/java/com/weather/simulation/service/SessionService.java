@@ -10,7 +10,7 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * Phiên mô phỏng đã lưu (UC3.4) và kết quả (UC3.3). Người chạy hoặc ADMIN mới truy cập được (khác -> 403, không có -> 404
+ * Phiên mô phỏng đã lưu (UC3.4) và kết quả (UC3.3). Người chạy hoặc ADMIN mới truy cập được (khác -> 401 error.forbidden, không có -> 404
  * simulation.session.notFound).
  */
 public interface SessionService {

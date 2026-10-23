@@ -42,9 +42,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Đăng nhập Google từ app mobile (POST /api/v1/auth/oauth2/google/token) với ID token ký RSA thật, JWK Set phục vụ bởi HTTP
  * stub cục bộ (thay https://www.googleapis.com/oauth2/v3/certs): token hợp lệ (aud = client Web hoặc iOS) -> cặp token của hệ
- * thống, đăng nhập lại vào đúng tài khoản; trùng email đã xác thực -> liên kết vào tài khoản có sẵn; sai aud / iss / chữ ký /
- * hết hạn / sai định dạng -> 401 auth.google.idTokenInvalid (ghi nhật ký LOGIN thất bại); thiếu idToken -> 400; tài khoản bị
- * khóa -> 403 auth.account.locked.
+ * thống, đăng nhập lại vào đúng tài khoản; trùng email đã xác thực -> liên kết vào tài khoản có sẵn. Quy ước 403 chỉ cho token
+ * hết hạn: ID token đúng nhưng hết hạn -> 403 auth.google.idTokenExpired; sai aud / iss / chữ ký / định dạng (kể cả vừa hết hạn
+ * vừa sai aud) -> 401 auth.google.idTokenInvalid; tài khoản bị khóa -> 401 auth.account.locked; thiếu idToken -> 400. Mọi lần
+ * bị từ chối ghi nhật ký LOGIN thất bại.
  * Chạy trên MongoDB local với database riêng wf_test_auth_&lt;random&gt;, xóa sau khi xong.
  */
 @SpringBootTest
@@ -131,13 +132,27 @@ class GoogleTokenLoginIntegrationTest {
     }
 
     @Test
+    void expiredTokenIs403() throws Exception {
+        login(token(GOOGLE_KEY, GOOGLE_ISSUER, WEB_CLIENT, "g-600", "late.user@gmail.com", true, -600))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("auth.google.idTokenExpired"));
+        try (MongoClient client = MongoClients.create(MONGO_BASE)) {
+            assertThat(client.getDatabase(DB_NAME).getCollection("audit_logs").countDocuments(new Document("action", "LOGIN")
+                    .append("result", "FAILURE").append("errorCode", "auth.google.idTokenExpired"))).isEqualTo(1);
+        }
+    }
+
+    @Test
     void invalidTokensAreRejectedWith401AndAudited() throws Exception {
         String email = "attacker@gmail.com";
         List<String> rejected = List.of(
                 token(GOOGLE_KEY, GOOGLE_ISSUER, "someone-else.apps.googleusercontent.com", "g-400", email, true, 600),
                 token(GOOGLE_KEY, "https://evil.example.com", WEB_CLIENT, "g-400", email, true, 600),
-                token(GOOGLE_KEY, GOOGLE_ISSUER, WEB_CLIENT, "g-400", email, true, -600),
+                // Vừa hết hạn vừa không dành cho app này: token sai (401), không phải chỉ hết hạn.
+                token(GOOGLE_KEY, GOOGLE_ISSUER, "someone-else.apps.googleusercontent.com", "g-400", email, true, -600),
                 token(OTHER_KEY, GOOGLE_ISSUER, WEB_CLIENT, "g-400", email, true, 600),
+                // Hết hạn nhưng chữ ký giả: chữ ký sai trước -> 401.
+                token(OTHER_KEY, GOOGLE_ISSUER, WEB_CLIENT, "g-400", email, true, -600),
                 "abc.def.ghi");
         for (String idToken : rejected) {
             login(idToken)
@@ -158,7 +173,7 @@ class GoogleTokenLoginIntegrationTest {
     }
 
     @Test
-    void lockedAccountIsForbidden() throws Exception {
+    void lockedAccountIsUnauthorized() throws Exception {
         String email = "locked.user@gmail.com";
         String id = userId(login(token(GOOGLE_KEY, GOOGLE_ISSUER, WEB_CLIENT, "g-500", email, true, 600))
                 .andExpect(status().isOk()));
@@ -169,7 +184,7 @@ class GoogleTokenLoginIntegrationTest {
         }
 
         login(token(GOOGLE_KEY, GOOGLE_ISSUER, WEB_CLIENT, "g-500", email, true, 600))
-                .andExpect(status().isForbidden())
+                .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("auth.account.locked"));
     }
 
@@ -185,6 +200,8 @@ class GoogleTokenLoginIntegrationTest {
     private static String token(RSAKey key, String issuer, String audience, String subject, String email,
                                 boolean emailVerified, long expiresInSeconds) throws Exception {
         long now = System.currentTimeMillis();
+        long exp = now + expiresInSeconds * 1000;
+        // Như token thật của Google: hiệu lực 1 giờ, iat = exp - 1 giờ (token hết hạn vẫn có iat trước exp).
         JWTClaimsSet claims = new JWTClaimsSet.Builder()
                 .issuer(issuer)
                 .audience(audience)
@@ -193,8 +210,8 @@ class GoogleTokenLoginIntegrationTest {
                 .claim("email_verified", emailVerified)
                 .claim("name", "Người dùng Google")
                 .claim("picture", "https://lh3.googleusercontent.com/a/test")
-                .issueTime(new Date(now - 60_000))
-                .expirationTime(new Date(now + expiresInSeconds * 1000))
+                .issueTime(new Date(exp - 3_600_000))
+                .expirationTime(new Date(exp))
                 .build();
         SignedJWT jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID())
                 .type(JOSEObjectType.JWT).build(), claims);

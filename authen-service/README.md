@@ -29,8 +29,9 @@ Web dùng luồng chuyển hướng (`/oauth2/authorization/google`); app mobile
 |---|---|
 | Request | `{ "idToken": "<Google ID token>" }` (thiếu / rỗng -> 400 `error.validation`, `errors.idToken` = thông báo `auth.google.idTokenRequired`) |
 | Thành công | 200 `auth.login.success`, `data` giống `POST /login`: `{ accessToken, refreshToken, tokenType, expiresIn, user }` |
-| Token sai | 401 `auth.google.idTokenInvalid`: sai định dạng / chữ ký, `iss` không phải Google, `aud` không thuộc client ID được phép, hết hạn (lệch đồng hồ cho phép `app.google-id-token.clock-skew`, 60s). Ghi nhật ký `LOGIN` thất bại |
-| Tài khoản bị khóa | 403 `auth.account.locked` |
+| Token hết hạn | **403** `auth.google.idTokenExpired`: chữ ký, `iss`, `aud` đều đúng nhưng quá `exp` (lệch đồng hồ cho phép `app.google-id-token.clock-skew`, 60s); app lấy ID token mới từ Google rồi gọi lại. Ghi nhật ký `LOGIN` thất bại |
+| Token sai | 401 `auth.google.idTokenInvalid`: sai định dạng / chữ ký, `iss` không phải Google, `aud` không thuộc client ID được phép (kể cả khi đồng thời hết hạn). Ghi nhật ký `LOGIN` thất bại |
+| Tài khoản bị khóa | 401 `auth.account.locked` |
 | Chưa cấu hình | 503 `auth.google.notConfigured` (chưa có client ID nào) |
 | Không tải được khóa của Google | 503 `auth.google.unavailable` |
 
@@ -60,5 +61,5 @@ Cấu hình `app.google-id-token.*` (`config/AppProperties.GoogleIdToken`, cả 
 
 `mvn -q -B clean test -pl authen-service` – cần MongoDB `localhost:27017` (DB tạm `wf_test_*`, tự xóa).
 Đăng nhập Google từ mobile: `GoogleTokenLoginIntegrationTest` ký ID token RSA thật và phục vụ JWK Set bằng HTTP stub cục bộ
-(hợp lệ Web / iOS, đăng nhập lại cùng tài khoản, liên kết theo email, sai aud / iss / chữ ký / hết hạn / định dạng, thiếu token,
-tài khoản bị khóa, nhật ký); `GoogleTokenLoginNotConfiguredTest`, `GoogleTokenLoginUnavailableTest`: hai trường hợp 503.
+(hợp lệ Web / iOS, đăng nhập lại cùng tài khoản, liên kết theo email, hết hạn -> 403, sai aud / iss / chữ ký / định dạng -> 401,
+thiếu token, tài khoản bị khóa, nhật ký); `GoogleTokenLoginNotConfiguredTest`, `GoogleTokenLoginUnavailableTest`: hai trường hợp 503.

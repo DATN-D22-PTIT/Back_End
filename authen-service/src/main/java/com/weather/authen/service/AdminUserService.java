@@ -47,7 +47,7 @@ public interface AdminUserService {
 
     /**
      * Khóa / mở khóa. Không được tự khóa (400 admin.self.lock); phải còn ít nhất một ADMIN đang hoạt động (409
-     * admin.lastAdmin). Khóa thì thu hồi mọi refresh token; đăng nhập / làm mới token của tài khoản bị khóa trả 403
+     * admin.lastAdmin). Khóa thì thu hồi mọi refresh token; đăng nhập / làm mới token của tài khoản bị khóa trả 401
      * auth.account.locked. Trạng thái không đổi thì không ghi gì.
      */
     AdminUserResponse updateStatus(String adminId, String userId, UpdateUserStatusRequest request);

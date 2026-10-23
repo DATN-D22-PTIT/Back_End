@@ -13,7 +13,7 @@ public interface TokenService {
 
     /**
      * Đổi refresh token cũ lấy cặp token mới. Nếu phát hiện token đã bị thu hồi được dùng lại
-     * (dấu hiệu bị đánh cắp) thì thu hồi toàn bộ phiên của người dùng đó. Tài khoản bị khóa → 403 auth.account.locked
+     * (dấu hiệu bị đánh cắp) thì thu hồi toàn bộ phiên của người dùng đó. Tài khoản bị khóa → 401 auth.account.locked
      * (kể cả khi token đã bị thu hồi lúc khóa).
      */
     AuthResponse refresh(String rawRefreshToken);

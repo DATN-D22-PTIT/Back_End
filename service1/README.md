@@ -18,7 +18,7 @@ với authen-service); **không** đọc header `X-User-Id` / `X-User-Roles` (cl
 | `/internal/**` | ADMIN (service-to-service, gateway không định tuyến) |
 
 Lỗi (`ApiResponse`, message theo `Accept-Language`): thiếu / sai token -> 401 `error.unauthorized`; token hết hạn -> 403
-`auth.token.expired` (client làm mới token rồi gọi lại); sai vai trò -> 403 `error.forbidden`. Khách (chưa đăng nhập) vẫn dùng
+`auth.token.expired` (client làm mới token rồi gọi lại); sai vai trò -> 401 `error.forbidden` (403 chỉ dành cho token hết hạn). Khách (chưa đăng nhập) vẫn dùng
 `X-Session-Id` cho `POST /api/v1/geo/my-location`.
 
 ## Tùy chọn cá nhân (UC6.4) – `/api/v1/preferences`

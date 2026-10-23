@@ -733,7 +733,7 @@ public class DataSourceServiceImpl implements DataSourceService {
 }
 ```
 
-`AppException` (commons) có các factory `badRequest` (400), `unauthorized` (401), `forbidden` (403), `notFound` (404),
+`AppException` (commons) có các factory `badRequest` (400), `unauthorized` (401, mọi lỗi xác thực / phân quyền kể cả thiếu quyền), `tokenExpired` (403, CHỈ cho token hết hạn), `notFound` (404),
 `conflict` (409), `tooManyRequests` (429), `serviceUnavailable` (503). Tham số sau khóa điền vào `{0}`, `{1}`... của message.
 
 ### 4.7 Controller: `controller/DataSourceController.java`
@@ -818,7 +818,7 @@ data.source.status.required=Status is required
 data.source.status.invalid=status must be ACTIVE, INACTIVE or ERROR
 ```
 
-Lỗi 403 dùng khóa chung `error.forbidden` có sẵn trong `commons/src/main/resources/i18n/common*.properties`.
+Lỗi thiếu quyền (401) dùng khóa chung `error.forbidden` có sẵn trong `commons/src/main/resources/i18n/common*.properties`.
 
 ### 4.9 Kết quả trả về
 
@@ -1064,7 +1064,7 @@ public final class RoleGuard {
     private RoleGuard() {
     }
 
-    /** 403 error.forbidden nếu X-User-Roles không có vai trò nào trong {@code allowed}. */
+    /** 401 error.forbidden nếu X-User-Roles không có vai trò nào trong {@code allowed}. */
     public static void requireAny(String rolesHeader, String... allowed) {
         if (!hasAny(rolesHeader, allowed)) {
             throw AppException.forbidden("error.forbidden");
@@ -1715,7 +1715,7 @@ FE cần `regionName` (DB chỉ có `regionCode`). "Xóa" gợi ý là xóa bả
 - [ ] Không ghi vào collection của service1, không nối `weather_auth_db`.
 
 **Test & build**
-- [ ] Có test tích hợp cho endpoint mới (thành công, 403 / 404 / 400, kiểm `$.code`), kế thừa `AbstractIntegrationTest`.
+- [ ] Có test tích hợp cho endpoint mới (thành công, 401 / 404 / 400, kiểm `$.code`), kế thừa `AbstractIntegrationTest`.
 - [ ] `mvn clean install` ở thư mục gốc chạy qua (service2 nằm trong reactor, lỗi sẽ làm hỏng build cả dự án).
 
 **Tài liệu**
@@ -1894,7 +1894,7 @@ Gọi service-to-service (simulation-service, nút "Đồng bộ ngay" của tra
 
 - Nguồn không do service2 đồng bộ (vd. `OPEN_METEO`, của service1) → 404 `job.source.unknown`
   ("Không có job đồng bộ cho nguồn dữ liệu {0}" / "No sync job for data source {0}").
-- Thiếu / sai token → 401 `error.unauthorized`; token hết hạn → 403 `auth.token.expired`; không phải ADMIN → 403
+- Thiếu / sai token → 401 `error.unauthorized`; token hết hạn → 403 `auth.token.expired`; không phải ADMIN → 401
   `error.forbidden`.
 - Chạy thủ công được cả khi nguồn đang `INACTIVE` (quản trị viên chủ động yêu cầu) và cả khi
   `app.forecast.observation-enabled=false`; trạng thái `INACTIVE` được giữ nguyên (chỉ cập nhật `lastSyncAt`). Lượt thủ công

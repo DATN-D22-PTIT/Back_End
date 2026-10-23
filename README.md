@@ -316,7 +316,7 @@ Nguồn & job (tham số ở `AppProperties.MarineProps` / `StormProps` / `Flood
 
 Route gateway `/api/v1/notifications/**` → service1, **không** nằm trong `gateway.security.public-paths`: bắt buộc access token;
 service1 tự kiểm tra JWT (security-common, xem "Xác thực trong từng service"): thiếu / sai token → 401 `error.unauthorized`,
-broadcast không phải ADMIN → 403 `error.forbidden`. Người dùng chỉ được biết qua `sub` của token; danh sách người nhận lấy từ dữ
+broadcast không phải ADMIN → 401 `error.forbidden`. Người dùng chỉ được biết qua `sub` của token; danh sách người nhận lấy từ dữ
 liệu của service1 (`user_preferences`, `user_location_contexts`), không gọi authen-service.
 
 Lớp: `NotificationController` → `NotificationService` (đọc / đánh dấu / xóa, nhận lười thông báo hệ thống),
@@ -422,7 +422,7 @@ hazelcast-service/ controller/ CacheController · service/ CacheAdminService (+ 
 api-gateway để `/api/v1/auth/**` public nên authen-service tự bảo vệ `/api/v1/auth/admin/**` (`SecurityConfig.ADMIN_BASE`,
 `security/AdminAuthorizationManager`): access token phải có vai trò `ADMIN` (`JwtAuthenticationFilter` của security-common gắn
 `ROLE_<vai trò>`) **và** tài khoản trong DB vẫn `ACTIVE` + còn `ADMIN` (gỡ quyền / khóa có hiệu lực ngay dù token cũ chưa hết hạn).
-Không có / sai token → 401 `error.unauthorized`; token hết hạn → 403 `auth.token.expired`; không đủ quyền → 403
+Không có / sai token → 401 `error.unauthorized`; token hết hạn → 403 `auth.token.expired`; không đủ quyền → 401
 `error.forbidden` (`RestAccessDeniedHandler`, theo
 `Accept-Language`). Danh sách trả `{ items, page, size, total }` (`page` từ 0; `size` mặc định `app.admin.default-page-size`,
 kẹp về [1, `max-page-size`]).
@@ -433,7 +433,7 @@ kẹp về [1, `max-page-size`]).
 | `GET /api/v1/auth/admin/users/{id}` | Một phần tử như trên; không có → 404 `auth.user.notFound` |
 | `POST /api/v1/auth/admin/users` | Body `{ fullName, email?, phone?, organization?, roles: [...], password }` → 201 + người dùng. Thiếu cả email lẫn SĐT → 400 `admin.user.identifierRequired`; mật khẩu cùng quy tắc đăng ký; trùng → 409 `auth.email.exists` / `auth.phone.exists` |
 | `PUT /api/v1/auth/admin/users/{id}/roles` | Body `{ roles: [...] }` (thay toàn bộ, gộp trùng; vai trò giữ nguyên giữ `assignedAt` / `assignedBy`). Bỏ `ADMIN` của chính mình → 400 `admin.self.adminRemoval`; hệ thống phải còn ≥ 1 ADMIN `ACTIVE` → 409 `admin.lastAdmin`. Vai trò mới vào JWT ở lần cấp token sau (refresh ≤ 15 phút) |
-| `PUT /api/v1/auth/admin/users/{id}/status` | Body `{ status: ACTIVE \| LOCKED, reason? }` (`reason` ≤ `max-lock-reason-length`, lưu `users.lockReason`). Tự khóa → 400 `admin.self.lock`; còn ≥ 1 ADMIN `ACTIVE` → 409 `admin.lastAdmin`. Khóa thu hồi mọi refresh token; đăng nhập (mật khẩu sau khi đúng mật khẩu, OTP, SSO) và refresh của tài khoản `LOCKED` → 403 `auth.account.locked`. Trạng thái không đổi thì không ghi gì |
+| `PUT /api/v1/auth/admin/users/{id}/status` | Body `{ status: ACTIVE \| LOCKED, reason? }` (`reason` ≤ `max-lock-reason-length`, lưu `users.lockReason`). Tự khóa → 400 `admin.self.lock`; còn ≥ 1 ADMIN `ACTIVE` → 409 `admin.lastAdmin`. Khóa thu hồi mọi refresh token; đăng nhập (mật khẩu sau khi đúng mật khẩu, OTP, SSO) và refresh của tài khoản `LOCKED` → 401 `auth.account.locked`. Trạng thái không đổi thì không ghi gì |
 | `GET /api/v1/auth/admin/stats` | `{ total, byRole: { USER, RESEARCHER, ADMIN }, byStatus: { ACTIVE, LOCKED }, newLast7Days, activeLast24h }` (một lượt `$facet`; cửa sổ `app.admin.new-users-window` 7d / `active-users-window` 24h) |
 | `GET /api/v1/auth/admin/roles` | `{ roles: [{ role, userCount, permissions: [key...] }], permissions: [{ key, group, guest }] }`: ma trận quyền tĩnh `model/Permission` khớp phân quyền thật của FE / BE (`guest` = khách cũng dùng được); FE dịch nhãn theo `key` / `group` |
 | `GET /api/v1/auth/admin/audit-logs?action=&result=&userId=&q=&from=&to=&page=0&size=20` | `items: [{ id, userId, userName, action, targetEntity, targetId, targetName, result, errorCode, before, after, ipAddress, userAgent, createdAt }]`, mới nhất trước. `q`: một phần họ tên người thực hiện / tên đối tượng (không dấu), đầu IP hoặc đúng id đối tượng. `from` / `to`: ISO-8601 (`...Z`, có offset, giờ địa phương) hoặc ngày `2026-10-09` (đầu / cuối ngày giờ Việt Nam); sai → 400 `admin.date.invalid`, `from` sau `to` → 400 `admin.date.range` |
@@ -475,23 +475,28 @@ Endpoint mới cho người dùng:
 
 ### Mã lỗi xác thực (token)
 
-Quy ước chung cho gateway và các service tự kiểm tra token (authen-service, service1, service2, hazelcast-service,
-simulation-service):
+Quy ước chung cho gateway và mọi service (authen-service, service1, service2, hazelcast-service, simulation-service):
+**403 CHỈ dùng khi token hết hạn** (client, kể cả app mobile, bắt 403 = hết hạn → làm mới / lấy token mới); **mọi lỗi xác thực /
+phân quyền khác trả 401**, phân biệt bằng `code`. Trong code: `AppException.tokenExpired(...)` (403) chỉ cho token hết hạn, còn
+lại `AppException.unauthorized(...)` (401); commons không còn factory `forbidden`.
 
 | Trường hợp | HTTP | `code` |
 |---|---|---|
 | Access token **hết hạn** (đúng chữ ký, quá `exp`) | 403 | `gateway.token.expired` (gateway) / `auth.token.expired` (service) |
+| Google ID token **hết hạn** (đăng nhập Google từ mobile) | 403 | `auth.google.idTokenExpired` |
 | Thiếu token (đường dẫn bắt buộc đăng nhập) | 401 | `gateway.token.missing` / `error.unauthorized` |
-| Token sai (chữ ký, issuer, định dạng) | 401 | `gateway.token.invalid` / `error.unauthorized` |
-| Đăng nhập nhưng không đủ quyền | 403 | `error.forbidden` |
+| Token sai (chữ ký, issuer, định dạng) | 401 | `gateway.token.invalid` / `error.unauthorized` / `auth.google.idTokenInvalid` |
+| Đăng nhập nhưng không đủ quyền (sai vai trò, không phải chủ sở hữu) | 401 | `error.forbidden` |
+| Tài khoản bị khóa (đăng nhập, OTP, SSO, làm mới token) | 401 | `auth.account.locked` |
 
 - api-gateway (`JwtAuthGlobalFilter`): token hết hạn trả 403 ở mọi đường dẫn, kể cả public (client làm mới token rồi gọi lại),
   trừ `gateway.security.self-authenticated-paths` (`/api/v1/auth/**`: authen-service tự kiểm tra, để đăng nhập / làm mới vẫn
   chạy khi client còn giữ token cũ). Token sai ở đường dẫn public vẫn coi là khách.
 - security-common: `JwtTokenProvider.inspect` phân biệt hết hạn / sai; `JwtAuthenticationFilter` đánh dấu request
   (`JwtAuthErrors.TOKEN_EXPIRED_ATTRIBUTE`), `RestAuthenticationEntryPoint` của từng service trả 403 hoặc 401 theo dấu đó.
-- Frontend (`axiosClient`): 401 hoặc 403 có `code` hết hạn → làm mới token rồi gọi lại; không làm mới được thì đăng xuất và gọi
-  lại một lần như khách (trang public vẫn chạy). 403 khác (`error.forbidden`) không làm mới token.
+- Frontend (`axiosClient`): 403 có `code` hết hạn hoặc 401 → làm mới token rồi gọi lại; không làm mới được thì đăng xuất và gọi
+  lại một lần như khách (trang public vẫn chạy). 401 `error.forbidden` (không đủ quyền) không làm mới token; 401
+  `auth.account.locked` đăng xuất.
 
 ## Đa ngôn ngữ (i18n)
 
@@ -566,7 +571,7 @@ setx FRONTEND_URL "http://localhost:5174"
 **3. Hoạt động**: bấm Google → Google → `.../login/oauth2/code/google` → authen-service chuyển về
 `<FRONTEND_URL>/oauth2/callback#access_token=...` (token nằm ở fragment, không lên server / log).
 - Gmail chưa có tài khoản → tạo tài khoản mới vai trò `USER`; trùng email với tài khoản đã có → liên kết vào tài khoản đó;
-  tài khoản `LOCKED` → 403 `auth.account.locked`. Mỗi máy dùng MongoDB riêng nên tài khoản tạo ở máy nào chỉ có ở máy đó.
+  tài khoản `LOCKED` → 401 `auth.account.locked`. Mỗi máy dùng MongoDB riêng nên tài khoản tạo ở máy nào chỉ có ở máy đó.
 - Redirect URI là `localhost` nên dùng chung được cho mọi máy dev. Lên môi trường thật: thêm redirect URI theo domain thật
   (`https://<domain>/api/v1/auth/login/oauth2/code/google`), đặt `FRONTEND_URL`, `CORS_ALLOWED_ORIGIN_PATTERNS` theo domain đó.
 - **App mobile**: dùng Google Sign-In native trên thiết bị, gửi Google ID token tới `POST /api/v1/auth/oauth2/google/token`

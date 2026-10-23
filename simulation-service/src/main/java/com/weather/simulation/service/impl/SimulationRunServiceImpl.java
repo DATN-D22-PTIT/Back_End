@@ -63,7 +63,7 @@ public class SimulationRunServiceImpl implements SimulationRunService {
         SimulationScenario scenario = scenarioRepository.findById(scenarioId)
                 .orElseThrow(() -> AppException.notFound(MessageKeys.SCENARIO_NOT_FOUND));
         if (!SecurityUtils.canAccess(user, scenario.getCreatedBy())) {
-            throw AppException.forbidden(MessageKeys.FORBIDDEN);
+            throw AppException.unauthorized(MessageKeys.FORBIDDEN);
         }
         String modelVersionId = request == null ? null : request.modelVersionId();
         Check check = check(modelVersionId, engineStatus.current());

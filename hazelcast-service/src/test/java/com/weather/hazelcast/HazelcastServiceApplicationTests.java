@@ -134,14 +134,14 @@ class HazelcastServiceApplicationTests {
         mockMvc.perform(get("/api/v1/cache/maps").header("X-User-Roles", "ADMIN"))
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/api/v1/cache/maps").header("Authorization", bearer("USER", "RESEARCHER")))
-                .andExpect(status().isForbidden())
+                .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("error.forbidden"));
         mockMvc.perform(get("/api/v1/cache/maps").header("Authorization", "Bearer khong-phai-jwt"))
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(delete("/api/v1/cache/maps/weather-current"))
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(delete("/api/v1/cache/maps/weather-current/01").header("Authorization", bearer("USER")))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -211,11 +211,11 @@ class HazelcastServiceApplicationTests {
                 .andExpect(jsonPath("$.code").value("error.unauthorized"))
                 .andExpect(jsonPath("$.message").value("Bạn chưa đăng nhập hoặc phiên đăng nhập đã hết hạn"));
         mockMvc.perform(get("/api/v1/cache/maps").header("Authorization", bearer("USER")))
-                .andExpect(status().isForbidden())
+                .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("error.forbidden"))
                 .andExpect(jsonPath("$.message").value("Bạn không có quyền thực hiện thao tác này"));
         mockMvc.perform(get("/api/v1/cache/maps").header("Authorization", bearer("USER")).header("Accept-Language", "en"))
-                .andExpect(status().isForbidden())
+                .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("error.forbidden"))
                 .andExpect(jsonPath("$.message").value("You do not have permission to perform this action"));
         mockMvc.perform(delete("/api/v1/cache/maps/khong-ton-tai").header("Authorization", bearer("ADMIN"))

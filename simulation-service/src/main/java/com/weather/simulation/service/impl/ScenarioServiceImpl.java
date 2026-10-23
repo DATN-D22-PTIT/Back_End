@@ -73,7 +73,7 @@ public class ScenarioServiceImpl implements ScenarioService {
     @Override
     public PageResponse<ScenarioResponse> list(JwtUserPrincipal user, boolean all, Integer page, Integer size) {
         if (all && !SecurityUtils.isAdmin(user)) {
-            throw AppException.forbidden(MessageKeys.FORBIDDEN);
+            throw AppException.unauthorized(MessageKeys.FORBIDDEN);
         }
         Pageable pageable = PagingUtils.pageable(page, size, props.getPaging(), Sort.by(Sort.Direction.DESC, "createdAt"));
         Page<SimulationScenario> result = all ? scenarioRepository.findAll(pageable)
@@ -114,7 +114,7 @@ public class ScenarioServiceImpl implements ScenarioService {
         SimulationScenario scenario = scenarioRepository.findById(id)
                 .orElseThrow(() -> AppException.notFound(MessageKeys.SCENARIO_NOT_FOUND));
         if (!SecurityUtils.canAccess(user, scenario.getCreatedBy())) {
-            throw AppException.forbidden(MessageKeys.FORBIDDEN);
+            throw AppException.unauthorized(MessageKeys.FORBIDDEN);
         }
         return scenario;
     }

@@ -154,7 +154,7 @@ public class OtpServiceImpl implements OtpService {
 
         User user = userRepository.findByPhone(phone).orElseGet(() -> createPhoneUser(phone, req.fullName()));
         if (user.getStatus() != UserStatus.ACTIVE) {
-            throw AppException.forbidden("auth.account.locked");
+            throw AppException.unauthorized("auth.account.locked");
         }
 
         Instant now = Instant.now();

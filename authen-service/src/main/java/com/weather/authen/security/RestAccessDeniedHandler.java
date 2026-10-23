@@ -14,7 +14,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Trả 403 dạng JSON (message theo Accept-Language) khi người dùng đã đăng nhập nhưng không đủ quyền
+ * Trả 401 (code error.forbidden; quy ước: 403 chỉ dành cho token hết hạn) dạng JSON (message theo Accept-Language) khi người dùng đã đăng nhập nhưng không đủ quyền
  * (vd. không phải ADMIN gọi /api/v1/auth/admin/**).
  */
 @Component
@@ -29,7 +29,8 @@ public class RestAccessDeniedHandler implements AccessDeniedHandler {
     @Override
     public void handle(HttpServletRequest request, HttpServletResponse response,
                        AccessDeniedException accessDeniedException) throws IOException {
-        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        // Quy ước: 403 chỉ dành cho token hết hạn; thiếu quyền trả 401 kèm code error.forbidden.
+        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         objectMapper.writeValue(response.getOutputStream(), ApiResponse.error(CODE, messages.get(request, CODE)));

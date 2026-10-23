@@ -82,16 +82,16 @@ class ScenarioApiTest extends AbstractIntegrationTest {
         mvc.perform(get(SCENARIOS).header("Authorization", otherResearcher()))
                 .andExpect(jsonPath("$.data.total").value(0));
         mvc.perform(get(SCENARIOS + "/" + id).header("Authorization", otherResearcher()))
-                .andExpect(status().isForbidden())
+                .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("error.forbidden"));
         mvc.perform(get(SCENARIOS).param("all", "true").header("Authorization", researcher()))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         mvc.perform(get(SCENARIOS).param("all", "true").header("Authorization", admin()))
                 .andExpect(jsonPath("$.data.total").value(1));
         mvc.perform(get(SCENARIOS + "/" + id).header("Authorization", admin())).andExpect(status().isOk());
 
         mvc.perform(delete(SCENARIOS + "/" + id).header("Authorization", otherResearcher()))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         mvc.perform(delete(SCENARIOS + "/" + id).header("Authorization", researcher())).andExpect(status().isOk());
         mvc.perform(get(SCENARIOS + "/" + id).header("Authorization", researcher()))
                 .andExpect(status().isNotFound())
