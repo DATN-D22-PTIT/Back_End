@@ -527,7 +527,7 @@ simulation-service):
 | `CORS_ALLOWED_ORIGIN_PATTERNS` | api-gateway | Origin được gọi API (mẫu, hỗ trợ cổng `[*]`) |
 | `JWT_SECRET` | authen-service, api-gateway, service1, service2, hazelcast-service, simulation-service | Khóa ký JWT (tối thiểu 32 byte), giống nhau ở mọi service: authen-service ký, các service còn lại kiểm tra |
 | `AI_ENGINE_URL`, `AI_ENGINE_API_KEY` | simulation-service (ai-engine đọc `AI_ENGINE_API_KEY`) | Địa chỉ ai-engine (mặc định `http://localhost:8090`); khóa API tùy chọn (để trống = tắt) |
-| `GOOGLE_*`, `MICROSOFT_*` | authen-service | Client SSO (cách tạo và đặt: mục "Đăng nhập Google (SSO)" bên dưới) |
+| `GOOGLE_*`, `MICROSOFT_*` | authen-service | Client SSO (cách tạo và đặt: mục "Đăng nhập Google (SSO)" bên dưới); `GOOGLE_ALLOWED_AUDIENCES`: client ID được chấp nhận cho đăng nhập Google từ app mobile (trống = client Web) |
 | `SMS_PROVIDER`, `TWILIO_*` | authen-service | Gửi OTP (`console` / `twilio`) |
 | `HZ_CLUSTER_NAME`, `HZ_MEMBERS`, `HZ_PORT` | hazelcast-service (member), service1 (client) | Cụm Hazelcast |
 | `HZ_INSTANCE_NAME`, `HZ_PUBLIC_ADDRESS` | hazelcast-service | Tên instance, địa chỉ quảng bá cho client |
@@ -569,9 +569,11 @@ setx FRONTEND_URL "http://localhost:5174"
   tài khoản `LOCKED` → 403 `auth.account.locked`. Mỗi máy dùng MongoDB riêng nên tài khoản tạo ở máy nào chỉ có ở máy đó.
 - Redirect URI là `localhost` nên dùng chung được cho mọi máy dev. Lên môi trường thật: thêm redirect URI theo domain thật
   (`https://<domain>/api/v1/auth/login/oauth2/code/google`), đặt `FRONTEND_URL`, `CORS_ALLOWED_ORIGIN_PATTERNS` theo domain đó.
-- **App mobile chưa hỗ trợ** đăng nhập Google: luồng hiện tại là chuyển hướng trình duyệt về web. Mobile cần thêm endpoint nhận
-  Google ID token (vd. `POST /api/v1/auth/oauth2/google/token`) và OAuth client loại Android / iOS; trước mắt mobile dùng đăng nhập
-  mật khẩu / OTP.
+- **App mobile**: dùng Google Sign-In native trên thiết bị, gửi Google ID token tới `POST /api/v1/auth/oauth2/google/token`
+  (`{ "idToken": "..." }`), nhận cặp token như `/auth/login` (chi tiết, mã lỗi: [`authen-service/README.md`](authen-service/README.md)).
+  Trên Google Cloud tạo thêm client loại **Android** (package name + SHA-1 của keystore) và / hoặc **iOS** (bundle ID) trong cùng
+  project; app Android đặt `serverClientId` = client Web nên không cần cấu hình thêm ở backend; có app iOS thì đặt thêm
+  `GOOGLE_ALLOWED_AUDIENCES=<client Web>,<client iOS>`. Cùng một Gmail đăng nhập web và mobile vào cùng một tài khoản.
 
 Microsoft làm tương tự: Microsoft Entra → *App registrations* ("Any Entra ID tenant + personal Microsoft accounts"), platform
 Web, redirect URI `http://localhost:8080/api/v1/auth/login/oauth2/code/microsoft`, biến `MICROSOFT_CLIENT_ID` /

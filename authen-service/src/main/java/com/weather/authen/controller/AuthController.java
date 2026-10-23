@@ -2,6 +2,7 @@ package com.weather.authen.controller;
 
 import com.weather.authen.config.SecurityConfig;
 import com.weather.authen.dto.request.ChangePasswordRequest;
+import com.weather.authen.dto.request.GoogleTokenLoginRequest;
 import com.weather.authen.dto.request.LoginRequest;
 import com.weather.authen.dto.request.RefreshTokenRequest;
 import com.weather.authen.dto.request.RegisterRequest;
@@ -17,6 +18,7 @@ import com.weather.authen.dto.response.UserResponse;
 import com.weather.authen.model.AuditAction;
 import com.weather.authen.service.AuditLogService;
 import com.weather.authen.service.AuthService;
+import com.weather.authen.service.GoogleTokenLoginService;
 import com.weather.authen.service.OtpService;
 import com.weather.authen.service.SocialLoginService;
 import com.weather.authen.service.TokenService;
@@ -47,6 +49,7 @@ public class AuthController {
     private final OtpService otpService;
     private final TokenService tokenService;
     private final SocialLoginService socialLoginService;
+    private final GoogleTokenLoginService googleTokenLoginService;
     private final AuditLogService auditLogService;
     private final Messages messages;
 
@@ -118,6 +121,15 @@ public class AuthController {
     @PostMapping("/otp/verify")
     public ApiResponse<AuthResponse> verifyOtp(@Valid @RequestBody VerifyOtpRequest request) {
         return ok("auth.login.success", otpService.verifyOtp(request));
+    }
+
+    /**
+     * Đăng nhập Google từ app mobile (Google Sign-In native): nhận Google ID token, trả cặp token giống /login. Web dùng luồng
+     * chuyển hướng /oauth2/authorization/google. Public (nằm dưới /oauth2/** trong SecurityConfig).
+     */
+    @PostMapping("/oauth2/google/token")
+    public ApiResponse<AuthResponse> googleTokenLogin(@Valid @RequestBody GoogleTokenLoginRequest request) {
+        return ok("auth.login.success", googleTokenLoginService.login(request));
     }
 
     /** Danh sách SSO provider, FE dùng để hiển thị nút "Đăng nhập với Google / Microsoft". */

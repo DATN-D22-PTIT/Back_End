@@ -4,6 +4,8 @@ import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 
 @Data
 @ConfigurationProperties(prefix = "app")
@@ -20,6 +22,30 @@ public class AppProperties {
     private Sms sms = new Sms();
     private Admin admin = new Admin();
     private Audit audit = new Audit();
+    private GoogleIdToken googleIdToken = new GoogleIdToken();
+
+    /**
+     * Đăng nhập Google từ app mobile (POST /api/v1/auth/oauth2/google/token): kiểm tra ID token do Google ký
+     * (client/GoogleIdTokenClient).
+     */
+    @Data
+    public static class GoogleIdToken {
+        /**
+         * Client ID được chấp nhận làm "aud" của ID token: client Web (app Android đặt làm serverClientId) và client iOS /
+         * Android nếu có. Để trống thì dùng client-id Web của spring.security.oauth2.client.registration.google (khi đã cấu
+         * hình thật); vẫn trống thì endpoint trả 503 auth.google.notConfigured.
+         */
+        private List<String> allowedAudiences = new ArrayList<>();
+        /** Khóa công khai của Google (JWK Set); NimbusJwtDecoder tự cache. */
+        private String jwkSetUri = "https://www.googleapis.com/oauth2/v3/certs";
+        /** Giá trị "iss" hợp lệ của Google ID token. */
+        private List<String> issuers = new ArrayList<>(List.of("https://accounts.google.com", "accounts.google.com"));
+        /** Sai lệch đồng hồ cho phép khi kiểm tra exp / iat. */
+        private Duration clockSkew = Duration.ofSeconds(60);
+        /** Thời gian chờ khi tải JWK Set của Google. */
+        private Duration connectTimeout = Duration.ofSeconds(3);
+        private Duration readTimeout = Duration.ofSeconds(5);
+    }
 
     /** Trang quản trị (/api/v1/auth/admin/**). */
     @Data

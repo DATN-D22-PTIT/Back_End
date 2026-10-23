@@ -57,6 +57,13 @@ jwt:
   refresh-token-expiration: 604800
 
 app:
+  # Đăng nhập Google từ app mobile (POST /api/v1/auth/oauth2/google/token): kiểm tra Google ID token.
+  # allowed-audiences: client ID được chấp nhận làm "aud" (client Web + client Android / iOS, phân cách bằng dấu phẩy); để trống
+  # thì dùng GOOGLE_CLIENT_ID (client Web). Tham số còn lại và giá trị mặc định: config/AppProperties.GoogleIdToken.
+  google-id-token:
+    allowed-audiences: ${GOOGLE_ALLOWED_AUDIENCES:}
+    jwk-set-uri: https://www.googleapis.com/oauth2/v3/certs
+    clock-skew: 60s
   auth:
     # Nhiều tab cùng làm mới token: dùng lại token vừa xoay vòng trong khoảng này không bị coi là bị đánh cắp.
     refresh-rotation-grace: 10s

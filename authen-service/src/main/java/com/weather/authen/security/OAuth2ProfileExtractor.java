@@ -9,7 +9,8 @@ import org.springframework.stereotype.Component;
 import java.util.Map;
 
 /**
- * Chuẩn hóa thuộc tính người dùng trả về từ từng nhà cung cấp về {@link SocialProfile}.
+ * Chuẩn hóa thuộc tính người dùng trả về từ từng nhà cung cấp về {@link SocialProfile}: thông tin người dùng của luồng OAuth2
+ * trên web, hoặc claim của Google ID token gửi từ app mobile (cùng tên trường OpenID Connect).
  */
 @Component
 public class OAuth2ProfileExtractor {
@@ -17,15 +18,19 @@ public class OAuth2ProfileExtractor {
     public SocialProfile extract(String registrationId, OAuth2User oauth2User) {
         AuthProvider provider = AuthProvider.fromRegistrationId(registrationId)
                 .orElseThrow(() -> AppException.badRequest("auth.social.providerUnsupported", registrationId));
-        Map<String, Object> a = oauth2User.getAttributes();
+        return extract(provider, oauth2User.getAttributes());
+    }
 
+    /** Hồ sơ từ thuộc tính / claim chuẩn của nhà cung cấp {@code provider}. */
+    public SocialProfile extract(AuthProvider provider, Map<String, Object> a) {
         return switch (provider) {
             // Google OpenID Connect: https://developers.google.com/identity/openid-connect/openid-connect#obtainuserinfo
+            // (ID token có cùng claim sub / email / email_verified / name / picture).
             case GOOGLE -> new SocialProfile(
                     provider,
                     str(a, "sub"),
                     str(a, "email"),
-                    Boolean.TRUE.equals(a.get("email_verified")),
+                    bool(a, "email_verified"),
                     str(a, "name"),
                     str(a, "picture"));
 
@@ -47,6 +52,12 @@ public class OAuth2ProfileExtractor {
                         null);
             }
         };
+    }
+
+    /** Claim boolean; một số ID token cũ của Google trả chuỗi "true". */
+    private static boolean bool(Map<String, Object> attrs, String key) {
+        Object v = attrs.get(key);
+        return Boolean.TRUE.equals(v) || (v instanceof String s && Boolean.parseBoolean(s));
     }
 
     private static String str(Map<String, Object> attrs, String key) {

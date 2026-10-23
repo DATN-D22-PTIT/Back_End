@@ -7,6 +7,13 @@ spring:
 # Tham số quản trị / nhật ký (cùng giá trị với config-service/.../authen-service/application.yml; bản của config-service
 # được ưu tiên khi chạy cùng config-service).
 app:
+  # Đăng nhập Google từ app mobile (POST /api/v1/auth/oauth2/google/token): kiểm tra Google ID token.
+  # allowed-audiences: client ID được chấp nhận làm "aud" (client Web + client Android / iOS, phân cách bằng dấu phẩy); để trống
+  # thì dùng GOOGLE_CLIENT_ID (client Web). Tham số còn lại và giá trị mặc định: config/AppProperties.GoogleIdToken.
+  google-id-token:
+    allowed-audiences: ${GOOGLE_ALLOWED_AUDIENCES:}
+    jwk-set-uri: https://www.googleapis.com/oauth2/v3/certs
+    clock-skew: 60s
   admin:
     # Trang quản trị /api/v1/auth/admin/**: số dòng mặc định / tối đa mỗi trang, độ dài tối đa ô tìm kiếm q.
     default-page-size: 20

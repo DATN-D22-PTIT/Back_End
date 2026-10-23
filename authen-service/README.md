@@ -2,7 +2,7 @@
 
 Port 8084, Eureka `AUTHEN-SERVICE`, MongoDB `weather_auth_db` (`AUTH_MONGODB_URI`). Mô tả đầy đủ (đăng ký / đăng nhập / OTP /
 SSO, quản trị người dùng, nhật ký, mã lỗi token): README gốc của repo (mục "authen-service: ..." và "Mã lỗi xác thực"). File này
-ghi phần lịch sử hoạt động của chính người dùng (UC6.6).
+ghi phần lịch sử hoạt động của chính người dùng (UC6.6) và đăng nhập Google từ app mobile.
 
 ## Lịch sử hoạt động của tôi (UC6.6) – `GET /api/v1/auth/me/audit-logs`
 
@@ -20,6 +20,45 @@ Kết quả: `{ items: [{ id, userId, userName, action, targetEntity, targetId, 
 ipAddress, userAgent, createdAt }], page, size, total }`. Tham số `userId` / `q` / `result` của trang quản trị bị bỏ qua (không
 xem được nhật ký của người khác).
 
+## Đăng nhập Google từ app mobile – `POST /api/v1/auth/oauth2/google/token`
+
+Web dùng luồng chuyển hướng (`/oauth2/authorization/google`); app mobile dùng Google Sign-In native trên thiết bị rồi gửi
+**Google ID token** lên endpoint này. Public (không cần access token).
+
+| | |
+|---|---|
+| Request | `{ "idToken": "<Google ID token>" }` (thiếu / rỗng -> 400 `error.validation`, `errors.idToken` = thông báo `auth.google.idTokenRequired`) |
+| Thành công | 200 `auth.login.success`, `data` giống `POST /login`: `{ accessToken, refreshToken, tokenType, expiresIn, user }` |
+| Token sai | 401 `auth.google.idTokenInvalid`: sai định dạng / chữ ký, `iss` không phải Google, `aud` không thuộc client ID được phép, hết hạn (lệch đồng hồ cho phép `app.google-id-token.clock-skew`, 60s). Ghi nhật ký `LOGIN` thất bại |
+| Tài khoản bị khóa | 403 `auth.account.locked` |
+| Chưa cấu hình | 503 `auth.google.notConfigured` (chưa có client ID nào) |
+| Không tải được khóa của Google | 503 `auth.google.unavailable` |
+
+Xử lý (`GoogleTokenLoginServiceImpl`):
+1. `client/GoogleIdTokenClient` kiểm tra chữ ký theo JWK Set của Google (`app.google-id-token.jwk-set-uri`, NimbusJwtDecoder tự
+   cache), `iss` (`https://accounts.google.com` / `accounts.google.com`), `aud`, `exp` / `iat`, `sub`.
+2. `security/OAuth2ProfileExtractor` chuẩn hóa claim (`sub`, `email`, `email_verified`, `name`, `picture`) như luồng web.
+3. `SocialLoginService.login`: liên kết theo (GOOGLE, `sub`) nếu đã có; email đã xác thực trùng tài khoản có sẵn -> liên kết vào
+   tài khoản đó; chưa có -> tạo tài khoản `USER`; ghi nhật ký `LOGIN` (+ `REGISTER` khi tạo mới). Cùng một Gmail đăng nhập trên
+   web và mobile vào **cùng một tài khoản** (cùng `sub`).
+
+Cấu hình `app.google-id-token.*` (`config/AppProperties.GoogleIdToken`, cả hai bản `application.yml`):
+
+| Khóa | Mặc định | Ý nghĩa |
+|---|---|---|
+| `allowed-audiences` | `${GOOGLE_ALLOWED_AUDIENCES:}` | Client ID được chấp nhận làm `aud`, phân cách bằng dấu phẩy. Trống -> dùng client Web (`GOOGLE_CLIENT_ID`) |
+| `jwk-set-uri` | `https://www.googleapis.com/oauth2/v3/certs` | Khóa công khai của Google |
+| `issuers` | `https://accounts.google.com`, `accounts.google.com` | `iss` hợp lệ |
+| `clock-skew` | `60s` | Lệch đồng hồ cho phép |
+| `connect-timeout` / `read-timeout` | `3s` / `5s` | Tải JWK Set |
+
+`aud` của ID token: Android (Credential Manager / Google Sign-In với `serverClientId` = **client Web**) -> client Web; iOS
+(GoogleSignIn) -> client **iOS**. Vì vậy chỉ dùng Android thì để trống `GOOGLE_ALLOWED_AUDIENCES` (đã có client Web); có app iOS thì
+đặt `GOOGLE_ALLOWED_AUDIENCES=<client Web>,<client iOS>`.
+
 ## Test
 
 `mvn -q -B clean test -pl authen-service` – cần MongoDB `localhost:27017` (DB tạm `wf_test_*`, tự xóa).
+Đăng nhập Google từ mobile: `GoogleTokenLoginIntegrationTest` ký ID token RSA thật và phục vụ JWK Set bằng HTTP stub cục bộ
+(hợp lệ Web / iOS, đăng nhập lại cùng tài khoản, liên kết theo email, sai aud / iss / chữ ký / hết hạn / định dạng, thiếu token,
+tài khoản bị khóa, nhật ký); `GoogleTokenLoginNotConfiguredTest`, `GoogleTokenLoginUnavailableTest`: hai trường hợp 503.
