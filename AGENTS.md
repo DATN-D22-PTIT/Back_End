@@ -112,13 +112,13 @@ Module dùng chung: `commons` (ApiResponse, AppException, i18n), `security-commo
 | M1 Bản đồ | ✅ | 12 lớp, heatmap lưới, timeline 24h, cảnh báo KTTV, không khí, biển, bão (GDACS), lũ (GloFAS), địa điểm yêu thích |
 | M2 Dự báo | ✅ | Giờ / 7–10 ngày / đối chiếu hôm qua. FE: giao diện **của datlt**, dữ liệu thật, bấm thẻ giờ / dòng ngày / nút AQI để xem chi tiết. Không dùng AI (đã bỏ thẻ "Đánh giá từ AI Twin") |
 | M3 Mô phỏng | ✅ trừ model | Kịch bản (tỉnh / vùng khí hậu / vùng vẽ), phiên, bản đồ kết quả, so sánh thực đo, xuất Excel. **Nút Chạy trả 409 `simulation.model.unavailable` cho tới khi có model SIMULATION được DEPLOYED** (người dùng quyết định: không có model giả) |
-| M4 Chatbot | ⏸ hoãn | Kế hoạch: LLM (QLoRA Qwen2.5-3B, Ollama) trò chuyện về dự báo + giúp đặt thông số mô phỏng – chỉ làm khi được yêu cầu |
+| M4 Chatbot | 🧊 đóng băng | Đã chốt phương án (mục 5F, 6) – **chỉ làm tiếp sau khi model mô phỏng đã train xong và DEPLOYED** |
 | M5 Dữ liệu & AI | ✅ | Dữ liệu đầu vào, tra cứu thực đo, xuất Excel, phiên bản model (đăng ký / triển khai / gỡ), nguồn dữ liệu (bật / tắt, đồng bộ ngay) |
 | M6 Tài khoản | ✅ | Hồ sơ, đổi mật khẩu, vai trò (admin), tùy chọn lưu theo tài khoản, thông báo, lịch sử hoạt động (của mình + toàn hệ thống cho admin) |
 | SSO Google | ✅ | Web: chuyển hướng OAuth2. Mobile: `POST /api/v1/auth/oauth2/google/token {idToken}` (authen-service/README.md) |
 
-Kiểm thử: backend **373 test** (gateway 12, authen 33, hazelcast 10, service1 187, service2 106, simulation 25), pytest
-ai-engine 36 + ai-training 17 (chạy `..\ai-engine\.venv\Scripts\python -m pytest` trong `ai-training/`), FE build OK (FE không
+Kiểm thử: backend **379 test** (gateway 12, authen 33, hazelcast 10, service1 187, service2 112, simulation 25), pytest
+ai-engine 36 + ai-training 19 (chạy `..\ai-engine\.venv\Scripts\python -m pytest` trong `ai-training/`), FE build OK (FE không
 có unit test). Commit mới nhất đã push (2026-11-11): BE `a9c9882`, FE `c26505a`.
 
 Dữ liệu trên máy chủ dự án (27/10): 1 tài khoản, **chưa có ADMIN**; `ai_model_versions` rỗng; 7 vùng khí hậu;
@@ -130,7 +130,9 @@ lũ mới có ở 9/23 trạm (job tính 1 trạm / 4 giờ, chỉ khi service1 
 **A. Người dùng tự làm (agent không làm thay):**
 1. Cấp ADMIN cho tài khoản của mình (để dùng Mô phỏng, Dữ liệu & AI, Quản trị) rồi đăng xuất / đăng nhập lại:
    `mongosh "mongodb://localhost:27017/weather_auth_db" --eval 'db.users.updateOne({ email: "<email>", "roles.role": { $ne: "ADMIN" } }, { $push: { roles: { role: "ADMIN", assignedAt: new Date(), assignedBy: null } } })'`
-2. Đăng ký tài khoản **Copernicus CDS** (tải ERA5) và tạo `~/.cdsapirc`.
+2. Đăng ký tài khoản **Copernicus CDS** (tải ERA5) và tạo `~/.cdsapirc`. Lần đầu (11/11) bị CDS chặn "nghi là bot" → thử
+   lại hôm sau bằng Gmail thật, tên không dấu. Dự phòng không cần tài khoản: `training.data.download_arco` (ARCO-ERA5 trên
+   Google Cloud, cùng dữ liệu, cùng định dạng ra; notebook đặt `SOURCE = "arco"`; tầng cao nặng ~60 GB đọc / tháng).
 3. Thêm Gmail của nhóm / giảng viên vào **Test users** (Google Auth Platform → Audience) hoặc Publish app.
 4. **Đổi Google client secret trước khi công khai app** (secret từng lộ trong chat): Clients → *Add secret* → đặt lại
    `GOOGLE_CLIENT_SECRET` → tắt secret cũ.
@@ -154,7 +156,10 @@ dự báo, luồng mô phỏng, thuật toán, đánh giá; mục 4: các bướ
 **C. App mobile (Đạt)**: dùng chung REST API qua gateway. Đăng nhập Google: lấy Google ID token (Android `serverClientId` = Web
 client ID) → `POST /api/v1/auth/oauth2/google/token`. Cần OAuth client Android (package + SHA-1) / iOS (bundle ID) trên Google
 Cloud; app iOS → đặt `GOOGLE_ALLOWED_AUDIENCES=<web>,<ios>`. Bắt **403 = hết hạn** (làm mới token / lấy ID token mới), 401 xem
-`code`. Nếu Đạt mở PR, review theo mục 1.
+`code`. Nếu Đạt mở PR, review theo mục 1. Lịch sử cho app: tra cứu `GET/POST/DELETE /api/v1/locations/recent`, hoạt động
+`GET /api/v1/auth/me/audit-logs`, thông báo `GET /api/v1/notifications`, **thời tiết đã qua** (thêm 11/11, công khai)
+`GET /api/v1/forecast/history/hourly|daily?locationId&from&to` – cùng định dạng `/forecast/hourly|daily` (service2 README 13.5).
+Chưa có: đăng ký device token / push (FCM) – kênh PUSH mới giữ chỗ, cần dự án Firebase, hỏi người dùng trước.
 
 **D. Tồn đọng kỹ thuật (chỉ làm khi được yêu cầu):**
 - Code trùng giữa service1 / service2 (JobLockManager, BulkWriteSupport, GeoCache, HazelcastClientConfig, MongoConfig,
@@ -164,8 +169,28 @@ Cloud; app iOS → đặt `GOOGLE_ALLOWED_AUDIENCES=<web>,<ios>`. Bắt **403 = 
 - GDACS (bão) đôi khi timeout do máy chủ gdacs.org – job tự thử lại mỗi 30 phút.
 
 **E. Người dùng đã hoãn – KHÔNG tự khởi động:** hướng Digital Twin (đồng bộ, hiệu chỉnh độ trung thực, what-if từ trạng thái
-sống, phát lại); nguồn dự báo cảnh báo dạng cắm được (OPEN_METEO | AI_MODEL); radar RainViewer mượt hơn; M4 chatbot; refactor
+sống, phát lại); nguồn dự báo cảnh báo dạng cắm được (OPEN_METEO | AI_MODEL); radar RainViewer mượt hơn; refactor
 gom code trùng.
+
+**F. M4 Chatbot (agent) – ĐÓNG BĂNG (2026-11-11)**: người dùng yêu cầu làm **toàn bộ**, nhưng chỉ bắt đầu code khi model
+mô phỏng đã train xong và DEPLOYED (mục B). Phương án đã chốt:
+- **Phương án C, không dùng API trả phí**: Qwen2.5-3B-Instruct fine-tune QLoRA trên Colab (T4 miễn phí) → xuất GGUF Q4 (~2 GB)
+  → chạy bằng **Ollama** trên máy chủ dự án (RTX 3050 4 GB; 7B không vừa VRAM). Máy chủ **chưa cài Ollama** – hỏi người dùng
+  trước khi cài.
+- **Phạm vi**: (1) hỏi thời tiết / dự báo / cảnh báo / AQI / bão / lũ – agent lấy **số liệu thật từ API của bản đồ và dự báo**
+  (service1, service2); (2) mô phỏng: hiểu câu nói → thông số kịch bản (kiểm tra theo `/simulation/params`, `/limits`) → tạo
+  kịch bản + chạy (`/scenarios`, `/runs`) → chờ phiên xong → lấy `/results` → trả kết quả cho người dùng; (3) giải thích kết quả
+  phiên mô phỏng; (4) lưu lịch sử hội thoại theo tài khoản.
+- **Nguyên tắc chống bịa số**: LLM chỉ (a) chuyển câu nói thành tool call JSON và (b) diễn đạt lại; mọi số liệu / so sánh
+  baseline vs mô phỏng do code tính. Gọi các service bằng **token của người dùng** (giữ phân quyền: mô phỏng chỉ RESEARCHER /
+  ADMIN).
+- **Kiến trúc dự kiến**: `chatbot-service` (Java, cổng 8086, đúng cấu trúc tầng mục 1.4, gọi Ollama qua `client/`), gateway
+  `/api/v1/chat/**`, lịch sử chat trong `weather_db`; phần huấn luyện ở `ai-training/chatbot/` (sinh tự động vài nghìn câu
+  tiếng Việt kèm tool call đúng từ 34 tỉnh / 7 vùng / tham số / cách nói; ~100 câu viết tay làm tập test).
+- **Thực nghiệm cho báo cáo**: Qwen 3B gốc vs 3B fine-tune (có thể thêm 1.5B): đúng tool, đúng thông số, không sai số liệu,
+  thời gian phản hồi.
+- **Còn phải hỏi khi làm tiếp**: có bước bấm xác nhận thẻ thông số trước khi chạy mô phỏng không (đề xuất có); khung chat là nút
+  nổi góc phải mọi trang hay trang "Trợ lý" riêng.
 
 ## 6. Quyết định đã chốt (đừng đổi lại)
 
@@ -180,6 +205,8 @@ gom code trùng.
   chọn trên val, test dùng một lần, nhiều seed); không chọn trước model chính. ConvLSTM giữ lại nhưng train "nhẹ".
   Vùng tính toán 0–35°N, 90–130°E + tầng 850/500 hPa, **chấm điểm / hiển thị chỉ trong lãnh thổ Việt Nam**; tính cần thiết
   của vùng đệm chứng minh bằng thí nghiệm `unet_narrow`.
+- **Chatbot (2026-11-11)**: LLM tự chạy (Qwen2.5-3B + QLoRA + Ollama), **không dùng API trả phí**; LLM không tự tạo số liệu
+  (mục 5F). Làm sau khi có model mô phỏng.
 - `simulation-service` (Java) + `ai-engine` (Python) tách riêng; M3 + M5 ở simulation-service.
 - Quy ước mã lỗi 403 / 401 ở mục 1.3.
 - Gió lưu và trả theo **m/s** (service2, M3, M5, ai-engine); FE tự đổi đơn vị theo tùy chọn người dùng.
