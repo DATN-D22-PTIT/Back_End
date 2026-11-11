@@ -239,8 +239,9 @@ class EmulatorStepper:
     def clamp(self, x: Any) -> Any:
         x = self.torch.maximum(self.torch.minimum(x, self.upper), self.lower)
         if self.t_idx is not None and self.d_idx is not None:
-            x = x.clone()
-            x[:, self.d_idx] = self.torch.minimum(x[:, self.d_idx], x[:, self.t_idx])
+            # Ghép lại thay vì gán tại chỗ: gán tại chỗ làm hỏng lan truyền ngược khi train cuộn nhiều bước.
+            d = self.torch.minimum(x[:, self.d_idx], x[:, self.t_idx]).unsqueeze(1)
+            x = self.torch.cat([x[:, :self.d_idx], d, x[:, self.d_idx + 1:]], dim=1)
         return x
 
     def step(self, net: Any, prev: Any, curr: Any, tfeat: Any) -> Any:
