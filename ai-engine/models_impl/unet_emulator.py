@@ -1,23 +1,23 @@
-"""UNetEmulator: plugin phục vụ artifact do training/export.py xuất (emulator lưới WeatherTwin-Net, bước 6 giờ).
+"""UNetEmulator: plugin phục vụ artifact do ai-training (training/export.py) xuất (emulator lưới WeatherTwin-Net, bước 6 giờ).
 
 Artifact (thư mục artifactPath):
     model.json        manifest (entrypoint "models_impl.unet_emulator:UNetEmulator")
     model.pt          trọng số: "format": "state_dict" (mặc định; kiến trúc lấy từ manifest "architecture", vd.
-                      training.models.unet:UNet trong repo) hoặc "torchscript" (tự chứa kiến trúc)
+                      models_impl.networks.unet:UNet) hoặc "torchscript" (tự chứa kiến trúc)
     stats.json        thống kê chuẩn hóa từng biến (chỉ tính trên tập train) + static
     static.npz        lat, lon (lưới), static (S, H, W) thô, static_names
     climatology.npz   clim (12 tháng, 4 khung giờ, C, H, W) vật lý - trường nền khi dựng điều kiện ban đầu
 
 Ánh xạ request cấp tỉnh <-> lưới:
 1. Điều kiện ban đầu = khí hậu (tháng, khung giờ) + dị thường nội suy tối ưu (OI, hiệp phương sai Gauss) từ giá trị
-   baseline / quan trắc của các tỉnh tại t0 (mưa: trung bình 6 giờ). Biến không có quan trắc (tầng cao) giữ khí hậu.
-   Trạng thái t0 - 6h: khí hậu tại t0 - 6h + cùng dị thường (mô phỏng) hoặc phân tích riêng từ lịch sử (dự báo).
+   baseline của các tỉnh tại t0 (mưa: trung bình 6 giờ). Biến không có giá trị (tầng cao) giữ khí hậu.
+   Trạng thái t0 - 6h: khí hậu tại t0 - 6h + cùng dị thường.
 2. Mô phỏng: điều chỉnh của từng tỉnh (global, area ghi đè) được trải ra lưới (đủ giá trị trong bán kính
    perturbationRadiusKm quanh tâm tỉnh, tắt dần Gauss perturbationLengthScaleKm ra ngoài vùng kịch bản) và áp như nhiễu
    điều kiện ban đầu; cuộn song song bản đối chứng và bản nhiễu. Kết quả tại tỉnh =
    baseline + (nhiễu - đối chứng) (tỉ số nhiễu / đối chứng với mưa, tốc độ gió), nội suy song tuyến tại lat / lon và nội
    suy tuyến tính theo thời gian từ bước 6 giờ về bước giờ của request.
-3. Dự báo: cuộn từ phân tích tại mốc lịch sử cuối cùng (<= start), lấy giá trị tuyệt đối tại tỉnh.
+Chỉ phục vụ mô phỏng (SIMULATION); hệ thống không dùng AI để dự báo.
 torch chỉ được import khi load (server chạy được khi chưa cài torch nếu không triển khai model này).
 """
 
@@ -38,7 +38,6 @@ from app.errors import RequestInvalidError
 from app.models.base import ModelMeta, WeatherModel
 from app.schemas import (
     METRIC_KEYS,
-    ForecastRequest,
     HourMetrics,
     PredictionResponse,
     RegionResult,
@@ -57,7 +56,6 @@ from models_impl.emulator_core import (
     observations_to_state,
     series_value,
     spread_point_values,
-    to_datetime,
     to_datetime64,
 )
 
@@ -71,7 +69,7 @@ _DECIMALS = 2
 
 
 class UNetEmulator(WeatherModel):
-    """Emulator U-Net cho cả SIMULATION và FORECAST."""
+    """Emulator U-Net cho mô phỏng what-if (SIMULATION)."""
 
     def __init__(self) -> None:
         self.net: Any = None
@@ -87,7 +85,6 @@ class UNetEmulator(WeatherModel):
         self.perturbation_radius_km = 50.0
         self.perturbation_length_km = 150.0
         self.perturbation_blend_km = 30.0
-        self.max_init_age_hours = 240
         self.device = "cpu"
 
     # ------------------------------------------------------------------ nạp
@@ -123,7 +120,6 @@ class UNetEmulator(WeatherModel):
         self.perturbation_radius_km = float(simulation.get("perturbationRadiusKm", self.perturbation_radius_km))
         self.perturbation_length_km = float(simulation.get("perturbationLengthScaleKm", self.perturbation_length_km))
         self.perturbation_blend_km = float(simulation.get("perturbationBlendKm", self.perturbation_blend_km))
-        self.max_init_age_hours = int((manifest.get("forecast") or {}).get("maxInitAgeHours", self.max_init_age_hours))
 
         self.device = _resolve_device(torch, meta.device)
         weights = artifact_dir / manifest.get("weights", "model.pt")
@@ -204,40 +200,6 @@ class UNetEmulator(WeatherModel):
                 effect = perturbed[metric] - control[metric]
             effects[metric] = _interp_leads(model_leads, effect, leads)  # (T, N)
         return self._response(codes, times, series, effects)
-
-    # ------------------------------------------------------------------ dự báo
-
-    def forecast(self, req: ForecastRequest) -> PredictionResponse:
-        regions = req.regions
-        codes = [r.regionCode for r in regions]
-        sampler, lat, lon = self._sampler(codes, [r.lat for r in regions], [r.lon for r in regions])
-        series = [_Series(r.history) for r in regions]
-        start64 = to_datetime64([req.start])[0]
-        observed = [s.times[np.isfinite(s.values).any(axis=1)] for s in series]
-        candidates = np.concatenate([t[t <= start64] for t in observed]) if observed else np.array([])
-        if candidates.size == 0:
-            raise RequestInvalidError("history không có quan trắc nào tại hoặc trước start")
-        t0 = to_datetime(candidates.max())
-        age = (req.start - t0).total_seconds() / 3600.0
-        if age > self.max_init_age_hours:
-            raise RequestInvalidError(f"Quan trắc mới nhất cách start {age:.0f} giờ (tối đa {self.max_init_age_hours})")
-
-        step = timedelta(hours=self.step_hours)
-        curr, _ = self._analysis(t0, series, sampler, lat, lon)
-        prev, _ = self._analysis(t0 - step, series, sampler, lat, lon)
-        times = output_times(req.start, req.hours, req.stepHours)
-        leads = np.array([(t - t0).total_seconds() / 3600.0 for t in times])
-        n_steps = int(math.ceil(leads.max() / self.step_hours))
-        traj = self.stepper.rollout(self.net, prev[None], curr[None], t0, self.step_hours, n_steps)
-        absolute = self._metrics(sampler.sample(traj)[:, 0])
-        model_leads = np.arange(n_steps + 1, dtype=np.float64) * self.step_hours
-        values = {m: _interp_leads(model_leads, absolute[m], leads) for m in METRIC_KEYS}
-        results = []
-        for j, code in enumerate(codes):
-            hours = [HourMetrics(time=t, **{m: _finish(m, values[m][i, j]) for m in METRIC_KEYS})
-                     for i, t in enumerate(times)]
-            results.append(RegionResult(regionCode=code, hours=hours))
-        return PredictionResponse(modelVersionId="", results=results)
 
     # ------------------------------------------------------------------ nội bộ
 

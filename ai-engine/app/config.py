@@ -11,7 +11,7 @@ from pathlib import Path
 from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Thư mục gốc ai-engine/ (chứa app/, models_impl/, training/).
+# Thư mục gốc ai-engine/ (chứa app/, models_impl/; code huấn luyện ở ai-training/ bên cạnh).
 ENGINE_ROOT = Path(__file__).resolve().parent.parent
 
 

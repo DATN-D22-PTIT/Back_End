@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from app import __version__
-from tests.conftest import forecast_body, simulate_body
+from tests.conftest import simulate_body
 
 
 def test_health_without_models(mongo_db, make_settings, make_client):
@@ -32,13 +32,6 @@ def test_simulate_without_model_returns_503(mongo_db, make_settings, make_client
     assert res.status_code == 503
     assert res.json()["code"] == "model.unavailable"
     assert res.json()["message"]
-
-
-def test_forecast_without_model_returns_503(mongo_db, make_settings, make_client):
-    client = make_client(make_settings(mongo_db.name))
-    res = client.post("/v1/forecast", json=forecast_body())
-    assert res.status_code == 503
-    assert res.json()["code"] == "model.unavailable"
 
 
 def test_unknown_model_id_returns_503(mongo_db, make_settings, make_client):

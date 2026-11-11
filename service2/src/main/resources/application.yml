@@ -130,7 +130,7 @@ app:
     # Số ngày gần nhất nạp lại quan trắc (bao gồm hôm qua) để đối chiếu.
     observation-backfill-days: 2
     # Nạp bù khi hệ thống tắt nhiều ngày: tỉnh có quan trắc mới nhất cũ hơn cửa sổ trên thì nạp từ ngày đó, tối đa
-    # chừng này ngày (tỉnh chưa có quan trắc nào: chỉ cửa sổ trên; lịch sử dài: ai-engine/training/data/backfill_openmeteo_archive.py).
+    # chừng này ngày (tỉnh chưa có quan trắc nào: chỉ cửa sổ trên; lịch sử dài: ai-training/training/data/backfill_openmeteo_archive.py).
     observation-catch-up-days: 30
     # Số khóa (striped lock) chống gọi Open-Meteo trùng cho cùng vùng trong một instance.
     refresh-lock-stripes: 64

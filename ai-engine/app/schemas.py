@@ -29,10 +29,8 @@ ADJUSTMENT_TO_METRIC: dict[str, str] = {
 # Tham số kiểu phần trăm (còn lại là cộng thêm).
 PERCENT_ADJUSTMENTS: frozenset[str] = frozenset({"precipitation", "windSpeed"})
 
-# Mục đích model (khớp enum purpose của ai_model_versions).
-PURPOSE_FORECAST = "FORECAST"
+# Mục đích model (khớp enum purpose của ai_model_versions): chỉ mô phỏng, không có dự báo bằng AI.
 PURPOSE_SIMULATION = "SIMULATION"
-PURPOSE_NOWCAST = "NOWCAST"
 
 
 def to_utc(value: datetime) -> datetime:
@@ -132,34 +130,13 @@ class SimulateRequest(_Base):
         return to_utc(value)
 
 
-class ForecastRegion(_Base):
-    regionCode: str = Field(min_length=1)
-    lat: float = Field(ge=-90, le=90)
-    lon: float = Field(ge=-180, le=180)
-    # Quan trắc gần nhất (thường 48 giờ trước start), theo giờ.
-    history: list[HourMetrics] = Field(default_factory=list)
-
-
-class ForecastRequest(_Base):
-    modelVersionId: Optional[str] = None
-    start: datetime
-    hours: int = Field(ge=1)
-    stepHours: int = Field(default=1, ge=1, le=24)
-    regions: list[ForecastRegion] = Field(min_length=1)
-
-    @field_validator("start")
-    @classmethod
-    def _utc(cls, value: datetime) -> datetime:
-        return to_utc(value)
-
-
 class RegionResult(_Base):
     regionCode: str
     hours: list[HourMetrics]
 
 
 class PredictionResponse(_Base):
-    """Phản hồi chung của /v1/simulate và /v1/forecast."""
+    """Phản hồi của /v1/simulate."""
 
     modelVersionId: str
     results: list[RegionResult]

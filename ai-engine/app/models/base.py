@@ -4,12 +4,12 @@ Mỗi model triển khai là một thư mục artifact (artifactPath của ai_mo
 
     {
       "entrypoint": "package.module:ClassName",   # lớp con WeatherModel (trong thư mục artifact hoặc ai-engine/models_impl)
-      "purpose": "SIMULATION" | "FORECAST" | ["SIMULATION", "FORECAST"],
+      "purpose": "SIMULATION" | ["SIMULATION"],
       "inputs": [...], "outputs": [...],          # mô tả (tùy model)
       "normalization": "stats.json", "weights": "model.pt", ...
     }
 
-Registry tạo instance (constructor không tham số), gọi load(artifact_dir, meta) một lần, sau đó gọi simulate / forecast
+Registry tạo instance (constructor không tham số), gọi load(artifact_dir, meta) một lần, sau đó gọi simulate
 (mỗi lần một request trên cùng instance, registry khóa tuần tự). Model ném RequestInvalidError khi request không phù hợp
 với model (vd. tọa độ ngoài lưới), ModelExecutionError khi chạy lỗi.
 """
@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from app.schemas import ForecastRequest, PredictionResponse, SimulateRequest
+from app.schemas import PredictionResponse, SimulateRequest
 
 
 @dataclass(frozen=True)
@@ -52,10 +52,6 @@ class WeatherModel(ABC):
     def simulate(self, req: SimulateRequest) -> PredictionResponse:
         """Mô phỏng kịch bản what-if: baseline của từng vùng + điều chỉnh -> chỉ số dự đoán theo giờ."""
         raise NotImplementedError(f"{type(self).__name__} không hỗ trợ mô phỏng")
-
-    def forecast(self, req: ForecastRequest) -> PredictionResponse:
-        """Dự báo từ quan trắc gần nhất của từng vùng."""
-        raise NotImplementedError(f"{type(self).__name__} không hỗ trợ dự báo")
 
     def close(self) -> None:
         """Giải phóng tài nguyên khi model bị gỡ (mặc định không làm gì)."""

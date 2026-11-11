@@ -203,7 +203,7 @@ def main(argv: Optional[list[str]] = None) -> Path:
 
     from models_impl.emulator_core import EmulatorStepper
     from training.datasets.gridded import EmulatorDataset, GriddedStore
-    from training.models.unet import UNet, count_parameters
+    from models_impl.networks.unet import UNet, count_parameters
 
     overrides: dict[str, Any] = {}
     if args.out_dir:
@@ -281,7 +281,7 @@ def main(argv: Optional[list[str]] = None) -> Path:
         history = ckpt.get("history", [])
         log.info("Tiếp tục từ epoch %d (best %.5f ở epoch %d)", start_epoch, best_loss, best_epoch)
 
-    arch = {"entrypoint": "training.models.unet:UNet",
+    arch = {"entrypoint": "models_impl.networks.unet:UNet",
             "kwargs": {"in_channels": stepper.in_channels, "out_channels": normalizer.channels,
                        "base_channels": int(mcfg.get("base_channels", 32)), "depth": int(mcfg.get("depth", 3)),
                        "dropout": float(mcfg.get("dropout", 0.0))}}
@@ -335,8 +335,8 @@ def main(argv: Optional[list[str]] = None) -> Path:
     info = {"device": str(device), "gpu": torch.cuda.get_device_name(0) if device.type == "cuda" else None,
             "minutes": round((time.time() - started) / 60, 2), "bestEpoch": best_epoch, "bestValLoss": best_loss}
     save_json(info, out_dir / "train_info.json")
-    log.info("Xong. Best epoch %d (val %.5f). Bước tiếp: python -m training.export --run %s --out artifacts/<tên>",
-             best_epoch, best_loss, out_dir)
+    log.info("Xong. Best epoch %d (val %.5f). Bước tiếp: python -m training.export --run %s "
+             "--out ../ai-engine/artifacts/<tên>", best_epoch, best_loss, out_dir)
     return out_dir
 
 

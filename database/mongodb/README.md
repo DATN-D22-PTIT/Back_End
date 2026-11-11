@@ -16,7 +16,7 @@ mongosh "mongodb://localhost:27017" --file database/mongodb/03_seed_weather_db.j
 | # | File | Nội dung |
 |---|---|---|
 | 1 | `01_init_weather_auth_db.js` | DB `weather_auth_db` (authen-service): 6 collection (gồm nhật ký `audit_logs`), validator, index |
-| 2 | `02_init_weather_db.js` | DB `weather_db`: 32 collection nghiệp vụ (2 time-series), validator, index |
+| 2 | `02_init_weather_db.js` | DB `weather_db`: 33 collection nghiệp vụ (2 time-series), validator, index |
 | 3 | `03_seed_weather_db.js` | Nguồn dữ liệu (Open-Meteo, Open-Meteo Archive, Open-Meteo Marine, Open-Meteo Flood, GDACS, RainViewer), 12 lớp bản đồ, 34 tỉnh/thành kèm ranh giới (tỉnh đã có chỉ `$set` trường thuộc tính, hình học chỉ ghi khi thêm mới; giữ trường do service1 ghi) |
 
 - **Chạy lại bao nhiêu lần cũng được**: collection đã có thì chỉ cập nhật validator (`collMod`), index trùng tên
@@ -116,7 +116,7 @@ m/s, tầm nhìn m.
 
 ## Dữ liệu cho huấn luyện AI
 
-Các collection sau được giữ lại để huấn luyện / đánh giá mô hình (ai-engine, `ai-engine/training/data/export_mongo.py`):
+Các collection sau được giữ lại để huấn luyện / đánh giá mô hình (`ai-training/training/data/export_mongo.py`):
 
 | Collection | Nội dung | Thời gian giữ |
 |---|---|---|

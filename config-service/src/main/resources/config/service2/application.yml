@@ -93,7 +93,7 @@ app:
     observation-slot: 6h
     observation-backfill-days: 2
     # Nạp bù khi hệ thống tắt nhiều ngày: tỉnh có quan trắc mới nhất cũ hơn cửa sổ trên thì nạp từ ngày đó, tối đa
-    # chừng này ngày (tỉnh chưa có quan trắc nào: chỉ cửa sổ trên; lịch sử dài: ai-engine/training/data/backfill_openmeteo_archive.py).
+    # chừng này ngày (tỉnh chưa có quan trắc nào: chỉ cửa sổ trên; lịch sử dài: ai-training/training/data/backfill_openmeteo_archive.py).
     observation-catch-up-days: 30
     refresh-lock-stripes: 64
     # Một bản raw_weather_ingestions (OPEN_METEO, JSON) gộp các lượt nạp dự báo mỗi khoảng này.

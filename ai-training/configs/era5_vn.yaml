@@ -1,11 +1,11 @@
 # Cấu hình huấn luyện chính: U-Net trên ERA5 Việt Nam (0.25°, 81x81), bước 6 giờ.
-# Chạy (từ ai-engine/):  python -m training.train --config training/configs/era5_vn.yaml
+# Chạy (từ ai-training/):  python -m training.train --config configs/era5_vn.yaml
 # GPU T4 16 GB (Colab) / P100 (Kaggle): batch 16, base 32 vừa bộ nhớ; RTX 3050 4 GB: batch 4-8, base 24.
 run_name: unet-era5-vn
 out_dir: runs/unet-era5-vn
 
 data:
-  # Thư mục kho do `python -m training.data.preprocess_era5` tạo (tương đối so với ai-engine/ hoặc tuyệt đối).
+  # Thư mục kho do `python -m training.data.preprocess_era5` tạo (tương đối so với ai-training/ hoặc tuyệt đối).
   store: data/era5_vn_6h
   synthetic: null
   # Chia theo thời gian (không trộn): thống kê chuẩn hóa + khí hậu CHỈ tính trên train.
@@ -48,5 +48,3 @@ export:
     perturbationRadiusKm: 50
     perturbationLengthScaleKm: 150
     perturbationBlendKm: 30
-  forecast:
-    maxInitAgeHours: 240

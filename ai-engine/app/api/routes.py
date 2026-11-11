@@ -10,7 +10,7 @@ from app import __version__
 from app.errors import UnauthorizedError
 from app.inference import InferenceService
 from app.registry import ModelRegistry
-from app.schemas import ForecastRequest, HealthResponse, PredictionResponse, SimulateRequest
+from app.schemas import HealthResponse, PredictionResponse, SimulateRequest
 
 # Header khóa nội bộ (chỉ kiểm tra khi AI_ENGINE_API_KEY được đặt).
 API_KEY_HEADER = "X-Api-Key"
@@ -59,10 +59,3 @@ async def reload_models(registry: ModelRegistry = Depends(_registry)) -> HealthR
 def simulate(req: SimulateRequest, service: InferenceService = Depends(_inference)) -> PredictionResponse:
     """Mô phỏng what-if; không có model SIMULATION được nạp -> 503 model.unavailable."""
     return service.simulate(req)
-
-
-@router.post("/v1/forecast", response_model=PredictionResponse, tags=["inference"],
-             dependencies=[Depends(require_api_key)])
-def forecast(req: ForecastRequest, service: InferenceService = Depends(_inference)) -> PredictionResponse:
-    """Dự báo từ quan trắc gần nhất; không có model FORECAST được nạp -> 503 model.unavailable."""
-    return service.forecast(req)

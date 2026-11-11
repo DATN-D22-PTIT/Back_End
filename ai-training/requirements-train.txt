@@ -1,6 +1,6 @@
 # Phụ thuộc huấn luyện (Colab/Kaggle GPU hoặc máy local). Trên Colab/Kaggle torch đã có sẵn bản CUDA:
 # đừng cài đè torch (dòng torch dưới đây chỉ có tác dụng khi chưa có torch).
--r ../requirements.txt
+-r ../ai-engine/requirements.txt
 torch>=2.2
 xarray>=2024.1
 netCDF4>=1.6

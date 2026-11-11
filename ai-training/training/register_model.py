@@ -1,6 +1,6 @@
 """Đăng ký artifact đã xuất vào weather_db.ai_model_versions với trạng thái DRAFT (không tự triển khai).
 
-    python -m training.register_model --artifact artifacts/weathertwin-unet-1.0.0 --version 1.0.0 \\
+    python -m training.register_model --artifact ../ai-engine/artifacts/weathertwin-unet-1.0.0 --version 1.0.0 \\
         --purpose SIMULATION [--name WeatherTwin-Net] [--changelog "..."] [--mongo-uri mongodb://.../weather_db]
 
 artifactPath lưu vào DB: đường dẫn tương đối so với ai-engine/artifacts nếu artifact nằm trong đó (khuyến nghị: không
@@ -23,7 +23,7 @@ from training.common import ENGINE_ROOT, resolve_path, setup_logging
 log = logging.getLogger("training.register_model")
 DEFAULT_MONGO_URI = "mongodb://localhost:27017/weather_db"
 DEFAULT_ARTIFACTS_ROOT = ENGINE_ROOT / "artifacts"
-PURPOSES = ("SIMULATION", "FORECAST", "NOWCAST")
+PURPOSES = ("SIMULATION",)
 COLLECTION = "ai_model_versions"
 
 

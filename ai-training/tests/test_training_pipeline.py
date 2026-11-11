@@ -71,7 +71,7 @@ def test_rollout_evaluation(smoke_run, tmp_path):
 def test_export_manifest(artifact):
     manifest = json.loads((artifact / "model.json").read_text(encoding="utf-8"))
     assert manifest["entrypoint"] == "models_impl.unet_emulator:UNetEmulator"
-    assert manifest["purpose"] == ["SIMULATION", "FORECAST"]
+    assert manifest["purpose"] == ["SIMULATION"]
     assert manifest["format"] == "state_dict" and manifest["weights"] == "model.pt"
     assert manifest["stepHours"] == 6 and manifest["inChannels"] == 2 * 7 + 2 + 4
     for name in ("model.pt", "stats.json", "static.npz", "climatology.npz", "metrics.json"):
@@ -129,16 +129,6 @@ def test_registered_emulator_is_served(artifact, mongo_db, make_settings, make_c
     plain["regions"] = [{**HANOI, "baseline": _baseline()[:-1]}]
     hours = client.post("/v1/simulate", json=plain).json()["results"][0]["hours"]
     assert hours[0]["temp"] == 27.0 and hours[-1]["temp"] is None
-
-    # Dự báo (model SIMULATION được chỉ định rõ id vẫn hỗ trợ forecast).
-    history = [{**h, "time": h["time"].replace("2020-02-10", "2020-02-09")} for h in _baseline(hours=24)]
-    fc = client.post("/v1/forecast", json={"modelVersionId": model_id, "start": "2020-02-10T00:00:00Z", "hours": 6,
-                                           "regions": [{**HANOI, "history": history}]})
-    assert fc.status_code == 200, fc.text
-    assert len(fc.json()["results"][0]["hours"]) == 6
-    # Không có model FORECAST nào triển khai -> 503 khi không chỉ định id.
-    assert client.post("/v1/forecast", json={"start": "2020-02-10T00:00:00Z", "hours": 6,
-                                             "regions": [{**HANOI, "history": history}]}).status_code == 503
 
     # Vùng ngoài lưới model -> 400.
     outside = {**body, "regions": [{"regionCode": "XX", "lat": 40.0, "lon": 105.0, "baseline": _baseline()}],

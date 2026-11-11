@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.conftest import forecast_body, simulate_body
+from tests.conftest import simulate_body
 
 
 @pytest.fixture
@@ -40,11 +40,6 @@ def test_missing_body_fields_422(client):
     assert ("body", "start") in fields and ("body", "regions") in fields
 
 
-def test_forecast_schema_error_422(client):
-    res = client.post("/v1/forecast", json=forecast_body(hours=-1))
-    assert res.status_code == 422
-
-
 def test_hours_over_limit_400(client):
     res = client.post("/v1/simulate", json=simulate_body(hours=10_000))
     assert res.status_code == 400
@@ -67,7 +62,7 @@ def test_area_with_unknown_region_400(client):
 
 
 def test_step_greater_than_hours_400(client):
-    res = client.post("/v1/forecast", json=forecast_body(hours=2, stepHours=3))
+    res = client.post("/v1/simulate", json=simulate_body(hours=2, stepHours=3))
     assert res.status_code == 400
 
 

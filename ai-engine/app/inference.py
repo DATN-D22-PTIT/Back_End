@@ -9,19 +9,13 @@ from typing import Iterable, Sequence
 from app.config import Settings
 from app.errors import ModelExecutionError, RequestInvalidError
 from app.registry import ModelRegistry
-from app.schemas import (
-    PURPOSE_FORECAST,
-    PURPOSE_SIMULATION,
-    ForecastRequest,
-    PredictionResponse,
-    SimulateRequest,
-)
+from app.schemas import PURPOSE_SIMULATION, PredictionResponse, SimulateRequest
 
 log = logging.getLogger(__name__)
 
 
 class InferenceService:
-    """Điểm vào của /v1/simulate và /v1/forecast."""
+    """Điểm vào của /v1/simulate."""
 
     def __init__(self, settings: Settings, registry: ModelRegistry) -> None:
         self._settings = settings
@@ -36,12 +30,6 @@ class InferenceService:
             raise RequestInvalidError(f"adjustments.areas có mã vùng không nằm trong regions: {', '.join(unknown)}")
         loaded = self._registry.resolve(PURPOSE_SIMULATION, req.modelVersionId)
         return self._execute(loaded, "simulate", req, req.sessionId, [r.regionCode for r in req.regions])
-
-    def forecast(self, req: ForecastRequest) -> PredictionResponse:
-        self._check_common(req.hours, req.stepHours, [r.regionCode for r in req.regions],
-                           (len(r.history) for r in req.regions))
-        loaded = self._registry.resolve(PURPOSE_FORECAST, req.modelVersionId)
-        return self._execute(loaded, "forecast", req, None, [r.regionCode for r in req.regions])
 
     def _check_common(self, hours: int, step_hours: int, region_codes: Sequence[str],
                       series_lengths: Iterable[int]) -> None:

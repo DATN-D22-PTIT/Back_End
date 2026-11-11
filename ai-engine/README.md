@@ -1,11 +1,12 @@
 # ai-engine — WeatherTwin AI (FastAPI, cổng 8090)
 
-Server Python phục vụ model AI cho **mô phỏng what-if** (Module 3) và **dự báo**, cùng pipeline huấn luyện
-**WeatherTwin-Net**: emulator thời tiết khu vực Việt Nam trên lưới ERA5, bước 6 giờ, cuộn tự hồi quy (bản đầu: U-Net;
-sau này ConvLSTM / Swin U-Net cùng giao diện).
+Server Python phục vụ model AI cho **mô phỏng what-if** (Module 3) — hệ thống **không dùng AI để dự báo** (trang chủ /
+Dự báo dùng dữ liệu Open-Meteo): **WeatherTwin-Net**, emulator thời tiết khu vực Việt Nam trên lưới ERA5, bước 6 giờ,
+cuộn tự hồi quy (bản đầu: U-Net; sau này Swin U-Net cùng giao diện).
+Bài toán, thuật toán và pipeline **huấn luyện** nằm ở folder riêng [`ai-training/`](../ai-training/README.md).
 
 > **Không có model mẫu / baseline nào được đóng gói** (quyết định của người dùng). Khi chưa có model `DEPLOYED` trong
-> `weather_db.ai_model_versions`, `/v1/simulate` và `/v1/forecast` trả **503 `model.unavailable`**.
+> `weather_db.ai_model_versions`, `/v1/simulate` trả **503 `model.unavailable`**.
 
 ## 1. Kiến trúc
 
@@ -19,11 +20,11 @@ FE ──► api-gateway ──► simulation-service (8085) ──HTTP──►
                         (ai_model_versions, observed_weather_history,
                          forecast_archive, administrative_boundaries)
 
-Huấn luyện (Colab / Kaggle GPU):
+Huấn luyện (folder ai-training/, Colab / Kaggle GPU):
  CDS ERA5 ─download_era5─► NetCDF tháng ─preprocess_era5─► kho lưới 6 h (memmap)
    ─train─► run (best.pt, stats, khí hậu) ─rollout─► kỹ năng 6..72 h ─export─► artifact ─register_model─► DRAFT
  Open-Meteo Archive ─backfill_openmeteo_archive─► parquet (+ observed_weather_history) ─► đánh giá tại 34 tỉnh
- weather_db ─export_mongo─► parquet (quan trắc, forecast_archive) ─► đánh giá / hiệu chỉnh sai số
+ weather_db ─export_mongo─► parquet (quan trắc, forecast_archive) ─► đánh giá
 ```
 
 Thư mục:
@@ -31,9 +32,8 @@ Thư mục:
 | Đường dẫn | Nội dung |
 |---|---|
 | `app/` | FastAPI: `main.py` (app, lifespan, nạp lại định kỳ, log request), `api/routes.py`, `inference.py` (kiểm tra giới hạn, chọn model), `registry.py` (nạp plugin từ Mongo), `models/base.py` (`WeatherModel`), `schemas.py`, `errors.py`, `config.py`, `logging_config.py` |
-| `models_impl/` | `unet_emulator.py:UNetEmulator` (plugin cho artifact do `training/export.py` xuất), `emulator_core.py` (phần lõi dùng chung train/serving) |
-| `training/` | pipeline huấn luyện (mục 5) |
-| `tests/` | pytest (server + pipeline) |
+| `models_impl/` | `unet_emulator.py:UNetEmulator` (plugin cho artifact do `ai-training` xuất), `emulator_core.py` và `networks/` (kiến trúc mạng: `unet.py`) — phần lõi dùng chung với `ai-training` |
+| `tests/` | pytest (server); test pipeline huấn luyện ở `ai-training/tests` |
 | `artifacts/` | nơi đặt artifact model trên máy chạy engine (gitignore) |
 
 ## 2. Chạy server
@@ -63,7 +63,7 @@ Biến môi trường (mẫu `.env.example`, đặt trong shell hoặc file `ai-
 | `AI_ENGINE_LOG_FORMAT` / `AI_ENGINE_LOG_LEVEL` | `json` / `INFO` | log một dòng JSON / sự kiện (hoặc `text`) |
 
 Test: `.venv\Scripts\python -m pytest` (dùng Mongo local, mỗi test một DB ngẫu nhiên `wt_ai_engine_test_*` và xóa
-ngay sau đó; test huấn luyện tự bỏ qua nếu chưa cài torch / pyyaml / pandas).
+ngay sau đó).
 
 ## 3. Hợp đồng API (simulation-service dùng)
 
@@ -88,7 +88,6 @@ Thiếu số liệu = `null` (không thay bằng 0).
   (≥ −100). Tham số có giá trị trong một `area` **thay thế** tham số `global` cùng tên cho các vùng của area đó
   (area sau thắng area trước); mã vùng trong `areas` phải có trong `regions`. `modelVersionId` bỏ trống = model
   `DEPLOYED` purpose `SIMULATION` mới nhất (theo `deployedAt`).
-- `POST /v1/forecast`: `{"modelVersionId"?, "start", "hours", "stepHours"?: 1, "regions": [{"regionCode", "lat", "lon", "history": [<mốc giờ như trên, ~48 h quan trắc gần nhất>]}]}` → cùng dạng phản hồi.
 - Lỗi (thân `{"code", "message"}`): **503 `model.unavailable`** (không có model nạp cho purpose / id, hoặc model không
   hỗ trợ thao tác), **422 `request.invalid`** (sai kiểu / thiếu trường; kèm `detail` chuẩn FastAPI), **400
   `request.invalid`** (vượt giới hạn, `regionCode` lặp, vùng ngoài lưới model...), **500 `model.failed`** (model chạy
@@ -100,11 +99,10 @@ Bản ghi `ai_model_versions` (`status` thuộc `AI_ENGINE_LOAD_STATUSES`) → `
 `AI_ENGINE_ARTIFACTS_ROOT`) là thư mục có `model.json`:
 
 ```json
-{"entrypoint": "models_impl.unet_emulator:UNetEmulator", "purpose": ["SIMULATION", "FORECAST"],
+{"entrypoint": "models_impl.unet_emulator:UNetEmulator", "purpose": ["SIMULATION"],
  "inputs": [...], "outputs": [...], "normalization": "stats.json", "weights": "model.pt", ...}
 ```
-- `entrypoint` = lớp con `app.models.base.WeatherModel` (`load(artifact_dir, meta)`, `simulate(req)`, `forecast(req)`,
-  `purpose`); tìm file module trong thư mục artifact trước (nạp dưới tên riêng theo id model), không có thì import từ
+- `entrypoint` = lớp con `app.models.base.WeatherModel` (`load(artifact_dir, meta)`, `simulate(req)`, `purpose`); tìm file module trong thư mục artifact trước (nạp dưới tên riêng theo id model), không có thì import từ
   `ai-engine/` (vd. `models_impl`). Mã trong artifact được thực thi → chỉ ADMIN đăng ký artifact tin cậy.
 - `purpose` của manifest (chuỗi, `"A|B"` hoặc danh sách) phải chứa `purpose` của bản ghi, nếu không model bị báo lỗi.
 - Nạp lại giữ nguyên instance khi artifact không đổi (cùng thư mục, mtime `model.json` và file trọng số); model không
@@ -113,12 +111,12 @@ Bản ghi `ai_model_versions` (`status` thuộc `AI_ENGINE_LOAD_STATUSES`) → `
 
 ### UNetEmulator: từ request cấp tỉnh tới lưới và ngược lại
 
-Artifact: `model.json`, `model.pt` (state_dict, kiến trúc `training.models.unet:UNet`; hoặc TorchScript với
+Artifact: `model.json`, `model.pt` (state_dict, kiến trúc `models_impl.networks.unet:UNet`; hoặc TorchScript với
 `--format torchscript`), `stats.json` (chuẩn hóa – chỉ tính trên tập train), `static.npz` (lưới lat/lon + land-sea mask,
 địa hình), `climatology.npz` (trung bình theo tháng × 00/06/12/18 UTC).
 
 1. **Điều kiện ban đầu**: nền = khí hậu (tháng, khung giờ) của mốc `start`; dị thường tại tâm các tỉnh = giá trị
-   baseline (mô phỏng) / quan trắc (dự báo) − nền nội suy song tuyến tại lat/lon; trải ra lưới bằng **nội suy tối ưu
+   baseline − nền nội suy song tuyến tại lat/lon; trải ra lưới bằng **nội suy tối ưu
    (OI) hiệp phương sai Gauss** (`analysis.lengthScaleKm` 250 km), tắt dần về khí hậu ở xa. Độ ẩm → điểm sương,
    tốc độ gió → u/v giữ hướng của nền, mưa = trung bình 6 giờ. Biến tầng cao (nếu có) giữ khí hậu.
 2. **Mô phỏng**: điều chỉnh hiệu lực của từng tỉnh được trải ra lưới — đủ giá trị trong `perturbationRadiusKm`
@@ -128,85 +126,11 @@ Artifact: `model.json`, `model.pt` (state_dict, kiến trúc `training.models.un
    `⌈hours/6⌉` bước. Kết quả tại tỉnh = **baseline + (nhiễu − đối chứng)** (mưa, tốc độ gió: baseline × tỉ số
    nhiễu/đối chứng), lấy mẫu song tuyến tại lat/lon, nội suy tuyến tính từ bước 6 h về `stepHours`. Không có điều chỉnh
    nào → trả đúng baseline; giờ thiếu baseline → `null`.
-3. **Dự báo**: phân tích tại mốc quan trắc cuối cùng ≤ `start` (và 6 giờ trước đó), cuộn tới `start + hours`, trả giá
-   trị tuyệt đối tại tâm tỉnh (từ chối nếu quan trắc cũ hơn `forecast.maxInitAgeHours`, mặc định 240 h).
 
-## 5. Huấn luyện (Colab / Kaggle, GPU)
+## 5. Huấn luyện
 
-Kho dữ liệu chuẩn (`training/datasets/gridded.py`): `data.npy` (T, C, H, W) float32 memmap, `times.npy`, `static.npy`,
-`meta.json`. Biến state: `t2m`, `d2m` °C, `u10`, `v10` m/s, `msl` hPa, `tp` mm/h (trung bình 6 h trước mốc, biến đổi
-log1p khi chuẩn hóa), `tcc` %, + tùy chọn `z/t/u/v/q` ở 850/500 hPa. Mạng nhận `[state(t) | state(t−6h) | static |
-sin/cos ngày-trong-năm, giờ]` đã chuẩn hóa, dự đoán phần dư 6 h đã chuẩn hóa (lớp cuối khởi tạo 0 = persistence).
-
-**Bước 0 – Colab** (Runtime → GPU T4) hoặc Kaggle (Accelerator GPU P100/T4, bật Internet):
-```bash
-from google.colab import drive; drive.mount('/content/drive')       # lưu dữ liệu/artifact lâu dài trên Drive
-!git clone <repo> && cd Weather_Forecast_Backend/ai-engine
-!pip install -q -r training/requirements-train.txt                   # torch có sẵn, không cài đè
-%cd /content/Weather_Forecast_Backend/ai-engine
-!python -m training.train --config configs/smoke.yaml                # kiểm tra nhanh trên dữ liệu tổng hợp (CPU/GPU)
-```
-**Bước 1 – tài khoản CDS**: đăng ký https://cds.climate.copernicus.eu, chấp nhận giấy phép "ERA5 hourly data on single
-levels" (+ "pressure levels" nếu dùng), tạo `~/.cdsapirc`:
-```bash
-!printf "url: https://cds.climate.copernicus.eu/api\nkey: <TOKEN>\n" > ~/.cdsapirc
-```
-**Bước 2 – tải ERA5** (theo tháng, chạy lại được; đặt `--out-dir` trên Drive):
-```bash
-!python -m training.data.download_era5 --years 2010-2024 --out-dir /content/drive/MyDrive/wt/era5_raw --static
-#   thêm tầng cao: --pressure-levels 850,500 ; lưới thô hơn (nhẹ 4 lần): --grid 0.5 ; xem request: --dry-run
-```
-Ước lượng: lưới 0.25° (81×81), 7 biến theo giờ ≈ 50–140 MB/tháng (≈ 10–25 GB cho 15 năm); hàng đợi CDS có thể mất vài
-phút tới vài giờ mỗi request — nên bắt đầu với 2015–2024.
-
-**Bước 3 – tiền xử lý** thành kho 6 giờ (≈ 0.18 GB/năm cho 7 biến bề mặt):
-```bash
-!python -m training.data.preprocess_era5 --raw-dir /content/drive/MyDrive/wt/era5_raw --out-dir data/era5_vn_6h
-```
-**Bước 4 – huấn luyện**: sửa `data.store`, `data.split` (chia theo thời gian; thống kê + khí hậu chỉ tính trên train)
-trong `training/configs/era5_vn.yaml` rồi:
-```bash
-!python -m training.train --config configs/era5_vn.yaml --out-dir /content/drive/MyDrive/wt/runs/unet-v1
-#   ngắt giữa chừng: thêm --resume ; GPU 4 GB (RTX 3050): batch_size 4-8, base_channels 24
-```
-Có AMP (fp16/bf16), clip gradient, cosine LR + warmup, early stopping (`patience`), checkpoint `last.pt`/`best.pt`,
-`metrics.json` (RMSE/MAE 6 h theo 6 chỉ số so với persistence), `rollout_steps` > 1 để huấn luyện cuộn nhiều bước.
-
-**Bước 5 – đánh giá cuộn** 6–72 h so với persistence và khí hậu (thêm `--obs-parquet data/openmeteo_archive` để
-chấm tại tâm 34 tỉnh):
-```bash
-!python -m training.rollout --run /content/drive/MyDrive/wt/runs/unet-v1 --steps 12
-```
-**Bước 6 – export** (tự kiểm tra bằng `UNetEmulator`), rồi cập nhật chỉ số 24/48/72 h vào manifest:
-```bash
-!python -m training.export --run /content/drive/MyDrive/wt/runs/unet-v1 --out /content/drive/MyDrive/wt/artifacts/weathertwin-unet-1.0.0
-!python -m training.rollout --artifact /content/drive/MyDrive/wt/artifacts/weathertwin-unet-1.0.0 --store data/era5_vn_6h --range 2023-01-01 2024-12-31T18:00:00 --update-artifact
-```
-**Bước 7 – đưa lên server**: tải thư mục artifact về và chép vào `ai-engine/artifacts/weathertwin-unet-1.0.0` trên máy
-chạy engine; cài torch (CPU là đủ cho lưới 81×81). **Bước 8 – đăng ký** (DRAFT, không tự triển khai):
-```powershell
-.venv\Scripts\python -m training.register_model --artifact artifacts/weathertwin-unet-1.0.0 --version 1.0.0 --purpose SIMULATION --name WeatherTwin-Net --changelog "U-Net ERA5 2010-2021"
-```
-(`--mongo-uri` hoặc biến `WEATHER_MONGODB_URI` nếu Mongo không ở localhost; đăng ký thêm một bản `--purpose FORECAST` nếu
-muốn dùng cho dự báo).
-**Bước 9 – triển khai**: trang "Dữ liệu & AI" → "Model AI" (ADMIN) chuyển `TESTING` rồi `DEPLOYED`; simulation-service
-gọi `POST /v1/models/reload`, `GET /health` thấy id model trong `loadedModels`, trang Mô phỏng hết báo "chưa có model".
-
-### Dữ liệu cấp tỉnh (đánh giá / hiệu chỉnh sai số)
-
-- `python -m training.data.backfill_openmeteo_archive --start-year 2015 --end-year 2025 [--regions 01,79] [--to-mongo]`:
-  Open-Meteo Archive cho 34 tâm tỉnh (Mongo `administrative_boundaries` hoặc `database/mongodb/data/provinces-34.geojson`),
-  đúng 20 biến / tên trường / đơn vị như service2 (gió m/s, `pressure` = mực biển, `metricsVersion` 2, kèm `cloudBase`,
-  `thunderRisk`), ra `data/openmeteo_archive/<tỉnh>/<năm>.parquet`. Giới hạn lượt có trọng số theo giờ/ngày, thử lại khi
-  429/5xx. `--to-mongo` ghi `observed_weather_history` (`meta.sourceCode = OPEN_METEO_ARCHIVE`), xóa đúng khoảng trước
-  khi ghi, **không bao giờ ghi 3 ngày gần nhất** (service2 quản lý).
-- `python -m training.data.export_mongo --what observations forecast-archive --from 2025-01-01 --out data/export`:
-  `observed_weather_history` và `forecast_archive` (dạng dài: `issuedAt`, `validTime`, `leadHours`) ra parquet.
-- `training/datasets/stations.py`: gộp parquet, khối giờ đều (T, tỉnh, chỉ số), `ProvinceWindowDataset` (48 h lịch sử
-  → 72 h tương lai) cho hiệu chỉnh sai số cấp tỉnh.
-
-## 6. Lộ trình mô hình
-
-U-Net (bản này) → ConvLSTM / Swin U-Net: thêm lớp trong `training/models/`, giữ giao diện đầu vào/ra của
-`EmulatorStepper` (`models_impl/emulator_core.py`) và ghi `architecture.entrypoint` tương ứng vào manifest khi export —
-`UNetEmulator` và server không phải sửa.
+Ở folder riêng [`ai-training/`](../ai-training/README.md): định nghĩa bài toán (mô phỏng cái gì, mô phỏng như thế nào,
+thuật toán), tải / tiền xử lý ERA5, huấn luyện trên Colab / Kaggle (`ai-training/notebooks/train_colab.ipynb`), đánh giá,
+export artifact và đăng ký vào `ai_model_versions`. Kiến trúc mạng mới (Swin U-Net…) thêm vào `models_impl/networks/`
+(dùng chung cho cả hai bên), giữ giao diện của `EmulatorStepper` (`models_impl/emulator_core.py`) — `UNetEmulator` và
+server không phải sửa.

@@ -6,26 +6,27 @@ from __future__ import annotations
 from pathlib import Path
 
 from app.models.base import ModelMeta, WeatherModel
-from app.schemas import ForecastRequest, HourMetrics, PredictionResponse, RegionResult
+from app.schemas import HourMetrics, PredictionResponse, RegionResult, SimulateRequest
 
 
-class PersistenceForecastModel(WeatherModel):
-    """Dự báo = giá trị quan trắc cuối cùng của từng vùng (chỉ để test đường đi request -> plugin -> response)."""
+class BaselineModel(WeatherModel):
+    """Mô phỏng = trả nguyên baseline của từng vùng (chỉ để test đường đi request -> plugin -> response)."""
 
     def load(self, artifact_dir: Path, meta: ModelMeta) -> None:
         self.loaded_from = artifact_dir
 
-    def forecast(self, req: ForecastRequest) -> PredictionResponse:
-        from app.schemas import output_times
-
-        results = []
-        for region in req.regions:
-            last = sorted(region.history, key=lambda h: h.time)[-1]
-            values = last.model_dump(exclude={"time"})
-            results.append(RegionResult(regionCode=region.regionCode,
-                                        hours=[HourMetrics(time=t, **values)
-                                               for t in output_times(req.start, req.hours, req.stepHours)]))
+    def simulate(self, req: SimulateRequest) -> PredictionResponse:
+        results = [RegionResult(regionCode=region.regionCode,
+                                hours=[HourMetrics(**h.model_dump()) for h in sorted(region.baseline, key=lambda h: h.time)])
+                   for region in req.regions]
         return PredictionResponse(modelVersionId="", results=results)
+
+
+class NoSimulateModel(WeatherModel):
+    """Không cài simulate (test 503 model.unavailable khi model không hỗ trợ thao tác)."""
+
+    def load(self, artifact_dir: Path, meta: ModelMeta) -> None:
+        pass
 
 
 class ExplodingModel(WeatherModel):

@@ -98,18 +98,3 @@ def simulate_body(**overrides) -> dict:
     }
     body.update(overrides)
     return body
-
-
-def forecast_body(**overrides) -> dict:
-    body = {
-        "start": "2026-10-20T00:00:00Z",
-        "hours": 6,
-        "regions": [{
-            "regionCode": "01", "lat": 21.03, "lon": 105.85,
-            "history": [{"time": f"2026-10-19T{h:02d}:00:00Z", "temp": 24.0 + h / 10, "humidity": 80,
-                         "precipitation": 0.0, "windSpeed": 2.0, "pressure": 1012.0, "cloudCover": 40}
-                        for h in range(24)],
-        }],
-    }
-    body.update(overrides)
-    return body

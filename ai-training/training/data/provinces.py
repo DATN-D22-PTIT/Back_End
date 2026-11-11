@@ -9,10 +9,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Optional
 
-from training.common import ENGINE_ROOT
+from training.common import REPO_ROOT
 
 log = logging.getLogger(__name__)
-DEFAULT_GEOJSON = ENGINE_ROOT.parent / "database" / "mongodb" / "data" / "provinces-34.geojson"
+DEFAULT_GEOJSON = REPO_ROOT / "database" / "mongodb" / "data" / "provinces-34.geojson"
 
 
 @dataclass(frozen=True)

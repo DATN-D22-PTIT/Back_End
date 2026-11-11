@@ -13,10 +13,14 @@ from typing import Any, Mapping, Optional
 
 import numpy as np
 
-ENGINE_ROOT = Path(__file__).resolve().parent.parent
-TRAINING_ROOT = ENGINE_ROOT / "training"
+# ai-training/ (gốc của đường dẫn tương đối trong cấu hình: data/, runs/, configs/).
+TRAINING_ROOT = Path(__file__).resolve().parent.parent
+REPO_ROOT = TRAINING_ROOT.parent
+# ai-engine/ nằm cạnh: dùng chung models_impl (emulator_core, kiến trúc mạng) và app (kiểm tra artifact khi export).
+# Thêm vào CUỐI sys.path để gói của ai-training (training, tests) không bị gói cùng tên bên ai-engine che mất.
+ENGINE_ROOT = REPO_ROOT / "ai-engine"
 if str(ENGINE_ROOT) not in sys.path:
-    sys.path.insert(0, str(ENGINE_ROOT))
+    sys.path.append(str(ENGINE_ROOT))
 
 # Vùng Việt Nam [N, W, S, E] theo quy ước "area" của CDS.
 VN_AREA = (25.0, 100.0, 5.0, 120.0)
@@ -94,7 +98,7 @@ def deep_merge(base: Mapping[str, Any], override: Mapping[str, Any]) -> dict[str
 
 def load_config(path: str | Path, overrides: Optional[Mapping[str, Any]] = None) -> dict[str, Any]:
     """Đọc YAML; khóa "extends" (đường dẫn tương đối) cho phép kế thừa file cấu hình khác. Đường dẫn không tồn tại thì
-    thử tương đối so với training/ (cho phép `--config configs/smoke.yaml` khi đứng ở ai-engine/)."""
+    thử tương đối so với ai-training/ (cho phép `--config configs/smoke.yaml` khi đứng ở thư mục khác)."""
     import yaml
 
     path = Path(path)
@@ -141,7 +145,7 @@ def resolve_device(name: str = "auto") -> Any:
     return torch.device(name)
 
 
-def resolve_path(value: str | Path, base: Path = ENGINE_ROOT) -> Path:
-    """Đường dẫn trong cấu hình: tuyệt đối giữ nguyên, tương đối tính từ thư mục ai-engine/."""
+def resolve_path(value: str | Path, base: Path = TRAINING_ROOT) -> Path:
+    """Đường dẫn trong cấu hình: tuyệt đối giữ nguyên, tương đối tính từ thư mục ai-training/."""
     p = Path(value).expanduser()
     return p if p.is_absolute() else (base / p)

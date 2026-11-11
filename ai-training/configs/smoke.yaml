@@ -1,5 +1,5 @@
 # Smoke test pipeline trên CPU với dữ liệu TỔNG HỢP (không phải dữ liệu thật): 2 epoch rất nhỏ, vài chục giây.
-#   python -m training.train --config training/configs/smoke.yaml
+#   python -m training.train --config configs/smoke.yaml
 extends: era5_vn.yaml
 run_name: smoke
 out_dir: runs/smoke

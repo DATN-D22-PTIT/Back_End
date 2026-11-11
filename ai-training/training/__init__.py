@@ -1,7 +1,7 @@
 """Pipeline huấn luyện WeatherTwin-Net (emulator lưới ERA5 khu vực Việt Nam, bước 6 giờ).
 
-Chạy từ thư mục ai-engine/:  python -m training.train --config training/configs/smoke.yaml
-Xem ai-engine/README.md (mục "Huấn luyện") để biết đủ các bước tải dữ liệu -> train -> export -> đăng ký.
+Chạy từ thư mục ai-training/:  python -m training.train --config configs/smoke.yaml
+Xem ai-training/README.md để biết bài toán và đủ các bước tải dữ liệu -> train -> export -> đăng ký.
 """
 import sys as _sys
 

@@ -45,7 +45,7 @@ class Engine:
     def from_run(run_dir: Path, checkpoint: str, device: Any) -> "Engine":
         import torch
 
-        from training.models.unet import UNet
+        from models_impl.networks.unet import UNet
 
         stats = json.loads((run_dir / "stats.json").read_text(encoding="utf-8"))
         normalizer = Normalizer.from_json(stats["variables"])
@@ -69,7 +69,7 @@ class Engine:
 
         manifest = json.loads((artifact / "model.json").read_text(encoding="utf-8"))
         model = UNetEmulator()
-        model.load(artifact, ModelMeta(id="eval", name="eval", version="0", purpose="FORECAST", status="TESTING",
+        model.load(artifact, ModelMeta(id="eval", name="eval", version="0", purpose="SIMULATION", status="TESTING",
                                        artifact_dir=artifact, manifest=manifest, device=device))
         return Engine(model.net, model.stepper, model.normalizer, model.climatology, model.step_hours)
 

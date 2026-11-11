@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from bson import ObjectId
 
-from tests.conftest import forecast_body, simulate_body
+from tests.conftest import simulate_body
 
 # Plugin test viết thẳng vào thư mục artifact (đường nạp "module nằm trong artifact").
 ECHO_PLUGIN = textwrap.dedent('''
@@ -84,9 +84,8 @@ def test_registry_loads_artifact_plugin_and_serves_simulate(mongo_db, make_setti
     assert hours[0]["temp"] == pytest.approx(25.0 + 2.0 + 0.5)
     assert hours[2]["humidity"] is None
 
-    # Chọn rõ id cũng chạy được; forecast chưa có model FORECAST -> 503.
+    # Chọn rõ id cũng chạy được.
     assert client.post("/v1/simulate", json=simulate_body(modelVersionId=model_id)).status_code == 200
-    assert client.post("/v1/forecast", json=forecast_body()).status_code == 503
 
 
 def test_area_params_override_global_for_listed_regions(mongo_db, make_settings, make_client, echo_artifact):
@@ -120,27 +119,30 @@ def test_reload_removes_retired_model(mongo_db, make_settings, make_client, echo
 
 def test_relative_artifact_path_and_sys_path_entrypoint(mongo_db, make_settings, make_client, tmp_path):
     settings = make_settings(mongo_db.name, artifacts_root=tmp_path / "store")
-    write_artifact(settings.artifacts_root, "persist",
-                   {"entrypoint": "tests.dummy_plugins:PersistenceForecastModel", "purpose": ["FORECAST"]})
-    model_id = insert_model(mongo_db, "persist", purpose="FORECAST", name="persist")
+    write_artifact(settings.artifacts_root, "baseline",
+                   {"entrypoint": "tests.dummy_plugins:BaselineModel", "purpose": ["SIMULATION"]})
+    write_artifact(settings.artifacts_root, "no-simulate",
+                   {"entrypoint": "tests.dummy_plugins:NoSimulateModel", "purpose": "SIMULATION"})
+    model_id = insert_model(mongo_db, "baseline", name="baseline")
+    broken_id = insert_model(mongo_db, "no-simulate", name="no-simulate")
     client = make_client(settings)
-    res = client.post("/v1/forecast", json=forecast_body(hours=3))
+    res = client.post("/v1/simulate", json=simulate_body(modelVersionId=model_id))
     assert res.status_code == 200, res.text
     body = res.json()
     assert body["modelVersionId"] == model_id
     assert len(body["results"][0]["hours"]) == 3
-    assert body["results"][0]["hours"][0]["temp"] == pytest.approx(24.0 + 2.3)
-    # Model FORECAST không hỗ trợ mô phỏng: chỉ định id của nó cho /v1/simulate -> 503.
-    res = client.post("/v1/simulate", json=simulate_body(modelVersionId=model_id))
+    assert body["results"][0]["hours"][0]["temp"] == pytest.approx(25.0)
+    # Model không cài simulate: chỉ định id của nó -> 503.
+    res = client.post("/v1/simulate", json=simulate_body(modelVersionId=broken_id))
     assert res.status_code == 503
 
 
 def test_broken_models_are_reported_not_loaded(mongo_db, make_settings, make_client, tmp_path, echo_artifact):
     bad_entry = write_artifact(tmp_path, "bad-entry", {"entrypoint": "echo_plugin:Missing"}, ECHO_PLUGIN)
     wrong_purpose = write_artifact(tmp_path, "wrong-purpose",
-                                   {"entrypoint": "echo_plugin:EchoModel", "purpose": "SIMULATION"}, ECHO_PLUGIN)
+                                   {"entrypoint": "echo_plugin:EchoModel", "purpose": "OTHER"}, ECHO_PLUGIN)
     insert_model(mongo_db, str(bad_entry), name="bad-entry")
-    insert_model(mongo_db, str(wrong_purpose), name="wrong-purpose", purpose="FORECAST")
+    insert_model(mongo_db, str(wrong_purpose), name="wrong-purpose")   # manifest không khai báo SIMULATION
     insert_model(mongo_db, str(tmp_path / "does-not-exist"), name="missing-dir")
     insert_model(mongo_db, None, name="no-path")
     ok_id = insert_model(mongo_db, str(echo_artifact), name="ok")

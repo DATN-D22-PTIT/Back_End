@@ -40,7 +40,7 @@ MANIFEST_FILE = "model.json"
 STATUS_DEPLOYED = "DEPLOYED"
 _ENTRYPOINT_RE = re.compile(r"^[A-Za-z_][\w]*(\.[A-Za-z_][\w]*)*:[A-Za-z_]\w*$")
 
-# Để import được models_impl.* / training.* khi server chạy từ thư mục khác.
+# Để import được models_impl.* khi server chạy từ thư mục khác.
 if str(ENGINE_ROOT) not in sys.path:
     sys.path.insert(0, str(ENGINE_ROOT))
 
@@ -98,7 +98,7 @@ class ModelRegistry:
         return candidates[0]
 
     def run(self, loaded: LoadedModel, method: str, request: Any) -> Any:
-        """Gọi simulate / forecast trên model (tuần tự theo model), quy lỗi về EngineError."""
+        """Gọi simulate trên model (tuần tự theo model), quy lỗi về EngineError."""
         with loaded.lock:
             try:
                 return getattr(loaded.model, method)(request)
@@ -224,7 +224,7 @@ class ModelRegistry:
 
 
 def _manifest_purposes(manifest: dict[str, Any]) -> set[str]:
-    """purpose của manifest: chuỗi ("SIMULATION", "SIMULATION|FORECAST") hoặc danh sách; thiếu = không giới hạn."""
+    """purpose của manifest: chuỗi ("SIMULATION", nhiều giá trị nối bằng "|") hoặc danh sách; thiếu = không giới hạn."""
     raw = manifest.get("purpose")
     if raw is None:
         return set()
