@@ -19,7 +19,8 @@ Open-Meteo, **không dùng AI**. Model AI **chỉ** phục vụ trang **Mô ph�
 
 | Thành phần | Giá trị hiện tại |
 |---|---|
-| Miền | 5–25°N, 100–120°E, lưới ERA5 0,25° (81 × 81 ô, ~28 km / ô) |
+| Vùng tính toán | 0–35°N, 90–130°E, lưới ERA5 0,25° (141 × 161 ô, ~28 km / ô): Việt Nam + **vùng đệm** (không khí lạnh từ phía Bắc, bão từ Tây Thái Bình Dương, gió mùa Tây Nam) |
+| Vùng quan tâm | **Lãnh thổ Việt Nam** (462 ô có tâm trong ranh giới 34 tỉnh, gồm cả đảo): mọi điểm số / kết quả chỉ tính ở đây |
 | Bước thời gian | 6 giờ (00/06/12/18 UTC); kết quả nội suy về từng giờ |
 | Trạng thái `x_t` (7 biến bề mặt) | `t2m` nhiệt độ 2 m, `d2m` điểm sương 2 m (°C); `u10`, `v10` gió 10 m (m/s); `msl` khí áp mực biển (hPa); `tp` mưa (mm/h, trung bình 6 h); `tcc` mây tổng (%) |
 | Tùy chọn tầng cao | `z`, `t`, `u`, `v`, `q` ở 850 / 500 hPa |
@@ -83,15 +84,17 @@ ghi vào `model.json`).
 x_{t+6h} = x_t + F_θ( x_t, x_{t−6h}, s, τ_t )            τ_t: sin/cos ngày trong năm, giờ trong ngày
 ```
 
-- `F_θ` = **U-Net** (`ai-engine/models_impl/networks/unet.py`): mạng mã hóa – giải mã tích chập có nối tắt (skip),
-  khối Conv3×3 → GroupNorm → SiLU, độ sâu 3, 32 kênh gốc. Vào 20 kênh (2 × 7 biến + 2 tĩnh + 4 thời gian), ra 7 kênh.
+- `F_θ` = một trong 4 kiến trúc thi đấu ở mục 1.4.3 (chọn bằng số liệu, `ai-engine/models_impl/networks/`). Vào
+  2 × C biến + 2 tĩnh + 4 thời gian (C = 7 biến bề mặt, 17 nếu có tầng 850 / 500 hPa → 40 kênh), ra C kênh.
 - **Dự đoán phần thay đổi** sau 6 h (residual) thay vì giá trị tuyệt đối; lớp cuối khởi tạo 0 nên lúc đầu mạng = giữ
   nguyên (persistence) và học dần phần thay đổi.
 - **Chuẩn hóa** z-score theo biến (mưa biến đổi `log1p` trước), thống kê chỉ tính trên tập train.
 - **Cuộn tự hồi quy**: đầu ra làm đầu vào bước sau (72 h = 12 bước).
 - **Huấn luyện**: loss MSE trên phần thay đổi đã chuẩn hóa (có trọng số theo biến); AdamW, cosine LR + warmup, AMP, cắt
-  gradient, early stopping. `rollout_steps` 2–4 (loss cộng qua nhiều bước cuộn) giúp giảm trôi khi cuộn dài; hiện phải
-  train từ đầu, tinh chỉnh tiếp từ model 1 bước cần thêm tùy chọn `--init-from` (chưa có).
+  gradient, early stopping. Hai giai đoạn: (1) học 1 bước; (2) tinh chỉnh cuộn 3 bước (`--init-from` best.pt giai đoạn 1,
+  loss cộng qua các bước) để giảm trôi khi cuộn dài.
+- **Chọn bản tốt nhất / dừng sớm** theo sai số khi **cuộn 12 bước** trên val, chỉ tính các hạn 24–72 h
+  (`train.select_by: rollout`) – đúng thứ dùng khi mô phỏng, không theo sai số 6 h.
 - **Chia dữ liệu theo thời gian** (không trộn): train 2010–2021, val 2022, test 2023–2024 (`configs/era5_vn.yaml`).
 
 #### 1.4.2 Đồng hóa: Optimal Interpolation (OI)
@@ -103,24 +106,25 @@ x_a = x_b + K (y − H x_b),   K = B Hᵀ (H B Hᵀ + R)⁻¹,   B_ij = exp(−d
 quan trắc (`analysis.noise`). Cài đặt: `gaussian_analysis` trong `ai-engine/models_impl/emulator_core.py`.
 Đơn giản, ổn định, đủ cho đồ án; nâng cấp có thể là 3D-Var / Ensemble Kalman Filter (không cần cho đồ án).
 
-#### 1.4.3 Mô hình so sánh trong báo cáo
+#### 1.4.3 Các model thi đấu (chọn model chính bằng số liệu, mục 1.7)
 
-| Mô hình | Vai trò |
-|---|---|
-| Persistence (giữ nguyên trạng thái) | Mốc tối thiểu phải thắng |
-| Climatology (trung bình khí hậu) | Mốc cho hạn dài |
-| **U-Net** | Mô hình chính (đã có) |
-| Swin U-Net | Bản nâng cấp để so sánh (chưa có): thêm vào `ai-engine/models_impl/networks/`, giữ giao diện vào / ra của U-Net |
+| Họ | Model | File cấu hình | Ghi chú |
+|---|---|---|---|
+| Mốc tối thiểu | Persistence (giữ nguyên trạng thái), Climatology (trung bình khí hậu) | – | Không train; model nào không thắng thì loại |
+| CNN | **U-Net** (Ronneberger 2015) | `configs/unet.yaml` | Mã hóa – giải mã tích chập có nối tắt |
+| Hồi quy (RNN) | **ConvLSTM** (Shi 2015) | `configs/convlstm.yaml` | LSTM dùng tích chập, nhớ chuỗi [t−6 h, t]; train "nhẹ" (2 seed) |
+| Lai CNN + Transformer | **U-Net + attention** | `configs/unet_attn.yaml` | Vài khối Transformer ở tầng đáy, nhìn được cả vùng |
+| Transformer | **Swin U-Net** (Liu 2021, Cao 2021) | `configs/swin_unet.yaml` | Self-attention trong cửa sổ trượt, hình chữ U |
 
 Không chọn: GraphCast / Pangu-Weather / FourCastNet (model toàn cầu, cần hàng trăm ngày GPU); diffusion (GenCast,
-CorrDiff: tốn tài nguyên, chạy chậm); LSTM theo từng điểm (không mô phỏng được lan truyền theo không gian); ConvLSTM
-(chậm, hợp dự báo 0–6 h hơn).
+CorrDiff: tốn tài nguyên, chạy chậm); LSTM theo từng điểm (không mô phỏng được lan truyền theo không gian).
 
 ### 1.5 Đánh giá
 
 - **Emulator chạy đúng như thật khi không điều chỉnh** (chỉ để chứng minh mô phỏng đáng tin, không phải tính năng dự báo):
-  RMSE / MAE theo từng biến × hạn 6–72 h trên tập test, so với persistence và climatology (`training.rollout`); chấm thêm
-  tại 34 tâm tỉnh với dữ liệu Open-Meteo Archive. Tối thiểu phải thắng persistence ở mọi hạn.
+  `training.rollout` chấm trong **lãnh thổ Việt Nam** (và cả vùng tính toán): RMSE 6 chỉ số theo hạn 6–168 h, **ACC**
+  (tương quan dị thường so với khí hậu) từng biến, **CSI / POD / FAR** của mưa ở ngưỡng 0,1 / 0,5 / 2 mm/h, thời gian một
+  bước; so với persistence và climatology; chấm thêm tại 34 tâm tỉnh với dữ liệu Open-Meteo Archive (`--obs-parquet`).
 - **Mô phỏng what-if** (không có đáp án), đánh giá gián tiếp:
   1. Kỹ năng dự báo của emulator ở trên là cơ sở tin cậy cho phản ứng của nó.
   2. Kiểm tra hợp lý vật lý: không điều chỉnh → trùng baseline; tại `t0` thay đổi đúng bằng giá trị nhập; ảnh hưởng lan theo
@@ -132,9 +136,8 @@ tích dựa trên ERA5), không phải số đo của trạm khí tượng.
 
 ### 1.6 Điểm còn mở (chờ quyết định)
 
-1. **Mở rộng miền** trước khi tải ERA5: biên Bắc chỉ cách điểm cực Bắc Việt Nam ~1,6°, biên Tây ~2° → sai số từ mép miền
-   lan vào sau 1–2 ngày, dự báo 48–72 h bị ảnh hưởng (mô phỏng what-if ít bị vì hai bản chung mép miền rồi lấy chênh lệch).
-   Đề xuất 0–35°N, 90–130°E (dữ liệu tăng ~3,5 lần, GPU T4 vẫn đủ). Đổi bằng `--area` của `download_era5`.
+1. (Đã chốt 2026-11-11) Vùng tính toán mở rộng 0–35°N, 90–130°E + tầng 850 / 500 hPa; tính cần thiết chứng minh bằng thí
+   nghiệm kích thước vùng ở mục 1.7.
 2. **Kiểu kịch bản "duy trì suốt H giờ"** (áp lại thay đổi ở mỗi bước cuộn) bên cạnh "cú sốc ban đầu".
 3. **Bản đồ ban đầu từ phân tích GFS** (NOAA, 0,25°, 6 giờ / lần) thay cho khí hậu + nội suy từ 34 tỉnh: twin đồng bộ với
    thời tiết thật nên thay đổi lan theo gió thật của hôm đó (thuộc hướng "trạng thái sống" từng được hoãn).
@@ -142,16 +145,37 @@ tích dựa trên ERA5), không phải số đo của trạm khí tượng.
    cạnh "tăng / giảm", áp thay đổi theo đúng ranh giới tỉnh (đổi giao diện trang Mô phỏng: cần người dùng duyệt).
 5. **Ensemble** (10–20 bản nhiễu nhỏ) để có khoảng tin cậy — tùy chọn.
 
+### 1.7 Quy trình so sánh và chọn model (chương Thực nghiệm)
+
+**Luật công bằng**: cùng dữ liệu, cùng cách chia (train 2010–2021 / val 2022 / test 2023–2024), cùng đầu vào, loss, hai
+giai đoạn train; **cùng ngân sách dò thông số** (Optuna TPE, `training.sweep`, train ngắn trên 2018–2021); chọn trên **val**,
+**test chỉ dùng một lần** để báo kết quả; mỗi model **3 seed** (ConvLSTM 2), báo mean ± std.
+
+**Tiêu chí**: độ chính xác (RMSE theo hạn, ACC, CSI mưa), ổn định khi cuộn 7 ngày, chi phí (tham số, thời gian train, thời
+gian một bước mô phỏng, bộ nhớ GPU).
+
+**Cách chọn** (`training.benchmark report`): model có tỉ số RMSE model / RMSE persistence (6 chỉ số, 24–72 h, Việt Nam, val)
+thấp nhất; model khác nằm trong khoảng mean + std của model đứng đầu coi như ngang nhau → chọn model ít tham số hơn.
+Sau đó ablation trên model thắng (bỏ đầu vào t−6 h, bỏ tầng cao, bỏ giai đoạn 2) nếu còn thời gian GPU.
+
+**Thí nghiệm kích thước vùng**: `configs/unet_narrow.yaml` = U-Net cùng thông số nhưng vùng hẹp 5–25°N, 100–120°E (cắt từ
+cùng kho, không tải thêm). So với `configs/unet.yaml` trên **cùng các ô trong lãnh thổ Việt Nam**: bảng RMSE theo hạn + bản
+đồ "RMSE vùng hẹp − vùng đầy đủ" ở 72 h (kỳ vọng: sai số vùng hẹp tăng nhanh theo hạn, dồn về mép Bắc / Tây).
+
+**Kết quả** (`<root>/report/`): `results.md` (6 bảng cho báo cáo), `results.json`, hình `rmse_<chỉ số>.png`, `acc_t2m.png`,
+`cost_vs_skill.png`, `domain_rmse_unet_narrow.png`, `domain_map_unet_narrow.png`; `results.json` → `winnerRun` = run tốt
+nhất của model thắng để export.
+
 ## 2. Thư mục
 
 | Đường dẫn | Nội dung |
 |---|---|
-| `configs/` | `era5_vn.yaml` (cấu hình chính), `smoke.yaml` (thử nhanh trên dữ liệu tổng hợp) |
+| `configs/` | `era5_vn.yaml` (cấu hình gốc), `unet.yaml`, `unet_attn.yaml`, `swin_unet.yaml`, `convlstm.yaml` (4 model thi đấu), `unet_narrow.yaml` (thí nghiệm vùng hẹp), `smoke.yaml` (thử nhanh trên dữ liệu tổng hợp) |
 | `training/data/` | `download_era5.py`, `preprocess_era5.py`, `backfill_openmeteo_archive.py`, `export_mongo.py`, `provinces.py` |
 | `training/datasets/` | `gridded.py` (kho lưới 6 h dạng memmap), `stations.py` (dữ liệu theo tỉnh), `synthetic.py` |
-| `training/` | `train.py`, `rollout.py` (đánh giá cuộn), `export.py` (xuất artifact), `register_model.py` (đăng ký DRAFT), `common.py` |
+| `training/` | `train.py`, `rollout.py` (đánh giá cuộn), `sweep.py` (dò thông số Optuna), `benchmark.py` (đợt so sánh + báo cáo chọn model), `export.py` (xuất artifact), `register_model.py` (đăng ký DRAFT), `common.py` |
 | `notebooks/` | `train_colab.ipynb`: các bước mục 4 cho Colab / Kaggle |
-| `tests/` | pytest: script dữ liệu, smoke train → export → đăng ký → ai-engine phục vụ |
+| `tests/` | pytest: script dữ liệu, 4 kiến trúc, cắt vùng, mặt nạ Việt Nam, tinh chỉnh nhiều bước, dò → so sánh → báo cáo, smoke train → export → đăng ký → ai-engine phục vụ |
 | `data/`, `runs/` | dữ liệu và kết quả huấn luyện (gitignore) |
 
 Mọi đường dẫn tương đối trong cấu hình / tham số tính từ `ai-training/`; chạy lệnh `python -m training.…` khi đứng ở
@@ -187,43 +211,43 @@ levels" (+ "pressure levels" nếu dùng), tạo `~/.cdsapirc`:
 ```
 **Bước 2 – tải ERA5** (theo tháng, chạy lại được; đặt `--out-dir` trên Drive):
 ```bash
-!python -m training.data.download_era5 --years 2010-2024 --out-dir /content/drive/MyDrive/wt/era5_raw --static
-#   thêm tầng cao: --pressure-levels 850,500 ; lưới thô hơn (nhẹ 4 lần): --grid 0.5 ; miền khác: --area N,W,S,E ;
-#   xem request: --dry-run
+!python -m training.data.download_era5 --years 2010-2024 --pressure-levels 850,500 --out-dir /content/drive/MyDrive/wt/era5_raw --static
+#   vùng mặc định = vùng tính toán 0-35°N, 90-130°E (--area N,W,S,E để đổi) ; xem request: --dry-run
 ```
-Ước lượng: lưới 0,25° (81×81), 7 biến theo giờ ≈ 50–140 MB/tháng (≈ 10–25 GB cho 15 năm); hàng đợi CDS có thể mất vài
-phút tới vài giờ mỗi request — nên bắt đầu với 2015–2024 (khi đó sửa `data.split`).
+Ước lượng (141×161 ô): dữ liệu thô vài chục GB cho 15 năm (Drive đủ chỗ); hàng đợi CDS có thể mất vài phút tới vài giờ
+mỗi request — chạy lại được, tháng đã tải thì bỏ qua.
 
-**Bước 3 – tiền xử lý** thành kho 6 giờ (float32: ≈ 0,27 GB/năm cho 7 biến bề mặt trên lưới 81×81; thêm tầng 850/500 hPa ≈ 0,65 GB/năm):
+**Bước 3 – tiền xử lý** thành kho 6 giờ (float32, lưới 141×161: ≈ 0,93 GB/năm cho 7 biến bề mặt; thêm tầng 850 / 500 hPa
+≈ 2,26 GB/năm → khoảng 34 GB cho 15 năm):
 ```bash
 !python -m training.data.preprocess_era5 --raw-dir /content/drive/MyDrive/wt/era5_raw --out-dir data/era5_vn_6h
 ```
 Lưu trữ: dữ liệu thô, bản sao kho, run, artifact để trên Google Drive (lâu dài); khi tiền xử lý và train, kho phải nằm
 trên ổ cục bộ của Colab (Drive gắn qua mạng, truy cập ngẫu nhiên rất chậm) — notebook tự chép qua lại.
 
-**Bước 4 – huấn luyện**: sửa `data.store`, `data.split` trong `configs/era5_vn.yaml` rồi:
+**Bước 4 – dò thông số** từng model (cùng ngân sách; chạy lại để tiếp tục khi Colab ngắt), `$WT` = thư mục trên Drive:
 ```bash
-!python -m training.train --config configs/era5_vn.yaml --out-dir /content/drive/MyDrive/wt/runs/unet-v1
-#   ngắt giữa chừng: thêm --resume
+!python -m training.sweep --config configs/unet.yaml --trials 12 --epochs 8 --train-range 2018-01-01 2021-12-31T18:00:00 --out $WT/sweep/unet
+#   tương tự unet_attn, swin_unet (12 lượt), convlstm (6 lượt: train "nhẹ")
 ```
-Ra: `last.pt` / `best.pt`, `metrics.json` (RMSE / MAE 6 h theo 6 chỉ số, so với persistence), `history.json`.
-
-**Bước 5 – đánh giá cuộn** 6–72 h so với persistence và khí hậu (thêm `--obs-parquet data/openmeteo_archive` để chấm tại
-tâm 34 tỉnh):
+**Bước 5 – đợt so sánh**: mỗi model × seed: giai đoạn 1 → giai đoạn 2 (cuộn 3 bước) → đánh giá val + test 7 ngày:
 ```bash
-!python -m training.rollout --run /content/drive/MyDrive/wt/runs/unet-v1 --steps 12
+!python -m training.benchmark run --configs configs/unet.yaml configs/unet_attn.yaml configs/swin_unet.yaml configs/convlstm.yaml configs/unet_narrow.yaml --seeds 1 2 3 --sweep-root $WT/sweep --root $WT/benchmark
+!python -m training.benchmark report --root $WT/benchmark      # bảng + hình + model được chọn
+#   hết bộ nhớ GPU: thêm --set train.batch_size=8 ; train một model riêng: python -m training.train --config configs/<model>.yaml
 ```
-**Bước 6 – export** (tự kiểm tra bằng `UNetEmulator` của ai-engine), rồi ghi chỉ số 24/48/72 h vào manifest:
+**Bước 6 – export model thắng** (`winnerRun` trong `report/results.json`; tự kiểm tra bằng `UNetEmulator` của ai-engine), rồi
+ghi chỉ số 24/48/72 h vào manifest:
 ```bash
-!python -m training.export --run /content/drive/MyDrive/wt/runs/unet-v1 --out /content/drive/MyDrive/wt/artifacts/weathertwin-unet-1.0.0
-!python -m training.rollout --artifact /content/drive/MyDrive/wt/artifacts/weathertwin-unet-1.0.0 --store data/era5_vn_6h --range 2023-01-01 2024-12-31T18:00:00 --update-artifact
+!python -m training.export --run <winnerRun> --out $WT/artifacts/weathertwin-1.0.0
+!python -m training.rollout --artifact $WT/artifacts/weathertwin-1.0.0 --store data/era5_vn_6h --split test --update-artifact
 ```
-**Bước 7 – đưa lên server**: tải thư mục artifact về, chép vào `ai-engine/artifacts/weathertwin-unet-1.0.0` trên máy chạy
-ai-engine; cài torch (CPU là đủ cho lưới 81×81).
+**Bước 7 – đưa lên server**: tải thư mục artifact về, chép vào `ai-engine/artifacts/weathertwin-1.0.0` trên máy chạy
+ai-engine; cài torch (CPU là đủ: một bước mô phỏng chỉ vài chục mili giây).
 **Bước 8 – đăng ký** (DRAFT, không tự triển khai), trên máy chạy ai-engine:
 ```powershell
 cd ai-training
-..\ai-engine\.venv\Scripts\python -m training.register_model --artifact ../ai-engine/artifacts/weathertwin-unet-1.0.0 --version 1.0.0 --purpose SIMULATION --name WeatherTwin-Net --changelog "U-Net ERA5 2010-2021"
+..\ai-engine\.venv\Scripts\python -m training.register_model --artifact ../ai-engine/artifacts/weathertwin-1.0.0 --version 1.0.0 --purpose SIMULATION --name WeatherTwin-Net --changelog "<model thắng> ERA5 2010-2021"
 ```
 (`--mongo-uri` hoặc biến `WEATHER_MONGODB_URI` nếu Mongo không ở localhost; purpose chỉ có `SIMULATION`.)
 **Bước 9 – triển khai**: trang "Dữ liệu & AI" → "Model AI" (ADMIN) chuyển `TESTING` rồi `DEPLOYED`; simulation-service
@@ -243,10 +267,11 @@ gọi `POST /v1/models/reload`, `GET http://localhost:8090/health` thấy id mod
 - `training/datasets/stations.py`: gộp parquet, khối giờ đều (T, tỉnh, chỉ số), `ProvinceWindowDataset` (48 h lịch sử
   → 72 h tương lai) cho phân tích theo tỉnh.
 
-## 6. Thêm kiến trúc mới (Swin U-Net, ConvLSTM…)
+## 6. Thêm kiến trúc mới
 
 1. Thêm lớp vào `ai-engine/models_impl/networks/` (cùng giao diện: vào `(B, in_channels, H, W)`, ra phần thay đổi 6 h
-   `(B, out_channels, H, W)`, H / W bất kỳ).
-2. Cho `training/train.py` chọn lớp theo cấu hình và ghi `architecture.entrypoint` tương ứng (vd.
-   `models_impl.networks.swin_unet:SwinUNet`) — `UNetEmulator` và server không phải sửa.
-3. So sánh với U-Net bằng `training.rollout` trên cùng tập test.
+   `(B, out_channels, H, W)`, H / W bất kỳ, lớp cuối khởi tạo 0) và khai báo tên trong `NETWORKS`
+   (`models_impl/networks/__init__.py`).
+2. Tạo `configs/<tên>.yaml` (`model.type: <tên>` + tham số của lớp) và không gian dò trong `training/sweep.py`
+   (`SEARCH_SPACES`). Checkpoint / manifest ghi `architecture.entrypoint` nên `UNetEmulator` và server không phải sửa.
+3. Thêm cấu hình vào `training.benchmark run --configs …` để thi đấu cùng các model khác.

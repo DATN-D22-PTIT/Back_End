@@ -118,8 +118,8 @@ Module dùng chung: `commons` (ApiResponse, AppException, i18n), `security-commo
 | SSO Google | ✅ | Web: chuyển hướng OAuth2. Mobile: `POST /api/v1/auth/oauth2/google/token {idToken}` (authen-service/README.md) |
 
 Kiểm thử: backend **373 test** (gateway 12, authen 33, hazelcast 10, service1 187, service2 106, simulation 25), pytest
-ai-engine 36 + ai-training 10 (chạy `..\ai-engine\.venv\Scripts\python -m pytest` trong `ai-training/`), FE build OK (FE không
-có unit test). Commit mới nhất: BE `c71d5ce`, FE `1770214`.
+ai-engine 36 + ai-training 17 (chạy `..\ai-engine\.venv\Scripts\python -m pytest` trong `ai-training/`), FE build OK (FE không
+có unit test). Commit mới nhất đã push (2026-11-11): BE `a9c9882`, FE `c26505a`.
 
 Dữ liệu trên máy chủ dự án (27/10): 1 tài khoản, **chưa có ADMIN**; `ai_model_versions` rỗng; 7 vùng khí hậu;
 `observed_weather_history` 3/10 → 23/10 (service2 tự nạp bù tối đa 30 ngày khi chạy lại); `forecast_archive` 234 bản; ngưỡng
@@ -138,16 +138,17 @@ lũ mới có ở 9/23 trạm (job tính 1 trạm / 4 giờ, chỉ khi service1 
 
 **B. Huấn luyện và ghép model AI (việc chính tiếp theo)** – mọi thứ ở `ai-training/README.md` (mục 1: bài toán mô phỏng /
 dự báo, luồng mô phỏng, thuật toán, đánh giá; mục 4: các bước; notebook `ai-training/notebooks/train_colab.ipynb`):
-1. **Chờ người dùng quyết các điểm mở** ở `ai-training/README.md` mục 1.6 (mở rộng miền ERA5 trước khi tải; kịch bản "duy trì
-   suốt H giờ"; model hiệu chỉnh sai số B2 làm khi nào; ensemble) – không tự làm.
-2. Tải ERA5 (`training.data.download_era5`) → tiền xử lý (`preprocess_era5`) → train trên Colab / Kaggle (GPU máy chủ dự án
-   chỉ RTX 3050 4 GB) với `configs/era5_vn.yaml` (thử nhanh `configs/smoke.yaml`): U-Net emulator bước 6h, tự hồi quy; đánh
-   giá `training.rollout` (so với persistence / climatology). Lệnh chạy khi đứng ở `ai-training/`.
-3. `training.export` → thư mục artifact (`model.json`, `model.pt`, `stats.json`…) → chép vào `ai-engine/artifacts/` →
-   `training.register_model` (tạo bản DRAFT trong `ai_model_versions`).
+1. **Chờ người dùng quyết các điểm mở** ở `ai-training/README.md` mục 1.6 (kịch bản "duy trì suốt H giờ"; bản đồ ban đầu từ
+   GFS; trả / hiển thị bản đồ thay đổi trên trang Mô phỏng; ensemble) – không tự làm.
+2. Code đã sẵn (2026-11-11), người dùng chạy trên Colab theo notebook (`ai-training/notebooks/train_colab.ipynb`, README mục
+   1.7 + 4): tải ERA5 vùng 0–35°N, 90–130°E + 850/500 hPa → tiền xử lý → `training.sweep` (Optuna, mỗi model) →
+   `training.benchmark run` (U-Net, U-Net + attention, Swin U-Net, ConvLSTM × 3 seed (ConvLSTM 2) + `unet_narrow` thí nghiệm
+   vùng) → `training.benchmark report` (bảng, hình, model thắng = `winnerRun`). GPU máy chủ dự án chỉ RTX 3050 4 GB.
+3. `training.export --run <winnerRun>` → thư mục artifact (`model.json`, `model.pt`, `stats.json`…) → chép vào
+   `ai-engine/artifacts/` → `training.register_model` (tạo bản DRAFT trong `ai_model_versions`).
 4. Trang **Dữ liệu & AI → Model AI** (ADMIN): chuyển TESTING → DEPLOYED (purpose `SIMULATION`) → ai-engine tự nạp → nút Chạy mô
    phỏng hoạt động. Hợp đồng `/v1/simulate`: `ai-engine/README.md` mục 3, `simulation-service/README.md`.
-5. Sau đó (khi được yêu cầu): Swin U-Net để so sánh (thêm vào `ai-engine/models_impl/networks/`). Dữ liệu lịch sử dài cho
+5. Sau đó (khi được yêu cầu): ablation trên model thắng (bỏ t−6 h, bỏ tầng cao, bỏ giai đoạn 2). Dữ liệu lịch sử dài cho
    tỉnh (đánh giá): `training.data.backfill_openmeteo_archive` (tốn hạn mức Open-Meteo – hỏi trước).
 
 **C. App mobile (Đạt)**: dùng chung REST API qua gateway. Đăng nhập Google: lấy Google ID token (Android `serverClientId` = Web
@@ -175,6 +176,10 @@ gom code trùng.
   model AI **chỉ** cho trang Mô phỏng (digital twin what-if). Đã gỡ `/v1/forecast`, purpose model chỉ còn `SIMULATION`
   (bỏ FORECAST / NOWCAST ở ai-engine, ai-training, simulation-service, FE, validator Mongo), đã bỏ thẻ "Đánh giá từ AI Twin".
   Không thêm lại dự báo bằng AI / model hiệu chỉnh sai số.
+- **Chọn model AI bằng thực nghiệm (2026-11-11)**: 4 kiến trúc thi đấu cùng luật (cùng dữ liệu, cùng ngân sách dò thông số,
+  chọn trên val, test dùng một lần, nhiều seed); không chọn trước model chính. ConvLSTM giữ lại nhưng train "nhẹ".
+  Vùng tính toán 0–35°N, 90–130°E + tầng 850/500 hPa, **chấm điểm / hiển thị chỉ trong lãnh thổ Việt Nam**; tính cần thiết
+  của vùng đệm chứng minh bằng thí nghiệm `unet_narrow`.
 - `simulation-service` (Java) + `ai-engine` (Python) tách riêng; M3 + M5 ở simulation-service.
 - Quy ước mã lỗi 403 / 401 ở mục 1.3.
 - Gió lưu và trả theo **m/s** (service2, M3, M5, ai-engine); FE tự đổi đơn vị theo tùy chọn người dùng.
