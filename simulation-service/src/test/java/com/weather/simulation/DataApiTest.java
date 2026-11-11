@@ -232,7 +232,8 @@ class DataApiTest extends AbstractIntegrationTest {
                         .content(toJson(map("name", "unet-vn", "version", "2.0", "purpose", "SIMULATION",
                                 "artifactPath", "/srv/models/unet-vn/2.0"))))
                 .andExpect(status().isCreated()).andReturn()).path("data").path("id").asText();
-        String forecastId = insertModel("fc-model", "1.0", "FORECAST", "DEPLOYED");
+        // Bản ghi mục đích khác (dữ liệu cũ, ghi thẳng vào DB) không bị ảnh hưởng khi triển khai model SIMULATION.
+        String otherId = insertModel("other-model", "1.0", "OTHER", "DEPLOYED");
         ENGINE.loadedModelIds.add(secondId);
         mvc.perform(put("/api/v1/data/models/" + secondId + "/status").header("Authorization", admin())
                         .contentType(MediaType.APPLICATION_JSON).content(toJson(map("status", "DEPLOYED"))))
@@ -240,8 +241,7 @@ class DataApiTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.loaded").value(true));
         mvc.perform(get("/api/v1/data/models/" + firstId).header("Authorization", researcher()))
                 .andExpect(jsonPath("$.data.status").value("RETIRED"));
-        // Model mục đích khác không bị ảnh hưởng.
-        mvc.perform(get("/api/v1/data/models/" + forecastId).header("Authorization", researcher()))
+        mvc.perform(get("/api/v1/data/models/" + otherId).header("Authorization", researcher()))
                 .andExpect(jsonPath("$.data.status").value("DEPLOYED"));
         mvc.perform(get("/api/v1/data/models").param("purpose", "SIMULATION").param("status", "DEPLOYED")
                         .header("Authorization", researcher()))

@@ -133,9 +133,9 @@ class SimulationRunTest extends AbstractIntegrationTest {
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("simulation.engine.unavailable"));
 
-        // Model chỉ định không phải SIMULATION -> NO_MODEL.
-        String forecastModel = insertModel("fc", "1.0", "FORECAST", "DEPLOYED");
-        mvc.perform(get("/api/v1/simulation/availability").param("modelVersionId", forecastModel)
+        // Model chỉ định không phải SIMULATION (dữ liệu cũ ghi thẳng vào DB) -> NO_MODEL.
+        String otherModel = insertModel("other", "1.0", "OTHER", "DEPLOYED");
+        mvc.perform(get("/api/v1/simulation/availability").param("modelVersionId", otherModel)
                         .header("Authorization", researcher()))
                 .andExpect(jsonPath("$.data.reason").value("NO_MODEL"));
 

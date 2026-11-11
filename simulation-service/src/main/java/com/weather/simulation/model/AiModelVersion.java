@@ -32,7 +32,7 @@ public class AiModelVersion {
 
     private String version;
 
-    /** FORECAST | SIMULATION | NOWCAST. */
+    /** SIMULATION (hệ thống chỉ dùng model AI để mô phỏng). */
     private String purpose;
 
     /** DRAFT | TRAINING | TESTING | DEPLOYED | RETIRED. */

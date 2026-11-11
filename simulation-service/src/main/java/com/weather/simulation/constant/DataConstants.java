@@ -18,7 +18,8 @@ public final class DataConstants {
     public static final String MODEL_TESTING = "TESTING";
     public static final String MODEL_DEPLOYED = "DEPLOYED";
     public static final String MODEL_RETIRED = "RETIRED";
-    public static final String MODEL_PURPOSE_REGEX = "FORECAST|SIMULATION|NOWCAST";
+    /** Hệ thống chỉ dùng model AI để mô phỏng (không có dự báo bằng AI). */
+    public static final String MODEL_PURPOSE_REGEX = "SIMULATION";
     public static final String PURPOSE_SIMULATION = "SIMULATION";
     /** Trạng thái quản trị viên được đặt qua PUT /models/{id}/status. */
     public static final Set<String> MODEL_SETTABLE_STATUSES = Set.of(MODEL_TESTING, MODEL_DEPLOYED, MODEL_RETIRED);

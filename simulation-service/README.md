@@ -109,7 +109,7 @@ mỗi cặp ghi một bản `simulation_evaluations` (error = dự đoán − th
 | GET | `/models?purpose&status` | Model AI kèm `loaded` (đang được ai-engine nạp) |
 | GET | `/models/engine` | `{reachable, version, loadedModels: [{id, name, version, purpose}], checkedAt}` |
 | GET | `/models/{id}` | Chi tiết |
-| POST | `/models` | ADMIN `{name, version, purpose, framework?, artifactPath, metrics?, changelog?, trainingInfo?}` → `DRAFT` (409 `data.model.duplicate`) |
+| POST | `/models` | ADMIN `{name, version, purpose, framework?, artifactPath, metrics?, changelog?, trainingInfo?}` → `DRAFT` (409 `data.model.duplicate`); `purpose` chỉ nhận `SIMULATION` (hệ thống không dùng AI để dự báo) |
 | PUT | `/models/{id}` | ADMIN; bản `DEPLOYED` không đổi artifactPath / purpose (409 `data.model.artifact_locked`) |
 | PUT | `/models/{id}/status` | ADMIN `{status: TESTING\|DEPLOYED\|RETIRED}`; DEPLOYED đặt `deployedAt`, bản DEPLOYED cũ cùng purpose → RETIRED, rồi gọi `POST /v1/models/reload` của ai-engine (không bắt buộc thành công) |
 | DELETE | `/models/{id}` | ADMIN, chỉ DRAFT / RETIRED chưa được phiên nào dùng |

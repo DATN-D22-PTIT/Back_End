@@ -234,7 +234,7 @@ define('weather_data_sources', schema(['name', 'type', 'connectionMethod', 'stat
 define('ai_model_versions', schema(['name', 'version', 'purpose', 'status'], {
   name: STR,
   version: STR,
-  purpose: enumOf(['FORECAST', 'SIMULATION', 'NOWCAST']),
+  purpose: enumOf(['SIMULATION']),   // chỉ dùng model AI để mô phỏng (không có dự báo bằng AI)
   status: enumOf(['DRAFT', 'TRAINING', 'TESTING', 'DEPLOYED', 'RETIRED']),
   framework: STR_N,
   metrics: OBJ_N,
