@@ -50,6 +50,8 @@ class UNet(nn.Module):
         self.enc = nn.ModuleList([ConvBlock(widths[i], widths[i + 1], dropout) for i in range(depth)])
         self.up = nn.ModuleList([nn.Conv2d(widths[i + 1], widths[i], 1) for i in reversed(range(depth))])
         self.dec = nn.ModuleList([ConvBlock(widths[i] * 2, widths[i], dropout) for i in reversed(range(depth))])
+        # Khối xử lý ở tầng đáy (U-Net thuần: không làm gì, không có tham số; UNetAttention thay bằng Transformer).
+        self.bottleneck: nn.Module = nn.Identity()
         self.head = nn.Conv2d(widths[0], out_channels, 1)
         nn.init.zeros_(self.head.weight)
         nn.init.zeros_(self.head.bias)
@@ -65,6 +67,7 @@ class UNet(nn.Module):
         for down, enc in zip(self.down, self.enc):
             skips.append(y)
             y = enc(down(y))
+        y = self.bottleneck(y)
         for up, dec in zip(self.up, self.dec):
             skip = skips.pop()
             y = F.interpolate(y, size=skip.shape[-2:], mode="bilinear", align_corners=False)
