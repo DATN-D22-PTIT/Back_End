@@ -95,6 +95,10 @@ app:
     # Nạp bù khi hệ thống tắt nhiều ngày: tỉnh có quan trắc mới nhất cũ hơn cửa sổ trên thì nạp từ ngày đó, tối đa
     # chừng này ngày (tỉnh chưa có quan trắc nào: chỉ cửa sổ trên; lịch sử dài: ai-training/training/data/backfill_openmeteo_archive.py).
     observation-catch-up-days: 30
+    # Lịch sử thời tiết (/forecast/history/*): mặc định 7 ngày kết thúc hôm qua; tối đa 31 ngày (daily), 7 ngày (hourly).
+    history-default-days: 7
+    history-max-days: 31
+    history-hourly-max-days: 7
     refresh-lock-stripes: 64
     # Một bản raw_weather_ingestions (OPEN_METEO, JSON) gộp các lượt nạp dự báo mỗi khoảng này.
     ingestion-flush-interval: 15m

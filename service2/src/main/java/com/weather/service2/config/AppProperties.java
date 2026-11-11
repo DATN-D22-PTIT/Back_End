@@ -102,6 +102,12 @@ public class AppProperties {
          * ai-engine/training/data/backfill_openmeteo_archive.py).
          */
         private int observationCatchUpDays = 30;
+        /** Lịch sử thời tiết (/forecast/history/*): số ngày mặc định khi không truyền from (kết thúc hôm qua). */
+        private int historyDefaultDays = 7;
+        /** Số ngày tối đa một lần truy vấn /forecast/history/daily. */
+        private int historyMaxDays = 31;
+        /** Số ngày tối đa một lần truy vấn /forecast/history/hourly (24 mốc / ngày). */
+        private int historyHourlyMaxDays = 7;
         private Trend trend = new Trend();
         private Thunder thunder = new Thunder();
         /** Rate limiter + circuit breaker cho Open-Meteo (gọi nguồn ngoài). */

@@ -23,6 +23,9 @@ import java.util.function.Function;
 @RequiredArgsConstructor
 public class MetricsDerivation {
 
+    /** Ngưỡng tính một giờ là "có mưa" (mm), như precipitation_hours của Open-Meteo. */
+    private static final double PRECIP_HOUR_MM = 0.1;
+
     private final ThunderRiskRules thunderRules;
 
     /** Bổ sung cloudBase (m) và thunderRisk cho một mốc giờ. */
@@ -64,6 +67,49 @@ public class MetricsDerivation {
                 .moonIllumination(MeteoUtils.round(AstronomyUtils.moonIllumination(noon), 3))
                 .moonPhaseKey(AstronomyUtils.moonPhaseKey(date, zone))
                 .build();
+    }
+
+    /**
+     * Chỉ số ngày dựng hoàn toàn từ quan trắc giờ (lịch sử thời tiết, không có daily của API): nhiệt độ / cảm giác cao nhất,
+     * thấp nhất, trung bình; tổng mưa / mưa diện rộng / mưa rào / tuyết; số giờ có mưa (≥ {@value #PRECIP_HOUR_MM} mm);
+     * gió / gió giật lớn nhất; tổng bức xạ (W/m² mỗi giờ -> MJ/m²); tổng ET0; trạng thái đại diện {@code weatherCode} (truyền
+     * vào). Phần còn lại (độ ẩm, áp suất, mây, Mặt Trăng...) như {@link #daily}. Không có xác suất mưa, UV, mặt trời mọc / lặn.
+     */
+    public DailyMetrics observedDaily(LocalDate date, ZoneId zone, List<WeatherMetrics> hours, Integer weatherCode) {
+        List<WeatherMetrics> h = hours == null ? List.of() : hours.stream().filter(m -> m != null).toList();
+        Double radiation = sum(h, WeatherMetrics::shortwaveRadiation);
+        long wetHours = h.stream().filter(m -> m.precipitation() != null && m.precipitation() >= PRECIP_HOUR_MM).count();
+        DailyMetrics observed = DailyMetrics.builder()
+                .tempMax(max(h, WeatherMetrics::temp))
+                .tempMin(min(h, WeatherMetrics::temp))
+                .tempMean(MeteoUtils.round(mean(h, WeatherMetrics::temp), 1))
+                .feelsLikeMax(max(h, WeatherMetrics::feelsLike))
+                .feelsLikeMin(min(h, WeatherMetrics::feelsLike))
+                .precipitationSum(MeteoUtils.round(sum(h, WeatherMetrics::precipitation), 2))
+                .rainSum(MeteoUtils.round(sum(h, WeatherMetrics::rain), 2))
+                .showersSum(MeteoUtils.round(sum(h, WeatherMetrics::showers), 2))
+                .snowfallSum(MeteoUtils.round(sum(h, WeatherMetrics::snowfall), 2))
+                .precipitationHours(h.stream().anyMatch(m -> m.precipitation() != null) ? (double) wetHours : null)
+                .windSpeedMax(max(h, WeatherMetrics::windSpeed))
+                .windGustsMax(max(h, WeatherMetrics::windGusts))
+                .shortwaveRadiationSum(radiation == null ? null : MeteoUtils.round(radiation * 3600 / 1_000_000, 2))
+                .et0Sum(MeteoUtils.round(sum(h, WeatherMetrics::et0), 2))
+                .weatherCode(weatherCode)
+                .build();
+        return daily(observed, date, zone, h);
+    }
+
+    private static Double sum(List<WeatherMetrics> hours, Function<WeatherMetrics, Double> field) {
+        double total = 0;
+        boolean any = false;
+        for (WeatherMetrics m : hours) {
+            Double v = field.apply(m);
+            if (v != null) {
+                total += v;
+                any = true;
+            }
+        }
+        return any ? total : null;
     }
 
     private static Double mean(List<WeatherMetrics> hours, Function<WeatherMetrics, Double> field) {

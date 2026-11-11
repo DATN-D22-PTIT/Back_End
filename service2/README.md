@@ -1829,6 +1829,16 @@ Chỉ số ngày (ngày địa phương 00:00–24:00 theo `app.forecast.timezon
 | `GET /api/v1/forecast/hourly?locationId=&date=&hours=` | `{ locationId, timezone, generatedAt, modelVersionId, source, items: [ ... ], meta }`. Mỗi `items[]`: `time, temperature, feelsLike, humidity, precipitationMm, precipitationProbability, cloudCover, windSpeed, windDirection, pressure, uvIndex, visibility, condition { code, description, icon }, isCurrent, isDay, dewPoint, wetBulb, rainMm, showersMm, snowfallCm, surfacePressure, cloudCoverLow, cloudCoverMid, cloudCoverHigh, cloudBase, windGusts, windSpeed100m, windDirection100m, cape, liftedIndex, convectiveInhibition, thunderRisk, freezingLevelHeight, boundaryLayerHeight, precipitableWater, uvIndexClearSky, sunshineDuration, shortwaveRadiation, directRadiation, diffuseRadiation, et0, vapourPressureDeficit, soilTemperature, soilMoisture, soilMoistureDeep` |
 | `GET /api/v1/forecast/daily?locationId=&days=7\|10` | `{ locationId, generatedAt, modelVersionId, source, items: [ ... ], meta }`. Mỗi `items[]`: `date, condition, tempMax, tempMin, precipitationProbability, humidityAvg, windSpeedAvg, windDirectionDominant, confidence, tempMean, feelsLikeMax, feelsLikeMin, precipitationSum, rainSum, showersSum, snowfallSum, precipitationHours, windSpeedMax, windGustsMax, uvIndexMax, uvIndexClearSkyMax, sunrise, sunset, daylightDuration, sunshineDuration, shortwaveRadiationSum, et0Sum, humidityMin, humidityMax, dewPointMean, pressureMean, pressureMin, cloudCoverMean, visibilityMin, capeMax, thunderRisk, moon { phase, illumination, key }` |
 | `GET /api/v1/forecast/compare-yesterday?locationId=` | Như cũ: `metrics[]` gồm `TEMP_AVG, TEMP_MAX, TEMP_MIN, HUMIDITY_AVG, PRECIP_TOTAL, WIND_SPEED_AVG, PRESSURE_AVG`; `PRESSURE_AVG` là áp suất mực biển ở cả hai phía. Quan trắc / dự báo thuộc phiên bản 1 (áp suất mặt đất) không được dùng cho `PRESSURE_AVG` (giá trị phía đó `null`) |
+| `GET /api/v1/forecast/history/hourly?locationId=&from=&to=` | Lịch sử thời tiết theo giờ (quan trắc), **cùng định dạng `/hourly`** (`source = OPEN_METEO_ARCHIVE`, `isCurrent` luôn false, không có xác suất mưa / UV / tầm nhìn). Mặc định cả ngày hôm qua; tối đa 7 ngày |
+| `GET /api/v1/forecast/history/daily?locationId=&from=&to=` | Lịch sử theo ngày tổng hợp từ quan trắc giờ (`MetricsDerivation.observedDaily`), **cùng định dạng `/daily`** (không có xác suất mưa, UV, mặt trời mọc / lặn). Mặc định 7 ngày kết thúc hôm qua; tối đa 31 ngày; ngày thiếu quan trắc bị bỏ qua |
+
+Lịch sử (`service/WeatherHistoryService`): công khai (khách gọi được, dùng cho web và app mobile); chỉ đọc
+`observed_weather_history`, không gọi Open-Meteo. `from` / `to` dạng `yyyy-MM-dd` theo giờ VN, `to` ≤ hôm nay; chỉ truyền một
+đầu thì lấy số ngày mặc định từ đầu đó. Quan trắc chỉ có cho **tỉnh**: xã / phường dùng quan trắc tỉnh cha.
+`meta.warnings`: `NO_DATA` (không có quan trắc), `HISTORY_PARTIAL` (thiếu một số ngày / giờ), `PARENT_REGION_OBSERVATION`
+(dùng tỉnh cha). Lỗi 400: `forecast.location.required`, `forecast.date.invalid`, `forecast.history.range.invalid`
+(`from` > `to` hoặc `to` sau hôm nay), `forecast.history.range.tooLarge`; 404 `forecast.location.notFound`. Bản ghi phiên bản 1
+trả `pressure = null`. Dữ liệu có từ ngày hệ thống bắt đầu nạp quan trắc (service2 nạp bù tối đa 30 ngày khi chạy lại).
 
 Tương thích ngược: giữ nguyên tên + ý nghĩa các trường cũ, trừ `pressure` (nay là mực biển) và `windSpeedAvg` / `humidityAvg`
 (nay là trung bình giờ). service1 (`ForecastServiceClient`) đọc thêm `dewPoint`, `thunderRisk`, `cape`, `snowfallCm`, `windGusts`.
@@ -1863,6 +1873,7 @@ bản đã lưu. Archive trả cả giờ còn lại của hôm nay (số liệu
 | `thunder.raise-one-lifted-index` / `raise-two-lifted-index` | −2 / −6 | Lifted index nâng 1 / 2 mức |
 | `thunder.low-precipitation-probability` | 0.2 | Xác suất mưa (0..1) dưới mức này thì tối đa `LOW` |
 | `hourly-cache-ttl` / `daily-cache-ttl` / `compare-cache-ttl` | 15m / 45m / 30m | TTL ảnh chụp trên Hazelcast |
+| `history-default-days` / `history-max-days` / `history-hourly-max-days` | 7 / 31 / 7 | Lịch sử thời tiết: số ngày mặc định, tối đa (daily), tối đa (hourly) |
 
 ### 13.9 Hạn mức Open-Meteo của service2
 
