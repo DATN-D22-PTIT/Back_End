@@ -28,7 +28,7 @@ from training.common import (
     PL_SHORT_TO_CDS,
     SINGLE_LEVEL_VARIABLES,
     STATIC_VARIABLES,
-    VN_AREA,
+    COMPUTE_AREA,
     resolve_path,
     setup_logging,
 )
@@ -130,7 +130,7 @@ def main(argv: Optional[list[str]] = None) -> None:
     parser.add_argument("--years", required=True, help="vd. 2010-2024 hoặc 2019,2021")
     parser.add_argument("--months", default="1-12")
     parser.add_argument("--out-dir", default="data/era5_raw")
-    parser.add_argument("--area", default=",".join(str(a) for a in VN_AREA), help="N,W,S,E")
+    parser.add_argument("--area", default=",".join(str(a) for a in COMPUTE_AREA), help="N,W,S,E (mặc định vùng tính toán)")
     parser.add_argument("--grid", type=float, help="độ phân giải (độ), vd. 0.5; mặc định 0.25 gốc")
     parser.add_argument("--pressure-levels", default="", help="vd. 850,500 (bỏ trống = không tải)")
     parser.add_argument("--pl-variables", default="z,t,u,v,q", help="tên ngắn: z,t,u,v,q")

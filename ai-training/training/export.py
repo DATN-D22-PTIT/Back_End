@@ -110,7 +110,7 @@ def main(argv: Optional[list[str]] = None) -> Path:
 
     import torch
 
-    from models_impl.networks.unet import UNet
+    from models_impl.networks import build_network
 
     run_dir = resolve_path(args.run)
     out = resolve_path(args.out)
@@ -124,7 +124,7 @@ def main(argv: Optional[list[str]] = None) -> Path:
     stats = json.loads((run_dir / "stats.json").read_text(encoding="utf-8"))
     ckpt = torch.load(run_dir / args.checkpoint, map_location="cpu", weights_only=False)
     arch = ckpt["architecture"]
-    net = UNet(**arch["kwargs"])
+    net = build_network(arch)
     net.load_state_dict(ckpt["model"])
     net.eval()
 

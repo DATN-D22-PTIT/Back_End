@@ -1,0 +1,10 @@
+# Thí nghiệm kích thước vùng: U-Net trên vùng hẹp 5-25°N, 100-120°E (81 x 81 ô, đệm mỏng) cắt từ kho vùng tính toán.
+# So với configs/unet.yaml (vùng 0-35°N, 90-130°E), chấm cùng các ô trong lãnh thổ Việt Nam.
+extends: unet.yaml
+run_name: unet_narrow
+out_dir: runs/unet_narrow
+data:
+  crop: [25.0, 100.0, 5.0, 120.0]
+benchmark:
+  # Dùng thông số dò được của unet (so sánh công bằng: chỉ khác vùng).
+  sweep_name: unet

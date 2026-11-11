@@ -12,7 +12,7 @@ from typing import Any, Mapping
 import numpy as np
 
 from models_impl.emulator_core import SURFACE_VARIABLES
-from training.common import VN_AREA
+from training.common import COMPUTE_AREA
 from training.datasets.gridded import StoreWriter
 
 
@@ -24,14 +24,15 @@ def _smooth_noise(rng: np.random.Generator, shape: tuple[int, int], passes: int 
 
 
 def generate_store(root: str | Path, cfg: Mapping[str, Any]) -> Path:
-    """Sinh kho tại root theo cfg: height, width, steps, start, seed, stepHours."""
+    """Sinh kho tại root theo cfg: height, width, steps, start, seed, stepHours, area [N, W, S, E] (mặc định vùng tính
+    toán)."""
     root = Path(root)
     h = int(cfg.get("height", 16))
     w = int(cfg.get("width", 16))
     steps = int(cfg.get("steps", 240))
     step_hours = int(cfg.get("stepHours", 6))
     rng = np.random.default_rng(int(cfg.get("seed", 0)))
-    north, west, south, east = VN_AREA
+    north, west, south, east = (float(v) for v in (cfg.get("area") or COMPUTE_AREA))
     lat = np.linspace(north, south, h)
     lon = np.linspace(west, east, w)
     start = np.datetime64(str(cfg.get("start", "2020-01-01T00:00:00")), "s")

@@ -1,0 +1,10 @@
+# U-Net + attention (lai CNN + Transformer): vài khối Transformer ở tầng đáy để bắt tương tác ở xa.
+extends: era5_vn.yaml
+run_name: unet_attn
+out_dir: runs/unet_attn
+model:
+  type: unet_attn
+  base_channels: 32
+  depth: 3
+  attn_blocks: 2
+  attn_heads: 4

@@ -65,24 +65,47 @@ class StoreWriter:
         return self.root
 
 
-class GriddedStore:
-    """Đọc kho lưới, chia tập theo thời gian, tính thống kê chuẩn hóa và khí hậu (chỉ trên chỉ số được truyền vào)."""
+def crop_slices(lat: np.ndarray, lon: np.ndarray, crop: Optional[Sequence[float]]) -> tuple[slice, slice]:
+    """(hàng, cột) của vùng con [N, W, S, E] trên lưới đều (lat có thể giảm dần). crop None -> cả lưới."""
+    if not crop:
+        return slice(None), slice(None)
+    north, west, south, east = (float(v) for v in crop)
+    eps = 1e-6
+    rows = np.nonzero((lat >= south - eps) & (lat <= north + eps))[0]
+    cols = np.nonzero((lon >= west - eps) & (lon <= east + eps))[0]
+    if rows.size < 2 or cols.size < 2:
+        raise ValueError(f"Vùng cắt {list(crop)} không nằm trong lưới của kho")
+    return slice(int(rows[0]), int(rows[-1]) + 1), slice(int(cols[0]), int(cols[-1]) + 1)
 
-    def __init__(self, root: str | Path) -> None:
+
+class GriddedStore:
+    """Đọc kho lưới, chia tập theo thời gian, tính thống kê chuẩn hóa và khí hậu (chỉ trên chỉ số được truyền vào).
+
+    crop = [N, W, S, E]: chỉ dùng vùng con của kho (vd. thí nghiệm vùng hẹp cắt từ dữ liệu vùng tính toán) - đọc lười qua
+    memmap, không chép dữ liệu."""
+
+    def __init__(self, root: str | Path, crop: Optional[Sequence[float]] = None) -> None:
         self.root = Path(root)
         self.meta = json.loads((self.root / META_FILE).read_text(encoding="utf-8"))
         self.variables: list[str] = list(self.meta["variables"])
-        self.lat = np.asarray(self.meta["lat"], dtype=np.float64)
-        self.lon = np.asarray(self.meta["lon"], dtype=np.float64)
+        full_lat = np.asarray(self.meta["lat"], dtype=np.float64)
+        full_lon = np.asarray(self.meta["lon"], dtype=np.float64)
+        self.crop = [float(v) for v in crop] if crop else None
+        self._rows, self._cols = crop_slices(full_lat, full_lon, self.crop)
+        self.lat = full_lat[self._rows]
+        self.lon = full_lon[self._cols]
         self.step_hours = int(self.meta.get("stepHours", 6))
-        self.data = np.load(self.root / DATA_FILE, mmap_mode="r")
+        self.data = self._open_data()
         self.times = np.load(self.root / TIMES_FILE).astype("datetime64[s]")
         static_path = self.root / STATIC_FILE
         self.static_names: list[str] = list(self.meta.get("staticNames") or [])
-        self.static = np.load(static_path).astype(np.float32) if static_path.exists() else \
+        self.static = np.load(static_path).astype(np.float32)[:, self._rows, self._cols] if static_path.exists() else \
             np.zeros((0, len(self.lat), len(self.lon)), dtype=np.float32)
         if self.static.shape[0] != len(self.static_names):
             self.static_names = [f"static{i}" for i in range(self.static.shape[0])]
+
+    def _open_data(self) -> np.ndarray:
+        return np.load(self.root / DATA_FILE, mmap_mode="r")[:, :, self._rows, self._cols]
 
     def __getstate__(self) -> dict[str, Any]:
         # Worker DataLoader trên Windows (spawn) pickle dataset: không chép cả memmap, mở lại ở tiến trình con.
@@ -92,7 +115,7 @@ class GriddedStore:
 
     def __setstate__(self, state: dict[str, Any]) -> None:
         self.__dict__.update(state)
-        self.data = np.load(self.root / DATA_FILE, mmap_mode="r")
+        self.data = self._open_data()
 
     @property
     def shape(self) -> tuple[int, int, int, int]:

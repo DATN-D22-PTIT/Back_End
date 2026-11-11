@@ -13,6 +13,8 @@ data:
     start: "2020-01-01T00:00:00"
     stepHours: 6
     seed: 7
+    # Lưới 20x20 thô: dùng vùng hẹp để ô đủ nhỏ (~1°) cho test mô phỏng tại tâm tỉnh.
+    area: [25.0, 100.0, 5.0, 120.0]
   split:
     train: ["2020-01-01T00:00:00", "2020-02-05T18:00:00"]
     val: ["2020-02-06T00:00:00", "2020-02-14T18:00:00"]
@@ -32,3 +34,15 @@ train:
   num_workers: 0
   max_steps_per_epoch: 20
   device: cpu
+  select_steps: 4
+  select_leads: [6, 24]
+  select_samples: 8
+
+benchmark:
+  max_seeds: 2
+  finetune:
+    rollout_steps: 2
+    epochs: 1
+    lr: 0.001
+    warmup_epochs: 0
+    patience: 2

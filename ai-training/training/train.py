@@ -1,10 +1,18 @@
-"""Huấn luyện emulator U-Net (bước 6 giờ) trên kho lưới đã tiền xử lý.
+"""Huấn luyện emulator lưới (bước 6 giờ) trên kho đã tiền xử lý; kiến trúc chọn bằng model.type (unet, unet_attn,
+swin_unet, convlstm - xem ai-engine/models_impl/networks).
 
-    python -m training.train --config training/configs/era5_vn.yaml [--out-dir runs/x] [--resume] [--epochs N]
+    python -m training.train --config configs/unet.yaml [--out-dir runs/x] [--resume] [--epochs N] [--seed S]
+        [--set train.lr=3e-4 --set model.base_channels=48] [--init-from runs/stage1/best.pt]
 
 Thư mục run (out_dir) nhận: config.yaml (đã gộp), stats.json + climatology.npz + static.npz (tính trên TẬP TRAIN),
-last.pt (resume), best.pt (val loss tốt nhất), history.json, metrics.json (chỉ số val của best: RMSE / MAE theo biến và
-theo 6 chỉ số service2, so với persistence). Có AMP (GPU), gradient clipping, early stopping, cosine LR + warmup.
+last.pt (resume), best.pt (bản tốt nhất theo train.select_by), history.json, metrics.json (chỉ số val của best: RMSE / MAE
+theo biến và theo 6 chỉ số service2, so với persistence, + selectScore), train_info.json (thời gian, số tham số, GPU).
+Có AMP (GPU), gradient clipping, early stopping, cosine LR + warmup.
+
+train.select_by: "loss" (loss val của rollout_steps bước) hoặc "rollout" (sai số chuẩn hóa trung bình khi cuộn
+select_steps bước trên select_samples mốc val, chỉ tính các hạn trong select_leads giờ - mặc định 24-72 h: chọn model theo
+đúng thứ dùng khi mô phỏng). --init-from: chỉ nạp trọng số (optimizer, lịch LR, best làm lại từ đầu) - dùng để tinh chỉnh
+cuộn nhiều bước từ model 1 bước.
 """
 
 from __future__ import annotations
@@ -19,7 +27,9 @@ from typing import Any, Optional
 import numpy as np
 
 from training.common import (
+    deep_merge,
     load_config,
+    parse_overrides,
     resolve_device,
     resolve_path,
     save_json,
@@ -189,12 +199,57 @@ def rollout_loss(net, stepper, prev, curr, targets, tfeat, weights, device, amp_
     return loss / rollout_steps, first
 
 
+def select_indices(store, start: Optional[str], end: Optional[str], steps: int, samples: int) -> np.ndarray:
+    """Tối đa `samples` mốc khởi tạo cách đều trong [start, end] đủ dài để cuộn `steps` bước."""
+    idx = store.sample_indices(start, end, rollout_steps=steps)
+    if len(idx) > samples > 0:
+        idx = idx[np.linspace(0, len(idx) - 1, samples).round().astype(np.int64)]
+    return idx
+
+
+def rollout_score(net, stepper, store, indices: np.ndarray, steps: int, leads: tuple[float, float], device,
+                  amp_dtype, batch: int) -> float:
+    """Sai số chuẩn hóa (chia std từng biến, không gian biến đổi) dạng RMSE khi cuộn `steps` bước từ các mốc `indices`,
+    chỉ tính các bước có hạn (giờ) trong [leads[0], leads[1]]. Thấp hơn = tốt hơn."""
+    import torch
+
+    from models_impl.emulator_core import time_features
+
+    norm = stepper.normalizer
+    order = [store.variables.index(v) for v in norm.variables]
+    used = [k for k in range(1, steps + 1) if leads[0] <= k * store.step_hours <= leads[1]] or [steps]
+    step_s = np.timedelta64(store.step_hours * 3600, "s")
+    total, count = 0.0, 0
+
+    def load(sel: np.ndarray) -> Any:
+        return torch.as_tensor(norm.encode(np.asarray(store.data[sel], dtype=np.float32)[:, order]), device=device)
+
+    net.eval()
+    with torch.no_grad():
+        for b in range(0, len(indices), batch):
+            sel = np.asarray(indices[b:b + batch], dtype=np.int64)
+            prev, curr = load(sel - 1), load(sel)
+            for k in range(1, steps + 1):
+                tfeat = torch.as_tensor(time_features(store.times[sel] + (k - 1) * step_s), device=device)
+                with torch.autocast(device_type=device.type, dtype=amp_dtype, enabled=amp_dtype is not None):
+                    nxt = stepper.step(net, prev, curr, tfeat)
+                prev, curr = curr, nxt
+                if k in used:
+                    total += float((((curr - load(sel + k)) / stepper.std) ** 2).mean()) * len(sel)
+                    count += len(sel)
+    return math.sqrt(total / max(count, 1))
+
+
 def main(argv: Optional[list[str]] = None) -> Path:
-    parser = argparse.ArgumentParser(description="Huấn luyện emulator U-Net WeatherTwin-Net")
+    parser = argparse.ArgumentParser(description="Huấn luyện emulator lưới WeatherTwin-Net")
     parser.add_argument("--config", required=True)
     parser.add_argument("--out-dir", help="ghi đè out_dir của cấu hình")
     parser.add_argument("--epochs", type=int, help="ghi đè train.epochs")
+    parser.add_argument("--seed", type=int, help="ghi đè train.seed")
+    parser.add_argument("--set", action="append", default=[], metavar="KHÓA=GIÁ_TRỊ",
+                        help="ghi đè cấu hình, vd. --set train.lr=3e-4 --set model.depth=4 (lặp lại được)")
     parser.add_argument("--resume", action="store_true", help="tiếp tục từ last.pt trong out_dir")
+    parser.add_argument("--init-from", help="nạp trọng số từ checkpoint (file .pt hoặc thư mục run -> best.pt)")
     args = parser.parse_args(argv)
     setup_logging()
 
@@ -202,14 +257,16 @@ def main(argv: Optional[list[str]] = None) -> Path:
     from torch.utils.data import DataLoader
 
     from models_impl.emulator_core import EmulatorStepper
+    from models_impl.networks import build_network, count_parameters, make_architecture
     from training.datasets.gridded import EmulatorDataset, GriddedStore
-    from models_impl.networks.unet import UNet, count_parameters
 
-    overrides: dict[str, Any] = {}
+    overrides: dict[str, Any] = parse_overrides(args.set)
     if args.out_dir:
         overrides["out_dir"] = args.out_dir
     if args.epochs is not None:
-        overrides.setdefault("train", {})["epochs"] = args.epochs
+        overrides = deep_merge(overrides, {"train": {"epochs": args.epochs}})
+    if args.seed is not None:
+        overrides = deep_merge(overrides, {"train": {"seed": args.seed}})
     cfg = load_config(args.config, overrides)
     tcfg = cfg.get("train") or {}
     out_dir = resolve_path(cfg.get("out_dir") or f"runs/{cfg.get('run_name', 'unet')}")
@@ -218,7 +275,7 @@ def main(argv: Optional[list[str]] = None) -> Path:
     seed_everything(int(tcfg.get("seed", 42)))
     device = resolve_device(str(tcfg.get("device", "auto")))
 
-    store = GriddedStore(prepare_store(cfg, out_dir))
+    store = GriddedStore(prepare_store(cfg, out_dir), crop=(cfg.get("data") or {}).get("crop"))
     split = (cfg.get("data") or {}).get("split") or {}
     rollout_steps = int(tcfg.get("rollout_steps", 1))
     train_idx = store.sample_indices(*(split.get("train") or [None, None]), rollout_steps=rollout_steps)
@@ -230,10 +287,29 @@ def main(argv: Optional[list[str]] = None) -> Path:
     stepper = EmulatorStepper(normalizer, store.static_normalized(), device)
 
     mcfg = cfg.get("model") or {}
-    net = UNet(stepper.in_channels, normalizer.channels, base_channels=int(mcfg.get("base_channels", 32)),
-               depth=int(mcfg.get("depth", 3)), dropout=float(mcfg.get("dropout", 0.0))).to(device)
-    log.info("Thiết bị %s, lưới %dx%d, %d biến, %d tham số, train %d mẫu, val %d mẫu", device, len(store.lat),
-             len(store.lon), normalizer.channels, count_parameters(net), len(train_idx), len(val_idx))
+    arch = make_architecture(str(mcfg.get("type", "unet")), stepper.in_channels, normalizer.channels, mcfg)
+    net = build_network(arch).to(device)
+    n_params = count_parameters(net)
+    log.info("Kiến trúc %s, thiết bị %s, lưới %dx%d, %d biến, %d tham số, train %d mẫu, val %d mẫu", arch["type"],
+             device, len(store.lat), len(store.lon), normalizer.channels, n_params, len(train_idx), len(val_idx))
+    if args.init_from:
+        init_path = resolve_path(args.init_from)
+        init_path = init_path / "best.pt" if init_path.is_dir() else init_path
+        init_ckpt = torch.load(init_path, map_location=device, weights_only=False)
+        if (init_ckpt.get("architecture") or {}).get("kwargs") != arch["kwargs"]:
+            raise SystemExit(f"--init-from {init_path}: kiến trúc khác cấu hình hiện tại")
+        net.load_state_dict(init_ckpt["model"])
+        log.info("Nạp trọng số từ %s (epoch %s)", init_path, init_ckpt.get("epoch"))
+
+    select_by = str(tcfg.get("select_by", "loss"))
+    if select_by not in ("loss", "rollout"):
+        raise SystemExit("train.select_by chỉ nhận loss | rollout")
+    select_steps = int(tcfg.get("select_steps", 12))
+    select_leads = tuple(float(v) for v in (tcfg.get("select_leads") or [24, 72]))
+    select_idx = select_indices(store, *(split.get("val") or [None, None]), select_steps,
+                                int(tcfg.get("select_samples", 64))) if select_by == "rollout" else np.array([])
+    if select_by == "rollout" and len(select_idx) == 0:
+        raise SystemExit(f"Tập val không có mốc nào đủ dài để cuộn {select_steps} bước (train.select_steps)")
 
     workers = int(tcfg.get("num_workers", 2))
     batch = int(tcfg.get("batch_size", 16))
@@ -281,11 +357,9 @@ def main(argv: Optional[list[str]] = None) -> Path:
         history = ckpt.get("history", [])
         log.info("Tiếp tục từ epoch %d (best %.5f ở epoch %d)", start_epoch, best_loss, best_epoch)
 
-    arch = {"entrypoint": "models_impl.networks.unet:UNet",
-            "kwargs": {"in_channels": stepper.in_channels, "out_channels": normalizer.channels,
-                       "base_channels": int(mcfg.get("base_channels", 32)), "depth": int(mcfg.get("depth", 3)),
-                       "dropout": float(mcfg.get("dropout", 0.0))}}
     started = time.time()
+    if device.type == "cuda":
+        torch.cuda.reset_peak_memory_stats(device)
     for epoch in range(start_epoch, epochs):
         net.train()
         running, seen = 0.0, 0
@@ -308,17 +382,21 @@ def main(argv: Optional[list[str]] = None) -> Path:
             seen += 1
         train_loss = running / max(seen, 1)
         val_loss, val_metrics = evaluate(net, val_loader, stepper, device, amp_dtype, rollout_steps)
+        score = rollout_score(net, stepper, store, select_idx, select_steps, select_leads, device, amp_dtype, batch) \
+            if select_by == "rollout" else val_loss
         lead = store.step_hours
-        record = {"epoch": epoch, "trainLoss": train_loss, "valLoss": val_loss, "lr": scheduler.get_last_lr()[0],
-                  "seconds": round(time.time() - epoch_start, 1), "val": flatten_metrics(val_metrics, lead)}
+        record = {"epoch": epoch, "trainLoss": train_loss, "valLoss": val_loss, "selectScore": score,
+                  "lr": scheduler.get_last_lr()[0], "seconds": round(time.time() - epoch_start, 1),
+                  "val": flatten_metrics(val_metrics, lead)}
         history.append(record)
-        improved = val_loss < best_loss - 1e-6
+        improved = score < best_loss - 1e-6
         if improved:
-            best_loss, best_epoch = val_loss, epoch
+            best_loss, best_epoch = score, epoch
             torch.save({"model": net.state_dict(), "architecture": arch, "epoch": epoch, "valLoss": val_loss,
-                        "valMetrics": val_metrics}, best_path)
-            save_json({"bestEpoch": epoch, "valLoss": val_loss, "leadHours": lead,
-                       "flat": flatten_metrics(val_metrics, lead), "detail": val_metrics}, out_dir / "metrics.json")
+                        "selectScore": score, "valMetrics": val_metrics}, best_path)
+            save_json({"bestEpoch": epoch, "valLoss": val_loss, "selectBy": select_by, "selectScore": score,
+                       "selectLeads": list(select_leads), "leadHours": lead, "flat": flatten_metrics(val_metrics, lead),
+                       "detail": val_metrics}, out_dir / "metrics.json")
         torch.save({"model": net.state_dict(), "optimizer": optimizer.state_dict(),
                     "scheduler": scheduler.state_dict(), "scaler": scaler.state_dict(), "epoch": epoch,
                     "best_loss": best_loss, "best_epoch": best_epoch, "history": history, "architecture": arch},
@@ -326,17 +404,25 @@ def main(argv: Optional[list[str]] = None) -> Path:
         save_json(history, out_dir / "history.json")
         rmse_t = val_metrics.get("model.metric.temp", {}).get("rmse", float("nan"))
         rmse_tp = val_metrics.get("persistence.metric.temp", {}).get("rmse", float("nan"))
-        log.info("epoch %d/%d train %.5f val %.5f | RMSE temp %dh: model %.3f, persistence %.3f%s", epoch + 1,
-                 epochs, train_loss, val_loss, lead, rmse_t, rmse_tp, " *" if improved else "")
+        log.info("epoch %d/%d train %.5f val %.5f%s | RMSE temp %dh: model %.3f, persistence %.3f%s", epoch + 1,
+                 epochs, train_loss, val_loss, f" chọn ({select_by}) {score:.5f}" if select_by == "rollout" else "",
+                 lead, rmse_t, rmse_tp, " *" if improved else "")
         if epoch - best_epoch >= patience:
             log.info("Dừng sớm: %d epoch không cải thiện", patience)
             break
 
-    info = {"device": str(device), "gpu": torch.cuda.get_device_name(0) if device.type == "cuda" else None,
-            "minutes": round((time.time() - started) / 60, 2), "bestEpoch": best_epoch, "bestValLoss": best_loss}
+    epoch_seconds = [h["seconds"] for h in history]
+    info = {"modelType": arch["type"], "parameters": n_params, "device": str(device),
+            "gpu": torch.cuda.get_device_name(0) if device.type == "cuda" else None,
+            "peakGpuMemoryMb": round(torch.cuda.max_memory_allocated(device) / 2 ** 20, 1)
+            if device.type == "cuda" else None,
+            "minutes": round((time.time() - started) / 60, 2), "epochs": len(history),
+            "secondsPerEpoch": round(float(np.mean(epoch_seconds)), 1) if epoch_seconds else None,
+            "bestEpoch": best_epoch, "selectBy": select_by, "bestScore": best_loss,
+            "initFrom": str(args.init_from) if args.init_from else None, "seed": int(tcfg.get("seed", 42))}
     save_json(info, out_dir / "train_info.json")
-    log.info("Xong. Best epoch %d (val %.5f). Bước tiếp: python -m training.export --run %s "
-             "--out ../ai-engine/artifacts/<tên>", best_epoch, best_loss, out_dir)
+    log.info("Xong. Best epoch %d (%s %.5f). Bước tiếp: python -m training.export --run %s "
+             "--out ../ai-engine/artifacts/<tên>", best_epoch, select_by, best_loss, out_dir)
     return out_dir
 
 

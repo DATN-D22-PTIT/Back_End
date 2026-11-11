@@ -1,0 +1,11 @@
+# ConvLSTM (hồi quy, Shi et al. 2015): LSTM dùng tích chập, nhớ chuỗi [t-6h, t]. Train "nhẹ": ít seed hơn trong đợt so
+# sánh (và ít lượt dò thông số hơn - xem notebook) vì chạy tuần tự, chậm nhất.
+extends: era5_vn.yaml
+run_name: convlstm
+out_dir: runs/convlstm
+model:
+  type: convlstm
+  hidden_channels: 64
+  layers: 2
+benchmark:
+  max_seeds: 2

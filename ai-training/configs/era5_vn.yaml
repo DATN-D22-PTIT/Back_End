@@ -1,6 +1,7 @@
-# Cấu hình huấn luyện chính: U-Net trên ERA5 Việt Nam (0.25°, 81x81), bước 6 giờ.
-# Chạy (từ ai-training/):  python -m training.train --config configs/era5_vn.yaml
-# GPU T4 16 GB (Colab) / P100 (Kaggle): batch 16, base 32 vừa bộ nhớ; RTX 3050 4 GB: batch 4-8, base 24.
+# Cấu hình gốc: emulator lưới trên ERA5 0,25°, bước 6 giờ, vùng tính toán 0-35°N, 90-130°E (141 x 161 ô: Việt Nam + vùng
+# đệm); kết quả chấm trong lãnh thổ Việt Nam. Các file unet / unet_attn / swin_unet / convlstm / unet_narrow kế thừa file này.
+# Chạy (từ ai-training/):  python -m training.train --config configs/unet.yaml
+# GPU T4 16 GB (Colab) / P100 (Kaggle): batch 16 vừa bộ nhớ với cả 4 kiến trúc ở kích thước mặc định.
 run_name: unet-era5-vn
 out_dir: runs/unet-era5-vn
 
@@ -8,13 +9,19 @@ data:
   # Thư mục kho do `python -m training.data.preprocess_era5` tạo (tương đối so với ai-training/ hoặc tuyệt đối).
   store: data/era5_vn_6h
   synthetic: null
-  # Chia theo thời gian (không trộn): thống kê chuẩn hóa + khí hậu CHỈ tính trên train.
+  # [N, W, S, E]: chỉ dùng vùng con của kho (thí nghiệm vùng hẹp, cắt từ dữ liệu vùng tính toán); null = cả kho.
+  crop: null
+  # Chia theo thời gian (không trộn): thống kê chuẩn hóa + khí hậu CHỈ tính trên train; chọn model trên val; test chỉ
+  # dùng một lần để báo kết quả cuối.
   split:
     train: ["2010-01-01T00:00:00", "2021-12-31T18:00:00"]
     val: ["2022-01-01T00:00:00", "2022-12-31T18:00:00"]
     test: ["2023-01-01T00:00:00", "2024-12-31T18:00:00"]
 
 model:
+  # unet (CNN) | unet_attn (lai CNN + Transformer) | swin_unet (Transformer) | convlstm (hồi quy). Tham số không thuộc
+  # kiến trúc đang chọn bị bỏ qua.
+  type: unet
   base_channels: 32
   depth: 3
   dropout: 0.0
@@ -37,6 +44,25 @@ train:
   max_steps_per_epoch: null
   seed: 42
   device: auto
+  # Chọn bản tốt nhất (best.pt) và dừng sớm theo: loss (val, rollout_steps bước) | rollout (sai số chuẩn hóa khi cuộn
+  # select_steps bước trên select_samples mốc val, chỉ các hạn trong select_leads giờ).
+  select_by: rollout
+  select_steps: 12
+  select_leads: [24, 72]
+  select_samples: 64
+
+# Đợt so sánh (python -m training.benchmark): mỗi seed train giai đoạn 1 (cấu hình trên) rồi tinh chỉnh cuộn nhiều bước
+# (giai đoạn 2, --init-from best.pt của giai đoạn 1) với các khóa train trong finetune.
+benchmark:
+  max_seeds: 3
+  finetune:
+    rollout_steps: 3
+    # Cuộn 3 bước tốn bộ nhớ gấp ~3 lần: giảm batch cho vừa GPU 16 GB.
+    batch_size: 8
+    epochs: 10
+    lr: 0.0003
+    warmup_epochs: 0
+    patience: 4
 
 # Tham số ghi vào model.json khi export (cách UNetEmulator dựng điều kiện ban đầu / trải điều chỉnh từ tỉnh ra lưới).
 export:

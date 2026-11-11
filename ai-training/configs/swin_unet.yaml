@@ -1,0 +1,11 @@
+# Swin U-Net (Transformer): self-attention trong cửa sổ trượt, hình chữ U.
+extends: era5_vn.yaml
+run_name: swin_unet
+out_dir: runs/swin_unet
+model:
+  type: swin_unet
+  embed_dim: 48
+  depths: [2, 2, 2]
+  heads: [3, 6, 12]
+  window_size: 4
+  patch_size: 2

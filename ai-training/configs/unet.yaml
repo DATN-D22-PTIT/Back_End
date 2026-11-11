@@ -1,0 +1,8 @@
+# U-Net (CNN): mạng tích chập mã hóa - giải mã có nối tắt.
+extends: era5_vn.yaml
+run_name: unet
+out_dir: runs/unet
+model:
+  type: unet
+  base_channels: 32
+  depth: 3

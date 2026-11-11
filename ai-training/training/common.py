@@ -22,8 +22,11 @@ ENGINE_ROOT = REPO_ROOT / "ai-engine"
 if str(ENGINE_ROOT) not in sys.path:
     sys.path.append(str(ENGINE_ROOT))
 
-# Vùng Việt Nam [N, W, S, E] theo quy ước "area" của CDS.
-VN_AREA = (25.0, 100.0, 5.0, 120.0)
+# Vùng tính toán [N, W, S, E] theo quy ước "area" của CDS: Việt Nam + vùng đệm (không khí lạnh từ phía Bắc, bão từ Tây
+# Thái Bình Dương, gió mùa Tây Nam). Kết quả chỉ đánh giá / hiển thị trong lãnh thổ Việt Nam (mặt nạ ranh giới tỉnh).
+COMPUTE_AREA = (35.0, 90.0, 0.0, 130.0)
+# Vùng hẹp ban đầu (đệm mỏng): chỉ dùng cho thí nghiệm so sánh kích thước vùng, cắt ra từ dữ liệu vùng tính toán.
+NARROW_AREA = (25.0, 100.0, 5.0, 120.0)
 GRAVITY = 9.80665
 
 # Biến ERA5 single levels: tên CDS -> (tên ngắn trong NetCDF, tên state, đơn vị state).
@@ -93,6 +96,24 @@ def deep_merge(base: Mapping[str, Any], override: Mapping[str, Any]) -> dict[str
             out[key] = deep_merge(out[key], value)
         else:
             out[key] = copy.deepcopy(value)
+    return out
+
+
+def parse_overrides(items: Optional[list[str]]) -> dict[str, Any]:
+    """["train.lr=3e-4", "model.depths=[2,2,6]"] -> {"train": {"lr": 0.0003}, "model": {"depths": [2, 2, 6]}} (giá trị
+    đọc như YAML)."""
+    import yaml
+
+    out: dict[str, Any] = {}
+    for item in items or []:
+        key, sep, raw = item.partition("=")
+        if not sep or not key.strip():
+            raise SystemExit(f"--set cần dạng khóa.con=giá_trị: {item}")
+        node = out
+        parts = key.strip().split(".")
+        for part in parts[:-1]:
+            node = node.setdefault(part, {})
+        node[parts[-1]] = yaml.safe_load(raw)
     return out
 
 

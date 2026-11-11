@@ -68,3 +68,34 @@ def load_provinces(mongo_uri: Optional[str] = None, geojson: Optional[Path] = No
         wanted = {c.strip() for c in only if c.strip()}
         provinces = [p for p in provinces if p.code in wanted]
     return provinces
+
+
+def vietnam_mask(lat, lon, geojson: Optional[Path] = None):
+    """Mặt nạ (H, W) bool của lưới đều: ô có tâm nằm trong ranh giới 34 tỉnh (lãnh thổ đất liền + đảo có trong GeoJSON).
+    Dùng để chấm điểm / hiển thị chỉ trong Việt Nam trong khi model tính trên vùng rộng hơn (vùng đệm)."""
+    import numpy as np
+    from matplotlib.path import Path as PolygonPath
+
+    lat = np.asarray(lat, dtype=np.float64)
+    lon = np.asarray(lon, dtype=np.float64)
+    grid_lat, grid_lon = np.meshgrid(lat, lon, indexing="ij")
+    points = np.column_stack([grid_lon.ravel(), grid_lat.ravel()])
+    mask = np.zeros(len(points), dtype=bool)
+    data = json.loads(Path(geojson or DEFAULT_GEOJSON).read_text(encoding="utf-8"))
+    for feature in data.get("features", []):
+        geometry = feature.get("geometry") or {}
+        polygons = geometry.get("coordinates") or []
+        if geometry.get("type") == "Polygon":
+            polygons = [polygons]
+        for rings in polygons:
+            outer = np.asarray(rings[0], dtype=np.float64)[:, :2]
+            box = ((points[:, 0] >= outer[:, 0].min()) & (points[:, 0] <= outer[:, 0].max())
+                   & (points[:, 1] >= outer[:, 1].min()) & (points[:, 1] <= outer[:, 1].max()))
+            idx = np.nonzero(box & ~mask)[0]
+            if idx.size == 0:
+                continue
+            inside = PolygonPath(outer).contains_points(points[idx])
+            for hole in rings[1:]:
+                inside &= ~PolygonPath(np.asarray(hole, dtype=np.float64)[:, :2]).contains_points(points[idx])
+            mask[idx[inside]] = True
+    return mask.reshape(len(lat), len(lon))
