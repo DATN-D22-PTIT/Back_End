@@ -846,6 +846,23 @@ define('user_notifications', schema(['userId', 'eventId', 'isRead'], {
   [{ expiresAt: 1 }, { name: 'ttl_user_notifications_expires', expireAfterSeconds: 0 }]
 ]);
 
+// Thiết bị nhận thông báo đẩy (app mobile, Firebase Cloud Messaging): mỗi FCM registration token một bản ghi (unique; token đăng
+// ký bởi người khác thì chuyển userId). App gọi đăng ký mỗi lần mở -> lastSeenAt; quá 60 ngày không mở thì TTL xóa
+// (app.notification.push.device-ttl, service1 đồng bộ khi khởi động). locale: ngôn ngữ nội dung đẩy.
+define('user_devices', schema(['token', 'userId', 'platform', 'lastSeenAt'], {
+  token: { bsonType: 'string', minLength: 1, maxLength: 4096 },
+  userId: STR,
+  platform: enumOf(['ANDROID', 'IOS', 'WEB']),
+  locale: STR_N,
+  appVersion: STR_N,
+  createdAt: DATE_N,
+  lastSeenAt: DATE
+}), [
+  [{ token: 1 }, { name: 'ux_devices_token', unique: true }],
+  [{ userId: 1, lastSeenAt: -1 }, { name: 'ix_devices_user' }],
+  [{ lastSeenAt: 1 }, { name: 'ttl_devices_last_seen', expireAfterSeconds: 5184000 }]
+]);
+
 // ======================= Hệ thống: khóa job, nhật ký =======================
 
 // Khóa lượt chạy job của service1 (thời tiết tỉnh, dự báo lưới, cảnh báo, biển, bão, lũ, ngưỡng lũ): _id = "<job>:<mốc bắt đầu lượt ISO-8601>", chỉ instance

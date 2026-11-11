@@ -16,7 +16,7 @@ mongosh "mongodb://localhost:27017" --file database/mongodb/03_seed_weather_db.j
 | # | File | Nội dung |
 |---|---|---|
 | 1 | `01_init_weather_auth_db.js` | DB `weather_auth_db` (authen-service): 6 collection (gồm nhật ký `audit_logs`), validator, index |
-| 2 | `02_init_weather_db.js` | DB `weather_db`: 33 collection nghiệp vụ (2 time-series), validator, index |
+| 2 | `02_init_weather_db.js` | DB `weather_db`: 34 collection nghiệp vụ (2 time-series), validator, index |
 | 3 | `03_seed_weather_db.js` | Nguồn dữ liệu (Open-Meteo, Open-Meteo Archive, Open-Meteo Marine, Open-Meteo Flood, GDACS, RainViewer), 12 lớp bản đồ, 34 tỉnh/thành kèm ranh giới (tỉnh đã có chỉ `$set` trường thuộc tính, hình học chỉ ghi khi thêm mới; giữ trường do service1 ghi) |
 
 - **Chạy lại bao nhiêu lần cũng được**: collection đã có thì chỉ cập nhật validator (`collMod`), index trùng tên
@@ -102,6 +102,7 @@ db.administrative_boundaries.find({ geometry: { $geoIntersects: { $geometry: { t
 | Thông báo | `notification_settings` | Bật / tắt từng loại (`SEVERE_WEATHER`, `TEMPERATURE_ALERT`, `RAIN_ALERT`, `DAILY_SUMMARY`, `SYSTEM`; `SIMULATION` giữ chỗ): mỗi (`userId`, `notificationType`, `channel` `IN_APP`, `regionCode` null) một dòng, unique `ux_notify_setting`; chưa có dòng thì dùng mặc định `app.notification.defaults` của service1 |
 | | `notification_events` | Sự kiện dùng chung (một cảnh báo của một tỉnh trong một ngày, mưa giờ đi làm, bản tin sáng, thông báo hệ thống): `dedupeKey` (unique partial `ux_events_dedupe`: `ADVISORY:<loại>:<tỉnh>:<ngày>:<level>`, `RAIN:<tỉnh>:<ngày>:<HH:mm-HH:mm>`, `DAILY:<tỉnh>:<ngày>`, `SYSTEM:<uuid>`), `title` / `content` tiếng Việt, `messageKey` + `params` để dịch, `audience` `ALL` \| `REGION`, `link`, `createdBy`, `expiresAt` (TTL `ttl_events_expires`); index `ix_events_type_time`, `ix_events_region_time` |
 | | `user_notifications` | Thông báo của từng người: unique (`userId`, `eventId`) `ux_user_notification`, `isRead`, `readAt`, `deleted` (ẩn khỏi danh sách), `type` / `eventCreatedAt` / `expiresAt` chép từ sự kiện (TTL `ttl_user_notifications_expires`); index `ix_unread`, `ix_user_notifications_list` |
+| | `user_devices` | Thiết bị nhận thông báo đẩy (app mobile, FCM): `token` unique `ux_devices_token`, `userId`, `platform` `ANDROID` \| `IOS` \| `WEB`, `locale`, `appVersion`, `createdAt`, `lastSeenAt` (TTL `ttl_devices_last_seen`: 60 ngày không mở app thì xóa); index `ix_devices_user` |
 | Hệ thống | `audit_logs` | Nhật ký thao tác |
 | | `job_locks` | Khóa lượt chạy job của service1 (thời tiết tỉnh, dự báo lưới, cảnh báo, biển, bão, lũ, ngưỡng lũ) và service2 (quan trắc), kể cả lượt chạy tay qua `/internal/jobs` (`<nguồn>:MANUAL`) (`_id` = `"<job>:<mốc bắt đầu lượt>"`, chỉ instance chèn được mới chạy lượt đó), tự xóa sau 2 ngày (`ttl_job_locks`) |
 

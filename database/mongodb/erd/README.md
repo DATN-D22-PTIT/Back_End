@@ -3,7 +3,7 @@
 Sơ đồ thực thể – quan hệ (ERD **logic**) của toàn bộ dữ liệu hệ thống, vẽ theo đúng schema hiện tại trong
 `database/mongodb/01_init_weather_auth_db.js` và `02_init_weather_db.js`.
 
-- **2 database, 39 collection**: `weather_auth_db` (6 collection, authen-service) và `weather_db` (33 collection, các
+- **2 database, 40 collection**: `weather_auth_db` (6 collection, authen-service) và `weather_db` (34 collection, các
   service còn lại). Mỗi collection là một **thực thể**.
 - **PK** = `_id`. **FK** = trường lưu id / mã của thực thể khác (tham chiếu logic: MongoDB **không có khóa ngoại**, service
   ghi dữ liệu tự đảm bảo toàn vẹn). **UK** = có unique index.
@@ -37,13 +37,13 @@ File trong thư mục này:
 
 | Hình | Nhóm | Thực thể |
 |---|---|---|
-| 0 | Tổng thể | 39 collection |
+| 0 | Tổng thể | 40 collection |
 | 1 | Người dùng & xác thực (`weather_auth_db`) | users, user_credentials, social_accounts, refresh_tokens, otp_codes, audit_logs |
 | 2 | Hành chính & địa lý | administrative_boundaries, legacy_boundaries, meteorological_zones, landmarks, grid_points |
 | 3 | Bản đồ thời tiết & thiên tai (M1) | weather_layer_configs, region_weather_current, weather_grid_data, weather_grid_forecast, marine_forecasts, tropical_cyclones, river_stations, river_discharge |
 | 4 | Dự báo & dữ liệu (M2, M5) | weather_data_sources, raw_weather_ingestions, hourly_forecasts, daily_forecasts, forecast_archive, observed_weather_history, export_jobs |
 | 5 | Mô phỏng & model AI (M3, M5) | simulation_scenarios, simulation_sessions, simulation_results, simulation_evaluations, ai_model_versions |
-| 6 | Tùy chọn cá nhân & thông báo (M6) | user_preferences, user_location_contexts, user_search_histories, notification_settings, notification_events, user_notifications |
+| 6 | Tùy chọn cá nhân & thông báo (M6) | user_preferences, user_location_contexts, user_search_histories, notification_settings, notification_events, user_notifications, user_devices |
 | 7 | Hệ thống | job_locks, audit_logs (`weather_db`) |
 
 ## Hình 0 – Tổng thể
@@ -64,6 +64,7 @@ erDiagram
     users ||--o{ user_search_histories : "userId"
     users ||--o{ notification_settings : "userId"
     users ||--o{ user_notifications : "userId"
+    users ||--o{ user_devices : "userId"
     users |o--o{ notification_events : "createdBy"
     users ||--o{ simulation_scenarios : "createdBy"
     users ||--o{ simulation_sessions : "runBy"
@@ -568,6 +569,7 @@ erDiagram
     users ||--o{ user_search_histories : "userId"
     users ||--o{ notification_settings : "userId"
     users ||--o{ user_notifications : "userId"
+    users ||--o{ user_devices : "userId"
     users |o--o{ notification_events : "createdBy"
     notification_events ||--o{ user_notifications : "eventId"
     administrative_boundaries }o--o{ user_preferences : "defaultRegionCode, watchedRegionCodes[]"
@@ -650,6 +652,16 @@ erDiagram
         date readAt
         date eventCreatedAt
         date expiresAt "TTL"
+    }
+    user_devices {
+        objectId _id PK
+        string token UK "FCM registration token"
+        string userId FK
+        string platform "ANDROID | IOS | WEB"
+        string locale "vi | en"
+        string appVersion
+        date createdAt
+        date lastSeenAt "TTL 60 ngày"
     }
 ```
 
