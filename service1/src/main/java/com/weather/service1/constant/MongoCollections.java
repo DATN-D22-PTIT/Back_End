@@ -34,6 +34,8 @@ public final class MongoCollections {
     public static final String NOTIFICATION_EVENTS = "notification_events";
     /** Thông báo của từng người dùng (userId + eventId unique; đã đọc, đã xóa). */
     public static final String USER_NOTIFICATIONS = "user_notifications";
+    /** Thiết bị nhận thông báo đẩy (FCM token unique, userId, nền tảng, ngôn ngữ; TTL theo lastSeenAt). */
+    public static final String USER_DEVICES = "user_devices";
     /** Bật / tắt từng loại thông báo của người dùng (kênh IN_APP). */
     public static final String NOTIFICATION_SETTINGS = "notification_settings";
 

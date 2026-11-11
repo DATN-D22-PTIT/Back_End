@@ -4,14 +4,17 @@ import com.weather.commons.dto.ApiResponse;
 import com.weather.commons.i18n.Messages;
 import com.weather.service1.constant.ApiPaths;
 import com.weather.service1.dto.request.BroadcastRequest;
+import com.weather.service1.dto.request.DeviceRequest;
 import com.weather.service1.dto.request.NotificationSettingsRequest;
 import com.weather.service1.dto.response.BroadcastListResponse;
 import com.weather.service1.dto.response.BroadcastResponse;
+import com.weather.service1.dto.response.DeviceResponse;
 import com.weather.service1.dto.response.NotificationItemResponse;
 import com.weather.service1.dto.response.NotificationListResponse;
 import com.weather.service1.dto.response.NotificationSettingsResponse;
 import com.weather.service1.dto.response.ReadAllResponse;
 import com.weather.service1.dto.response.UnreadCountResponse;
+import com.weather.service1.service.DeviceService;
 import com.weather.service1.service.NotificationBroadcastService;
 import com.weather.service1.service.NotificationService;
 import com.weather.service1.service.NotificationSettingsService;
@@ -43,6 +46,7 @@ public class NotificationController {
     private final NotificationService notificationService;
     private final NotificationSettingsService settingsService;
     private final NotificationBroadcastService broadcastService;
+    private final DeviceService deviceService;
     private final Messages messages;
 
     /** Trang thông báo: status=all|unread, type (loại thông báo), page (từ 0), size. */
@@ -91,6 +95,21 @@ public class NotificationController {
             @Valid @RequestBody NotificationSettingsRequest request,
             @AuthenticationPrincipal JwtUserPrincipal user) {
         return ApiResponse.ok(settingsService.save(CurrentUserUtils.userId(user), request));
+    }
+
+    /** Đăng ký / làm mới thiết bị nhận thông báo đẩy (app gọi sau khi đăng nhập và mỗi lần mở). */
+    @PostMapping(ApiPaths.NOTIFICATIONS_DEVICES)
+    public ApiResponse<DeviceResponse> registerDevice(@Valid @RequestBody DeviceRequest request,
+                                                      @AuthenticationPrincipal JwtUserPrincipal user) {
+        return ApiResponse.ok(deviceService.register(CurrentUserUtils.userId(user), request));
+    }
+
+    /** Bỏ thiết bị (app gọi trước khi đăng xuất); không có cũng trả thành công. */
+    @DeleteMapping(ApiPaths.NOTIFICATIONS_DEVICE)
+    public ApiResponse<Void> unregisterDevice(@PathVariable String token,
+                                              @AuthenticationPrincipal JwtUserPrincipal user) {
+        deviceService.unregister(CurrentUserUtils.userId(user), token);
+        return ApiResponse.ok("notification.device.unregistered", messages.get("notification.device.unregistered"), null);
     }
 
     /** Gửi thông báo hệ thống tới mọi người dùng (chỉ ADMIN). */

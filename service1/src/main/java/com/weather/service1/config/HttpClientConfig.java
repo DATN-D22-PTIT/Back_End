@@ -65,6 +65,13 @@ public class HttpClientConfig {
         return build(min(basemap.getConnectTimeout(), timeout), timeout, props.getGeo().getUserAgent());
     }
 
+    /** Firebase Cloud Messaging (gửi thông báo đẩy) và endpoint lấy access token của Google. */
+    @Bean
+    public RestClient fcmRestClient(AppProperties props) {
+        AppProperties.PushProps push = props.getNotification().getPush();
+        return build(push.getConnectTimeout(), push.getTimeout(), props.getGeo().getUserAgent());
+    }
+
     /**
      * Builder cho lời gọi service nội bộ qua Eureka (@LoadBalanced: host của URL là service id). Đây là bean RestClient.Builder
      * duy nhất của service1 (builder mặc định của Spring Boot lùi lại); client nguồn ngoài dùng RestClient.builder().

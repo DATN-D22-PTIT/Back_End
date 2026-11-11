@@ -34,10 +34,10 @@ public class UserNotificationRepositoryCustomImpl implements UserNotificationRep
     private final MongoTemplate mongoTemplate;
 
     @Override
-    public int upsertAll(Collection<UserNotification> notifications) {
+    public List<UserNotification> upsertAll(Collection<UserNotification> notifications) {
         List<UserNotification> valid = notifications.stream().filter(n -> ObjectId.isValid(n.getEventId())).toList();
         if (valid.isEmpty()) {
-            return 0;
+            return List.of();
         }
         BulkOperations ops = mongoTemplate.bulkOps(BulkOperations.BulkMode.UNORDERED, UserNotification.class);
         for (UserNotification n : valid) {
@@ -52,7 +52,8 @@ public class UserNotificationRepositoryCustomImpl implements UserNotificationRep
                     .max("expiresAt", n.getExpiresAt());
             ops.upsert(query(where(USER_ID).is(n.getUserId()).and(EVENT_ID).is(new ObjectId(n.getEventId()))), update);
         }
-        return ops.execute().getUpserts().size();
+        // getIndex() của mỗi upsert = vị trí trong danh sách thao tác = vị trí trong valid.
+        return ops.execute().getUpserts().stream().map(u -> valid.get(u.getIndex())).toList();
     }
 
     @Override

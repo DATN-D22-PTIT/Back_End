@@ -25,6 +25,7 @@ import com.weather.service1.repository.UserPreferenceRepository;
 import com.weather.service1.service.AdvisoryService;
 import com.weather.service1.service.NotificationDispatchService;
 import com.weather.service1.service.NotificationSettingsService;
+import com.weather.service1.service.PushNotificationService;
 import com.weather.service1.util.CommuteWindowUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -79,6 +80,7 @@ public class NotificationDispatchServiceImpl implements NotificationDispatchServ
     private final NotificationEventRepository eventRepository;
     private final UserNotificationRepository userNotificationRepository;
     private final NotificationSettingsService settingsService;
+    private final PushNotificationService pushService;
     private final AdvisoryService advisoryService;
     private final UnitCatalog catalog;
     private final NotificationTexts texts;
@@ -295,7 +297,10 @@ public class NotificationDispatchServiceImpl implements NotificationDispatchServ
 
     // ---------------------------------------------------------------- ghi
 
-    /** Ghi sự kiện (một lượt bulk theo dedupeKey) rồi thông báo của từng người (một lượt bulk); trả số thông báo mới. */
+    /**
+     * Ghi sự kiện (một lượt bulk theo dedupeKey) rồi thông báo của từng người (một lượt bulk); thông báo mới được đẩy tới điện
+     * thoại (nền); trả số thông báo mới.
+     */
     private int deliver(Plan plan, Instant now) {
         if (plan.events.isEmpty()) {
             return 0;
@@ -309,7 +314,14 @@ public class NotificationDispatchServiceImpl implements NotificationDispatchServ
                 users.forEach(uid -> items.add(notificationMapper.toUserNotification(uid, e, now)));
             }
         });
-        return items.isEmpty() ? 0 : userNotificationRepository.upsertAll(items);
+        if (items.isEmpty()) {
+            return 0;
+        }
+        List<UserNotification> created = userNotificationRepository.upsertAll(items);
+        Map<String, NotificationEvent> byId = new HashMap<>();
+        saved.values().forEach(e -> byId.put(e.getId(), e));
+        pushService.pushCreated(created, byId);
+        return created.size();
     }
 
     private NotificationEvent advisoryEvent(NotificationType type, String code, Advisory a, String key, Instant now) {

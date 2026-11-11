@@ -64,6 +64,12 @@ public final class StubServer {
     public volatile Map<String, String> lastGdacsQuery = Map.of();
     /** true: GDACS trả 204 (không có sự kiện nào). */
     public volatile boolean gdacsEmpty = false;
+    /** Google OAuth2 (đổi JWT lấy access token): số lần gọi và form gần nhất. */
+    public final AtomicInteger oauthCalls = new AtomicInteger();
+    public volatile Map<String, String> lastOauthForm = Map.of();
+    /** FCM messages:send: body + header Authorization của từng request; token bắt đầu "bad-" -> 404 UNREGISTERED. */
+    public final java.util.List<String> fcmBodies = new java.util.concurrent.CopyOnWriteArrayList<>();
+    public final java.util.List<String> fcmAuthorizations = new java.util.concurrent.CopyOnWriteArrayList<>();
     private final HttpServer server;
 
     private StubServer(HttpServer server) {
@@ -86,6 +92,8 @@ public final class StubServer {
             server.createContext("/gdacs/track/", stub::gdacsTrack);
             server.createContext("/ofm/styles/positron", ex -> send(ex, 200, resource("/stub/style-light.json")));
             server.createContext("/ofm/styles/dark", ex -> send(ex, 503, "{\"error\":\"down\"}"));
+            server.createContext("/oauth2/token", stub::oauthToken);
+            server.createContext("/fcm/", stub::fcmSend);
             server.start();
             return stub;
         } catch (IOException e) {
@@ -392,6 +400,26 @@ public final class StubServer {
             }
         }
         return false;
+    }
+
+    // ------------------------------------------------------------------ Google OAuth2 / FCM
+
+    private void oauthToken(HttpExchange ex) throws IOException {
+        oauthCalls.incrementAndGet();
+        lastOauthForm = Map.copyOf(parseQuery(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
+        send(ex, 200, "{\"access_token\":\"stub-access-token\",\"expires_in\":3600,\"token_type\":\"Bearer\"}");
+    }
+
+    private void fcmSend(HttpExchange ex) throws IOException {
+        String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+        fcmBodies.add(body);
+        fcmAuthorizations.add(String.valueOf(ex.getRequestHeaders().getFirst("Authorization")));
+        if (body.contains("\"token\":\"bad-")) {
+            send(ex, 404, "{\"error\":{\"code\":404,\"message\":\"Requested entity was not found.\",\"status\":\"NOT_FOUND\","
+                    + "\"details\":[{\"@type\":\"type.googleapis.com/google.firebase.fcm.v1.FcmError\",\"errorCode\":\"UNREGISTERED\"}]}}");
+            return;
+        }
+        send(ex, 200, "{\"name\":\"projects/wt-test/messages/1\"}");
     }
 
     // ------------------------------------------------------------------ tiện ích

@@ -410,6 +410,23 @@ app:
       link-max-length: 500
       default-expires-in-hours: 72
       max-expires-in-hours: 720
+    # Thông báo đẩy tới điện thoại (Firebase Cloud Messaging). Chỉ gửi khi có file khóa service account (FIREBASE_CREDENTIALS_FILE,
+    # không commit); không có thì API đăng ký thiết bị vẫn chạy, chỉ không gửi.
+    push:
+      enabled: ${PUSH_ENABLED:true}
+      credentials-file: ${FIREBASE_CREDENTIALS_FILE:}
+      # Trống: lấy project_id trong file khóa.
+      project-id: ${FIREBASE_PROJECT_ID:}
+      send-url: https://fcm.googleapis.com/v1/projects/{projectId}/messages:send
+      # Kênh thông báo Android do app tạo; trống: kênh mặc định của Firebase.
+      android-channel-id: ${FCM_ANDROID_CHANNEL_ID:}
+      connect-timeout: 3s
+      timeout: 10s
+      # Thiết bị không mở app (không đăng ký lại) quá khoảng này thì bị xóa.
+      device-ttl: 60d
+      max-devices-per-user: 10
+      threads: 2
+      queue-capacity: 1000
     # Cài đặt mặc định của người dùng chưa lưu.
     defaults:
       enabled: true

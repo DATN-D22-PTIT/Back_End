@@ -17,9 +17,9 @@ public interface UserNotificationRepositoryCustom {
 
     /**
      * Một lượt bulk upsert theo (userId, eventId): chưa có thì thêm (chưa đọc, chưa xóa), đã có thì giữ trạng thái đọc / xóa, chỉ
-     * kéo dài expiresAt ($max). Trả số bản ghi thêm mới.
+     * kéo dài expiresAt ($max). Trả các thông báo THÊM MỚI (để đẩy tới thiết bị đúng một lần).
      */
-    int upsertAll(Collection<UserNotification> notifications);
+    List<UserNotification> upsertAll(Collection<UserNotification> notifications);
 
     /** Trang thông báo (chưa xóa) của người dùng, mới nhất trước (eventCreatedAt rồi _id giảm dần); type null = mọi loại. */
     List<UserNotification> findPage(String userId, boolean unreadOnly, NotificationType type, long skip, int limit);

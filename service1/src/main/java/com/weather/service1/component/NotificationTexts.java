@@ -63,6 +63,16 @@ public class NotificationTexts {
         return inDefaultLocale(() -> content(messageKey, params));
     }
 
+    /** Tiêu đề bằng ngôn ngữ {@code locale} (thông báo đẩy theo ngôn ngữ của thiết bị; null = mặc định). */
+    public String title(String messageKey, List<Object> params, Locale locale) {
+        return inLocale(locale, () -> title(messageKey, params));
+    }
+
+    /** Nội dung bằng ngôn ngữ {@code locale} (null = mặc định). */
+    public String content(String messageKey, List<Object> params, Locale locale) {
+        return inLocale(locale, () -> content(messageKey, params));
+    }
+
     private String render(String key, List<Object> params) {
         return messages.get(key, resolve(params));
     }
@@ -84,9 +94,13 @@ public class NotificationTexts {
     }
 
     private String inDefaultLocale(Supplier<String> render) {
+        return inLocale(defaultLocale, render);
+    }
+
+    private String inLocale(Locale locale, Supplier<String> render) {
         LocaleContext previous = LocaleContextHolder.getLocaleContext();
         try {
-            LocaleContextHolder.setLocale(defaultLocale);
+            LocaleContextHolder.setLocale(locale == null ? defaultLocale : locale);
             return render.get();
         } finally {
             LocaleContextHolder.setLocaleContext(previous);

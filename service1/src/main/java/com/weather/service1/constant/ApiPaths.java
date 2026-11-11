@@ -41,6 +41,9 @@ public final class ApiPaths {
     public static final String NOTIFICATIONS_READ_ALL = "/read-all";
     public static final String NOTIFICATIONS_ITEM = "/{id}";
     public static final String NOTIFICATIONS_SETTINGS = "/settings";
+    /** Thiết bị nhận thông báo đẩy (app mobile): POST đăng ký / làm mới, DELETE /devices/{token} bỏ (trước khi đăng xuất). */
+    public static final String NOTIFICATIONS_DEVICES = "/devices";
+    public static final String NOTIFICATIONS_DEVICE = "/devices/{token}";
     /** Thông báo hệ thống (chỉ ADMIN): gửi / danh sách đã gửi. */
     public static final String NOTIFICATIONS_BROADCAST = "/broadcast";
     public static final String NOTIFICATIONS_BROADCASTS = "/broadcasts";

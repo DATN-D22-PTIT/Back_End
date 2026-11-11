@@ -13,6 +13,7 @@ import com.weather.service1.model.NotificationEvent;
 import com.weather.service1.model.NotificationType;
 import com.weather.service1.repository.NotificationEventRepository;
 import com.weather.service1.service.NotificationBroadcastService;
+import com.weather.service1.service.PushNotificationService;
 import com.weather.service1.util.CurrentUserUtils;
 import com.weather.service1.util.PagingUtils;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +32,8 @@ import java.util.regex.Pattern;
 
 /**
  * Thông báo hệ thống của quản trị viên: một sự kiện SYSTEM / audience ALL (insert, dedupeKey "SYSTEM:&lt;uuid&gt;", nội dung nguyên
- * văn, không messageKey); người dùng nhận lười khi lấy danh sách / đếm (NotificationServiceImpl).
+ * văn, không messageKey); người dùng nhận lười khi lấy danh sách / đếm (NotificationServiceImpl), thiết bị đã đăng ký nhận thông
+ * báo đẩy ngay (PushNotificationService#pushBroadcast).
  */
 @Slf4j
 @Service
@@ -44,6 +46,7 @@ public class NotificationBroadcastServiceImpl implements NotificationBroadcastSe
 
     private final NotificationEventRepository eventRepository;
     private final NotificationMapper notificationMapper;
+    private final PushNotificationService pushService;
     private final AppProperties props;
 
     @Override
@@ -81,6 +84,7 @@ public class NotificationBroadcastServiceImpl implements NotificationBroadcastSe
                 .expiresAt(now.plus(Duration.ofHours(hours)))
                 .build());
         log.info("Quản trị viên {} gửi thông báo hệ thống {} ({}, hết hạn sau {} giờ)", uid, saved.getId(), saved.getSeverity(), hours);
+        pushService.pushBroadcast(saved);
         return notificationMapper.toBroadcast(saved);
     }
 

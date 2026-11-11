@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * Tạo collection time-series weather_grid_data và index của weather_db mà service1 dùng (idempotent), gồm cả các collection
  * dự báo lưới / biển / bão / lũ (weather_grid_forecast, marine_forecasts, tropical_cyclones, river_stations, river_discharge) và
- * thông báo (notification_events, user_notifications, notification_settings); validator $jsonSchema của chúng chỉ do script
+ * thông báo (notification_events, user_notifications, notification_settings, user_devices); validator $jsonSchema của chúng chỉ do script
  * database/mongodb/02_init_weather_db.js đặt.
  * Đây là nguồn chuẩn về index của service1 ({@code spring.data.mongodb.auto-index-creation=false}, model không khai báo
  * {@code @Indexed}); tên index phải khớp với script mongosh database/mongodb/02_init_weather_db.js.
@@ -108,6 +108,11 @@ public class MongoIndexInitializer {
                 new IndexOptions().name("ix_user_notifications_list"));
         ensureIndex(MongoCollections.USER_NOTIFICATIONS, new Document("expiresAt", 1),
                 new IndexOptions().name("ttl_user_notifications_expires").expireAfter(0L, TimeUnit.SECONDS));
+        ensureIndex(MongoCollections.USER_DEVICES, new Document("token", 1), new IndexOptions().name("ux_devices_token").unique(true));
+        ensureIndex(MongoCollections.USER_DEVICES, new Document("userId", 1).append("lastSeenAt", -1),
+                new IndexOptions().name("ix_devices_user"));
+        ensureIndex(MongoCollections.USER_DEVICES, new Document("lastSeenAt", 1),
+                ttl("ttl_devices_last_seen", props.getNotification().getPush().getDeviceTtl()));
         ensureIndex(MongoCollections.NOTIFICATION_SETTINGS, new Document("userId", 1).append("notificationType", 1)
                 .append("channel", 1).append("regionCode", 1), new IndexOptions().name("ux_notify_setting").unique(true));
         // hourly_forecasts / daily_forecasts thuộc service2 (service2 tạo index), service1 không ghi.

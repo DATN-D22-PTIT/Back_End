@@ -816,6 +816,34 @@ public class AppProperties {
         private int maxPageSize = 100;
         private BroadcastProps broadcast = new BroadcastProps();
         private NotificationDefaults defaults = new NotificationDefaults();
+        private PushProps push = new PushProps();
+    }
+
+    /**
+     * Thông báo đẩy tới điện thoại (Firebase Cloud Messaging HTTP v1). Chỉ gửi khi enabled = true VÀ credentials-file trỏ tới
+     * file khóa service account của dự án Firebase (biến môi trường FIREBASE_CREDENTIALS_FILE, không commit). Không có thì API
+     * đăng ký thiết bị vẫn chạy, chỉ không gửi.
+     */
+    @Data
+    public static class PushProps {
+        private boolean enabled = true;
+        /** Đường dẫn file JSON khóa service account (Firebase console → Project settings → Service accounts). */
+        private String credentialsFile = "";
+        /** Trống: lấy project_id trong file khóa. */
+        private String projectId = "";
+        /** Endpoint gửi, {projectId} được thay. */
+        private String sendUrl = "https://fcm.googleapis.com/v1/projects/{projectId}/messages:send";
+        /** Kênh thông báo Android (app phải tạo kênh này); trống: kênh mặc định của Firebase. */
+        private String androidChannelId = "";
+        private Duration connectTimeout = Duration.ofSeconds(3);
+        private Duration timeout = Duration.ofSeconds(10);
+        /** Thiết bị không đăng ký lại (mở app) trong khoảng này thì bị xóa (TTL user_devices theo lastSeenAt). */
+        private Duration deviceTtl = Duration.ofDays(60);
+        /** Số thiết bị giữ mỗi người dùng (đăng ký thêm thì bỏ thiết bị lâu không dùng nhất). */
+        private int maxDevicesPerUser = 10;
+        /** Luồng gửi nền (không chặn job sinh thông báo / API broadcast). */
+        private int threads = 2;
+        private int queueCapacity = 1000;
     }
 
     /** Giới hạn thông báo hệ thống do quản trị viên gửi (POST /api/v1/notifications/broadcast). */

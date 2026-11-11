@@ -39,6 +39,10 @@ build/
 .env
 .env.*
 !.env.example
+# File khóa service account Firebase / Google (thông báo đẩy): chỉ trỏ tới bằng FIREBASE_CREDENTIALS_FILE, không commit.
+*firebase-adminsdk*.json
+firebase-credentials*.json
+service-account*.json
 
 ### Others ###
 *.log
