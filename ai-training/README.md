@@ -25,7 +25,7 @@ Open-Meteo, **không dùng AI**. Model AI **chỉ** phục vụ trang **Mô ph�
 | Trạng thái `x_t` (7 biến bề mặt) | `t2m` nhiệt độ 2 m, `d2m` điểm sương 2 m (°C); `u10`, `v10` gió 10 m (m/s); `msl` khí áp mực biển (hPa); `tp` mưa (mm/h, trung bình 6 h); `tcc` mây tổng (%) |
 | Tùy chọn tầng cao | `z`, `t`, `u`, `v`, `q` ở 850 / 500 hPa |
 | Biến tĩnh `s` | mặt nạ đất / biển, độ cao địa hình |
-| Dữ liệu huấn luyện | ERA5 (tái phân tích của ECMWF, Copernicus CDS) |
+| Dữ liệu huấn luyện | ERA5 (tái phân tích của ECMWF; tải từ Copernicus CDS hoặc bản sao công khai ARCO-ERA5 trên Google Cloud) |
 
 6 chỉ số của API / giao diện được suy ra từ trạng thái: `temp` ← `t2m`; `humidity` ← `t2m` + `d2m`; `windSpeed` ←
 `u10`, `v10`; `pressure` ← `msl`; `precipitation` ← `tp`; `cloudCover` ← `tcc`.
@@ -171,7 +171,7 @@ nhất của model thắng để export.
 | Đường dẫn | Nội dung |
 |---|---|
 | `configs/` | `era5_vn.yaml` (cấu hình gốc), `unet.yaml`, `unet_attn.yaml`, `swin_unet.yaml`, `convlstm.yaml` (4 model thi đấu), `unet_narrow.yaml` (thí nghiệm vùng hẹp), `smoke.yaml` (thử nhanh trên dữ liệu tổng hợp) |
-| `training/data/` | `download_era5.py`, `preprocess_era5.py`, `backfill_openmeteo_archive.py`, `export_mongo.py`, `provinces.py` |
+| `training/data/` | `download_era5.py` (CDS), `download_arco.py` (ARCO-ERA5, không cần tài khoản), `preprocess_era5.py`, `backfill_openmeteo_archive.py`, `export_mongo.py`, `provinces.py` |
 | `training/datasets/` | `gridded.py` (kho lưới 6 h dạng memmap), `stations.py` (dữ liệu theo tỉnh), `synthetic.py` |
 | `training/` | `train.py`, `rollout.py` (đánh giá cuộn), `sweep.py` (dò thông số Optuna), `benchmark.py` (đợt so sánh + báo cáo chọn model), `export.py` (xuất artifact), `register_model.py` (đăng ký DRAFT), `common.py` |
 | `notebooks/` | `train_colab.ipynb`: các bước mục 4 cho Colab / Kaggle |
@@ -216,6 +216,19 @@ levels" (+ "pressure levels" nếu dùng), tạo `~/.cdsapirc`:
 ```
 Ước lượng (141×161 ô): dữ liệu thô vài chục GB cho 15 năm (Drive đủ chỗ); hàng đợi CDS có thể mất vài phút tới vài giờ
 mỗi request — chạy lại được, tháng đã tải thì bỏ qua.
+
+**Phương án dự phòng – không cần tài khoản CDS: ARCO-ERA5** (cùng dữ liệu ERA5 0,25° theo giờ, Google để công khai ở
+`gs://gcp-public-data-arco-era5`, đọc ẩn danh, có tới 06/2026). `download_arco` ghi ra **đúng bố cục và tên biến** của
+`download_era5` nên bước 3 trở đi giữ nguyên:
+```bash
+!python -m training.data.download_arco --years 2018-2023 --out-dir /content/drive/MyDrive/wt/era5_raw --static
+!python -m training.data.download_arco --years 2018-2023 --pressure-levels 850,500 --out-dir /content/drive/MyDrive/wt/era5_raw
+#   --dry-run: in dung lượng phải đọc ước tính ; --workers: số luồng đọc song song (mặc định 8)
+```
+Kho ARCO chia khối **toàn cầu, mỗi giờ một khối** nên lấy vùng nhỏ vẫn phải đọc nguyên khối: bề mặt ~4 GB phải đọc / tháng
+(chỉ lấy mốc 00/06/12/18 UTC, riêng mưa lấy đủ 24 giờ để tính trung bình 6 giờ); tầng cao gộp 37 mực trong một khối
+(~150 MB) nên ~60 GB / tháng. Chạy trên Colab / Kaggle (mạng Google nhanh); ở mạng gia đình đo được ~40 s / ngày bề mặt và
+~4 phút / khối tầng cao — không thực tế cho tầng cao.
 
 **Bước 3 – tiền xử lý** thành kho 6 giờ (float32, lưới 141×161: ≈ 0,93 GB/năm cho 7 biến bề mặt; thêm tầng 850 / 500 hPa
 ≈ 2,26 GB/năm → khoảng 34 GB cho 15 năm):
