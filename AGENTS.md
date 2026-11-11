@@ -117,7 +117,7 @@ Module dùng chung: `commons` (ApiResponse, AppException, i18n), `security-commo
 | M6 Tài khoản | ✅ | Hồ sơ, đổi mật khẩu, vai trò (admin), tùy chọn lưu theo tài khoản, thông báo, lịch sử hoạt động (của mình + toàn hệ thống cho admin) |
 | SSO Google | ✅ | Web: chuyển hướng OAuth2. Mobile: `POST /api/v1/auth/oauth2/google/token {idToken}` (authen-service/README.md) |
 
-Kiểm thử: backend **379 test** (gateway 12, authen 33, hazelcast 10, service1 187, service2 112, simulation 25), pytest
+Kiểm thử: backend **384 test** (gateway 12, authen 33, hazelcast 10, service1 192, service2 112, simulation 25), pytest
 ai-engine 36 + ai-training 19 (chạy `..\ai-engine\.venv\Scripts\python -m pytest` trong `ai-training/`), FE build OK (FE không
 có unit test). Commit mới nhất đã push (2026-11-11): BE `a9c9882`, FE `c26505a`.
 
@@ -137,6 +137,8 @@ lũ mới có ở 9/23 trạm (job tính 1 trạm / 4 giờ, chỉ khi service1 
 4. **Đổi Google client secret trước khi công khai app** (secret từng lộ trong chat): Clients → *Add secret* → đặt lại
    `GOOGLE_CLIENT_SECRET` → tắt secret cũ.
 5. Quyết định xóa hay giữ `src/mocks/weatherData.js` bên FE (không còn chỗ nào dùng).
+6. Thông báo đẩy: tạo dự án Firebase, tải khóa service account (lưu ngoài repo), `setx FIREBASE_CREDENTIALS_FILE <đường dẫn>`,
+   khởi động lại service1; chạy lại `02_init_weather_db.js` để có validator `user_devices` (README gốc mục "App mobile").
 
 **B. Huấn luyện và ghép model AI (việc chính tiếp theo)** – mọi thứ ở `ai-training/README.md` (mục 1: bài toán mô phỏng /
 dự báo, luồng mô phỏng, thuật toán, đánh giá; mục 4: các bước; notebook `ai-training/notebooks/train_colab.ipynb`):
@@ -159,7 +161,10 @@ Cloud; app iOS → đặt `GOOGLE_ALLOWED_AUDIENCES=<web>,<ios>`. Bắt **403 = 
 `code`. Nếu Đạt mở PR, review theo mục 1. Lịch sử cho app: tra cứu `GET/POST/DELETE /api/v1/locations/recent`, hoạt động
 `GET /api/v1/auth/me/audit-logs`, thông báo `GET /api/v1/notifications`, **thời tiết đã qua** (thêm 11/11, công khai)
 `GET /api/v1/forecast/history/hourly|daily?locationId&from&to` – cùng định dạng `/forecast/hourly|daily` (service2 README 13.5).
-Chưa có: đăng ký device token / push (FCM) – kênh PUSH mới giữ chỗ, cần dự án Firebase, hỏi người dùng trước.
+**Thông báo đẩy FCM (thêm 11/11)**: app đăng ký `POST /api/v1/notifications/devices {token, platform, locale}`, bỏ
+`DELETE /devices/{token}` trước khi đăng xuất; service1 đẩy mọi thông báo mới + broadcast (`PushNotificationService`,
+`FcmClient` HTTP v1, ký JWT bằng jjwt, không dùng SDK Firebase), collection `user_devices`. Tổng hợp mọi endpoint cho app +
+các bước Firebase: README gốc mục **"App mobile"**. Chưa gửi được tới khi người dùng đặt `FIREBASE_CREDENTIALS_FILE` (mục 5A).
 
 **D. Tồn đọng kỹ thuật (chỉ làm khi được yêu cầu):**
 - Code trùng giữa service1 / service2 (JobLockManager, BulkWriteSupport, GeoCache, HazelcastClientConfig, MongoConfig,

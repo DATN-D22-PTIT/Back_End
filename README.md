@@ -321,7 +321,8 @@ broadcast không phải ADMIN → 401 `error.forbidden`. Người dùng chỉ đ
 liệu của service1 (`user_preferences`, `user_location_contexts`), không gọi authen-service.
 
 Lớp: `NotificationController` → `NotificationService` (đọc / đánh dấu / xóa, nhận lười thông báo hệ thống),
-`NotificationSettingsService`, `NotificationBroadcastService`, `NotificationDispatchService` (sinh thông báo) (+ `impl/`);
+`NotificationSettingsService`, `NotificationBroadcastService`, `NotificationDispatchService` (sinh thông báo),
+`DeviceService` (thiết bị nhận thông báo đẩy), `PushNotificationService` (đẩy qua FCM, client `FcmClient`) (+ `impl/`);
 model `NotificationEvent`, `UserNotification`, `NotificationSetting` (@Document), `NotificationPreference` (nhúng
 `user_preferences.notifications`), `NotificationSettings`, `QuietHours`, `DailyOutlook`, enum `NotificationType`,
 `NotificationScope`, `NotificationAudience`, `NotificationChannel`; `NotificationEventRepository` / `UserNotificationRepository`
@@ -370,6 +371,19 @@ constant `UserHeaders`.
 | `PUT /api/v1/notifications/settings` | Cùng body; loại không gửi giữ giá trị hiện tại; lỗi: 400 `error.validation` (thiếu trường, `scope` / `minLevel` / giờ sai), `notification.settings.type.invalid`, `notification.settings.quietHours.invalid` (bật mà `start` = `end`), `notification.settings.defaultRegion.invalid` (không phải mã tỉnh; null / rỗng = bỏ chọn); trả như GET |
 | `POST /api/v1/notifications/broadcast` | Chỉ ADMIN. Body `{ title, content, severity, link?, expiresInHours? }` → `{ id, createdAt }` (code `notification.broadcast.sent`); `link` là đường dẫn FE bắt đầu bằng `/`; lỗi `notification.broadcast.*` |
 | `GET /api/v1/notifications/broadcasts?page=&size=` | Chỉ ADMIN. `{ items: [{ id, title, content, severity, link, createdAt, expiresAt, createdBy }], page, size, total }` |
+| `POST /api/v1/notifications/devices` | App mobile đăng ký nhận thông báo đẩy. Body `{ token, platform: ANDROID\|IOS\|WEB, locale?: vi\|en, appVersion? }` (token = FCM registration token) → `{ platform, locale, appVersion, registeredAt, lastSeenAt, pushAvailable }` (`pushAvailable` false = máy chủ chưa cấu hình Firebase). Gọi sau khi đăng nhập và mỗi lần mở app / khi token đổi; token đang thuộc người khác thì chuyển sang người này; giữ tối đa 10 thiết bị / người |
+| `DELETE /api/v1/notifications/devices/{token}` | Bỏ thiết bị (gọi **trước** khi đăng xuất); không có / của người khác vẫn 200 `notification.device.unregistered` |
+
+**Thông báo đẩy (FCM)**: mỗi thông báo **mới** tạo cho người dùng (sau khi đã qua cài đặt / giờ yên lặng ở trên) và mỗi thông báo
+hệ thống (người bật `SYSTEM`, ngoài giờ yên lặng trừ DANGER) được đẩy tới mọi thiết bị của người đó (`PushNotificationService`,
+chạy nền, không chặn job / API). Nội dung dịch theo `locale` của thiết bị; `data` = `{ eventId, type, severity, link, regionCode }`
+(app mở đúng màn hình; `eventId` dùng cho `POST /{id}/read`); WARNING / DANGER gửi ưu tiên cao. FCM báo token không còn hợp lệ
+(gỡ app, `UNREGISTERED`, sai dự án) thì xóa thiết bị. Collection `user_devices` (token unique, TTL 60 ngày theo `lastSeenAt`).
+Client `FcmClient` gọi FCM HTTP v1 bằng khóa service account (ký JWT RS256 lấy access token của Google, không thêm SDK Firebase).
+Cấu hình: biến môi trường `FIREBASE_CREDENTIALS_FILE` = đường dẫn file JSON khóa service account (Firebase console → Project
+settings → Service accounts → *Generate new private key*; **không commit**), `FIREBASE_PROJECT_ID` (trống = lấy trong file),
+`FCM_ANDROID_CHANNEL_ID` (tùy chọn), `PUSH_ENABLED`; tham số `app.notification.push.*` (`device-ttl` 60d, `max-devices-per-user` 10,
+`threads` 2, `queue-capacity` 1000, `timeout` 10s). Thiếu file khóa: đăng ký thiết bị vẫn chạy, chỉ không gửi.
 
 Tham số (`AppProperties.NotificationProps`, cả hai bản `application.yml`, mặc định trong ngoặc): `app.notification.dispatch-enabled`
 (true), `daily-summary-cron` (`0 30 6 * * *`), `daily-summary-slot` (24h), `retention` (7d), `advisory-lead` (48h), `rain-lead`
@@ -499,6 +513,36 @@ lại `AppException.unauthorized(...)` (401); commons không còn factory `forbi
   lại một lần như khách (trang public vẫn chạy). 401 `error.forbidden` (không đủ quyền) không làm mới token; 401
   `auth.account.locked` đăng xuất.
 
+## App mobile (dùng chung API với web)
+
+Gọi qua api-gateway `http://<máy chủ>:8080`, mọi đường dẫn `/api/v1/**`, header `Accept-Language: vi | en`, `Authorization:
+Bearer <accessToken>` khi đã đăng nhập. Phản hồi bọc `{ success, code, message, data }`; lỗi kiểm tra dữ liệu: 400
+`error.validation` (chi tiết ở `errors`). **403 = access token hết hạn** → `POST /api/v1/auth/refresh` rồi gọi lại; 401 xem `code`
+(mục "Mã lỗi xác thực" ở trên).
+
+| Màn hình | Endpoint |
+|---|---|
+| Đăng nhập | Google: `POST /api/v1/auth/oauth2/google/token { idToken }` ([`authen-service/README.md`](authen-service/README.md)); mật khẩu `POST /api/v1/auth/login`; OTP `POST /api/v1/auth/otp/send`, `/otp/verify`; `POST /api/v1/auth/refresh { refreshToken }`; `POST /api/v1/auth/logout { refreshToken }` |
+| Tài khoản | `GET` / `PUT /api/v1/auth/me`, `POST /api/v1/auth/change-password`, lịch sử hoạt động `GET /api/v1/auth/me/audit-logs` |
+| Vị trí | `GET /api/v1/locations/resolve?lat=&lon=`, `/locations/search?q=`, `/locations/{id}`; tra cứu gần đây `GET` / `POST /api/v1/locations/recent`, `DELETE /locations/recent/{locationId}` |
+| Dự báo | `GET /api/v1/forecast/hourly?locationId=&hours=`, `/forecast/daily?locationId=&days=7\|10`, `/forecast/compare-yesterday?locationId=` |
+| Lịch sử thời tiết | `GET /api/v1/forecast/history/hourly\|daily?locationId=&from=&to=` (cùng định dạng dự báo; [`service2/README.md`](service2/README.md) 13.5) |
+| Bản đồ | `GET /api/v1/map/config`, `/map/weather` (+ `/grid`, `/times`), `/map/advisories` (+ `/{regionCode}`), `/map/air-quality/{regionCode}`, `/map/marine`, `/map/storms`, `/map/floods`, `/map/boundaries/provinces` |
+| Yêu thích, tùy chọn | `GET` / `PUT /api/v1/geo/favorites`, `PUT /api/v1/geo/favorites/commute`, `GET` / `PUT /api/v1/preferences` |
+| Thông báo | `GET /api/v1/notifications`, `/unread-count`, `POST /{id}/read`, `/read-all`, `DELETE /{id}`, `GET` / `PUT /settings`; thiết bị nhận thông báo đẩy `POST /api/v1/notifications/devices`, `DELETE /devices/{token}` (mục "service1: thông báo") |
+
+**Thông báo đẩy (Firebase Cloud Messaging)** – các bước:
+1. Firebase console: tạo dự án (có thể gắn vào dự án Google Cloud đang dùng cho đăng nhập Google), thêm app Android (package) /
+   iOS (bundle ID + khóa APNs) → `google-services.json` / `GoogleService-Info.plist` cho app.
+2. Máy chủ: *Project settings → Service accounts → Generate new private key* → lưu file ngoài repo, đặt
+   `FIREBASE_CREDENTIALS_FILE=<đường dẫn>` rồi khởi động lại service1 (log `Thông báo đẩy FCM: dự án ...`).
+3. App: xin quyền thông báo (Android 13+ `POST_NOTIFICATIONS`, iOS), lấy token (`FirebaseMessaging.getToken()`), gọi
+   `POST /api/v1/notifications/devices { token, platform, locale }` sau khi đăng nhập, mỗi lần mở app và trong `onNewToken`;
+   **trước khi đăng xuất** gọi `DELETE /api/v1/notifications/devices/{token}`. Response `pushAvailable = false` nghĩa là máy chủ
+   chưa làm bước 2.
+4. Nhận: app ở nền thì hệ thống tự hiện `notification`; bấm vào / app đang mở thì đọc `data` (`eventId`, `type`, `severity`,
+   `link`, `regionCode`) để mở màn hình (vd. dự báo của `regionCode`) và gọi `POST /api/v1/notifications/{eventId}/read`.
+
 ## Đa ngôn ngữ (i18n)
 
 - Không viết message trực tiếp trong code. Message nằm trong `i18n/messages.properties` (tiếng Việt, mặc định) và
@@ -533,6 +577,7 @@ lại `AppException.unauthorized(...)` (401); commons không còn factory `forbi
 | `CORS_ALLOWED_ORIGIN_PATTERNS` | api-gateway | Origin được gọi API (mẫu, hỗ trợ cổng `[*]`) |
 | `JWT_SECRET` | authen-service, api-gateway, service1, service2, hazelcast-service, simulation-service | Khóa ký JWT (tối thiểu 32 byte), giống nhau ở mọi service: authen-service ký, các service còn lại kiểm tra |
 | `AI_ENGINE_URL`, `AI_ENGINE_API_KEY` | simulation-service (ai-engine đọc `AI_ENGINE_API_KEY`) | Địa chỉ ai-engine (mặc định `http://localhost:8090`); khóa API tùy chọn (để trống = tắt) |
+| `FIREBASE_CREDENTIALS_FILE`, `FIREBASE_PROJECT_ID`, `FCM_ANDROID_CHANNEL_ID`, `PUSH_ENABLED` | service1 | Thông báo đẩy tới app mobile: đường dẫn file khóa service account Firebase (**không commit**; trống = không gửi), mục "App mobile" |
 | `GOOGLE_*`, `MICROSOFT_*` | authen-service | Client SSO (cách tạo và đặt: mục "Đăng nhập Google (SSO)" bên dưới); `GOOGLE_ALLOWED_AUDIENCES`: client ID được chấp nhận cho đăng nhập Google từ app mobile (trống = client Web) |
 | `SMS_PROVIDER`, `TWILIO_*` | authen-service | Gửi OTP (`console` / `twilio`) |
 | `HZ_CLUSTER_NAME`, `HZ_MEMBERS`, `HZ_PORT` | hazelcast-service (member), service1 (client) | Cụm Hazelcast |
