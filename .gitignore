@@ -45,6 +45,7 @@ firebase-credentials*.json
 service-account*.json
 
 ### Others ###
+logs/
 *.log
 *.sql
 # Script tạo database của dự án thì cần commit
