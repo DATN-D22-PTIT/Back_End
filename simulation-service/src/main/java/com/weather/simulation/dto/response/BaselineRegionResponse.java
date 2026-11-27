@@ -8,6 +8,6 @@ public record BaselineRegionResponse(String regionCode, String regionName, List<
 
     /** source: FORECAST | FORECAST_ARCHIVE | OBSERVED | null (không có số liệu, mọi chỉ số null). */
     public record Hour(Instant time, String source, Double temp, Double humidity, Double precipitation, Double windSpeed,
-                       Double pressure, Double cloudCover) {
+                       Double windDirection, Double pressure, Double cloudCover) {
     }
 }

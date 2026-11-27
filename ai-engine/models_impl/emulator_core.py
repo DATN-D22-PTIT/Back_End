@@ -375,19 +375,21 @@ def spread_point_values(grid_lat: np.ndarray, grid_lon: np.ndarray, lat: np.ndar
 # ----------------------------------------------------------------------------- chỉ số <-> biến
 
 def metrics_from_state(state: Mapping[str, np.ndarray]) -> dict[str, np.ndarray]:
-    """6 chỉ số service2 từ state vật lý (mỗi biến một mảng cùng shape)."""
+    """6 chỉ số service2 + hướng gió (độ khí tượng 0..360) từ state vật lý (mỗi biến một mảng cùng shape)."""
+    u, v = state["u10"], state["v10"]
     return {
         "temp": state["t2m"],
         "humidity": relative_humidity(state["t2m"], state["d2m"]),
         "precipitation": np.maximum(state["tp"], 0.0),
-        "windSpeed": np.hypot(state["u10"], state["v10"]),
+        "windSpeed": np.hypot(u, v),
+        "windDirection": np.mod(np.degrees(np.arctan2(-u, -v)), 360.0),
         "pressure": state["msl"],
         "cloudCover": np.clip(state["tcc"], 0.0, 100.0),
     }
 
 
 def observations_to_state(metrics: Mapping[str, np.ndarray], background: Mapping[str, np.ndarray]) -> dict[str, np.ndarray]:
-    """Đổi quan trắc chỉ số tại các điểm sang biến state (NaN = thiếu). Gió chỉ có tốc độ: giữ hướng của nền."""
+    """Đổi quan trắc chỉ số tại các điểm sang biến state (NaN = thiếu). Thiếu hướng gió thì giữ hướng của nền."""
     nan = np.full_like(background["t2m"], np.nan)
     temp = metrics.get("temp", nan)
     hum = metrics.get("humidity", nan)
@@ -400,12 +402,17 @@ def observations_to_state(metrics: Mapping[str, np.ndarray], background: Mapping
         "tcc": metrics.get("cloudCover", nan),
     }
     speed = metrics.get("windSpeed", nan)
+    wdir = metrics.get("windDirection", nan)
     bg_u, bg_v = background["u10"], background["v10"]
     bg_speed = np.hypot(bg_u, bg_v)
     calm = bg_speed < 0.1
     ratio = np.where(calm, 0.0, speed / np.maximum(bg_speed, 0.1))
-    out["u10"] = np.where(calm, speed / math.sqrt(2.0), bg_u * ratio)
-    out["v10"] = np.where(calm, speed / math.sqrt(2.0), bg_v * ratio)
+    bg_u_scaled = np.where(calm, speed / math.sqrt(2.0), bg_u * ratio)
+    bg_v_scaled = np.where(calm, speed / math.sqrt(2.0), bg_v * ratio)
+    has_dir = np.isfinite(speed) & np.isfinite(wdir)
+    rad = np.radians(np.where(has_dir, wdir, 0.0))
+    out["u10"] = np.where(has_dir, -speed * np.sin(rad), bg_u_scaled)
+    out["v10"] = np.where(has_dir, -speed * np.cos(rad), bg_v_scaled)
     return out
 
 

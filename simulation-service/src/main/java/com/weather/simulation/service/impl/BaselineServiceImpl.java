@@ -140,6 +140,7 @@ public class BaselineServiceImpl implements BaselineService {
     private static MetricValues fromArchive(ForecastArchive a, Instant t) {
         return new MetricValues(a.valueAt(MetricKeys.TEMP, t), a.valueAt(MetricKeys.HUMIDITY, t),
                 a.valueAt(MetricKeys.PRECIPITATION, t), a.valueAt(MetricKeys.WIND_SPEED, t),
-                a.valueAt(MetricKeys.PRESSURE, t), a.valueAt(MetricKeys.CLOUD_COVER, t));
+                a.valueAt(MetricKeys.WIND_DIRECTION, t), a.valueAt(MetricKeys.PRESSURE, t),
+                a.valueAt(MetricKeys.CLOUD_COVER, t));
     }
 }

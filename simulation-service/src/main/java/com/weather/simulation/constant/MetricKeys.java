@@ -12,6 +12,7 @@ public final class MetricKeys {
     public static final String HUMIDITY = "humidity";
     public static final String PRECIPITATION = "precipitation";
     public static final String WIND_SPEED = "windSpeed";
+    public static final String WIND_DIRECTION = "windDirection";
     public static final String PRESSURE = "pressure";
     public static final String CLOUD_COVER = "cloudCover";
 

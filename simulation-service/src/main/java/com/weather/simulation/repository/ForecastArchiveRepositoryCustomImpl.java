@@ -27,6 +27,7 @@ public class ForecastArchiveRepositoryCustomImpl implements ForecastArchiveRepos
                 .with(Sort.by(Sort.Order.desc("issuedAt")));
         q.fields().include("regionCode").include("issuedAt").include("startTime").include("stepHours").include("leadHours");
         MetricKeys.ALL.forEach(k -> q.fields().include("series." + k));
+        q.fields().include("series." + MetricKeys.WIND_DIRECTION);
         return mongoTemplate.find(q, ForecastArchive.class);
     }
 }

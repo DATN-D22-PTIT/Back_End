@@ -29,6 +29,7 @@ public class HourlyForecastRepositoryCustomImpl implements HourlyForecastReposit
                 .with(Sort.by(Sort.Order.asc("regionCode"), Sort.Order.asc("forecastTime"), Sort.Order.desc("issuedAt")));
         q.fields().include("regionCode").include("forecastTime").include("issuedAt");
         MetricKeys.ALL.forEach(k -> q.fields().include("metrics." + k));
+        q.fields().include("metrics." + MetricKeys.WIND_DIRECTION);
         return mongoTemplate.find(q, HourlyForecast.class);
     }
 }

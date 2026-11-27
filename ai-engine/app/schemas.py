@@ -46,13 +46,14 @@ class _Base(BaseModel):
 
 
 class HourMetrics(_Base):
-    """Bộ 6 chỉ số của một mốc giờ; thiếu số liệu = null."""
+    """Bộ 6 chỉ số của một mốc giờ (+ hướng gió tùy chọn, độ 0..360); thiếu số liệu = null."""
 
     time: datetime
     temp: Optional[float] = None
     humidity: Optional[float] = None
     precipitation: Optional[float] = None
     windSpeed: Optional[float] = None
+    windDirection: Optional[float] = None
     pressure: Optional[float] = None
     cloudCover: Optional[float] = None
 
@@ -61,7 +62,7 @@ class HourMetrics(_Base):
     def _utc(cls, value: datetime) -> datetime:
         return to_utc(value)
 
-    @field_validator(*METRIC_KEYS)
+    @field_validator(*METRIC_KEYS, "windDirection")
     @classmethod
     def _finite(cls, value: Optional[float]) -> Optional[float]:
         # NaN / vô cực (vd. model trả về) đổi thành null để JSON hợp lệ.

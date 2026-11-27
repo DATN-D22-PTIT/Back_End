@@ -199,6 +199,9 @@ class UNetEmulator(WeatherModel):
             else:
                 effect = perturbed[metric] - control[metric]
             effects[metric] = _interp_leads(model_leads, effect, leads)  # (T, N)
+        # Độ lệch góc gió (độ, [-180, 180]) để cộng vào hướng gió baseline.
+        dir_diff = (perturbed["windDirection"] - control["windDirection"] + 180.0) % 360.0 - 180.0
+        effects["windDirection"] = _interp_leads(model_leads, dir_diff, leads)
         return self._response(codes, times, series, effects)
 
     # ------------------------------------------------------------------ nội bộ
@@ -226,6 +229,7 @@ class UNetEmulator(WeatherModel):
         bg_points = sampler.sample(background)  # (C, N)
         at64 = to_datetime64([at])[0]
         observed = {m: np.array([s.value(m, at64, self.step_hours) for s in series]) for m in METRIC_KEYS}
+        observed["windDirection"] = np.array([s.wind_direction(at64) for s in series])
         obs_state = observations_to_state(observed, {v: bg_points[norm.index[v]] for v in SURFACE_VARIABLES})
         innovations = np.full(bg_points.shape, np.nan, dtype=np.float64)
         for var, values in obs_state.items():
@@ -267,6 +271,13 @@ class UNetEmulator(WeatherModel):
                         values[metric] = _finish(metric, b * float(effects[metric][i, j]))
                     else:
                         values[metric] = _finish(metric, b + float(effects[metric][i, j]))
+                b_dir = None if base is None else base.windDirection
+                if b_dir is None:
+                    values["windDirection"] = None
+                elif effects is None:
+                    values["windDirection"] = round(float(b_dir) % 360.0, 1)
+                else:
+                    values["windDirection"] = round((float(b_dir) + float(effects["windDirection"][i, j])) % 360.0, 1)
                 hours.append(HourMetrics(time=t, **values))
             results.append(RegionResult(regionCode=code, hours=hours))
         return PredictionResponse(modelVersionId="", results=results)
@@ -280,6 +291,8 @@ class _Series:
         self.times = to_datetime64([h.time for h in ordered])
         self.values = np.array([[np.nan if h.metric(m) is None else h.metric(m) for m in METRIC_KEYS]
                                 for h in ordered], dtype=np.float64).reshape(len(ordered), len(METRIC_KEYS))
+        self.wind_dirs = np.array([np.nan if h.windDirection is None else h.windDirection for h in ordered],
+                                  dtype=np.float64)
         self._by_time = {int(t.astype("datetime64[s]").astype(np.int64)): h for t, h in zip(self.times, ordered)}
 
     def at(self, t: datetime) -> Optional[HourMetrics]:
@@ -289,6 +302,18 @@ class _Series:
         col = METRIC_KEYS.index(metric)
         window = step_hours if metric == "precipitation" else 0
         return series_value(self.times, self.values[:, col], at, mean_window_hours=window)
+
+    def wind_direction(self, at: np.datetime64) -> float:
+        """Nội suy tròn theo sin/cos để không bị nhảy góc ở 0°/360°."""
+        valid = np.isfinite(self.wind_dirs)
+        if not valid.any():
+            return float("nan")
+        rad = np.radians(self.wind_dirs[valid])
+        s = series_value(self.times[valid], np.sin(rad), at, mean_window_hours=0)
+        c = series_value(self.times[valid], np.cos(rad), at, mean_window_hours=0)
+        if not (math.isfinite(s) and math.isfinite(c)) or (abs(s) < 1e-9 and abs(c) < 1e-9):
+            return float("nan")
+        return float(np.degrees(np.arctan2(s, c)) % 360.0)
 
 
 def _interp_leads(model_leads: np.ndarray, values: np.ndarray, leads: np.ndarray) -> np.ndarray:

@@ -16,7 +16,8 @@ public class MetricsMapper {
 
     public MetricsResponse toResponse(MetricValues m) {
         MetricValues v = m == null ? MetricValues.EMPTY : m;
-        return new MetricsResponse(v.temp(), v.humidity(), v.precipitation(), v.windSpeed(), v.pressure(), v.cloudCover());
+        return new MetricsResponse(v.temp(), v.humidity(), v.precipitation(), v.windSpeed(), v.windDirection(),
+                v.pressure(), v.cloudCover());
     }
 
     public BaselineRegionResponse toBaselineRegion(String regionCode, String regionName, List<BaselinePoint> points) {
@@ -27,14 +28,14 @@ public class MetricsMapper {
     public BaselineRegionResponse.Hour toBaselineHour(BaselinePoint p) {
         MetricValues v = p.metrics() == null ? MetricValues.EMPTY : p.metrics();
         return new BaselineRegionResponse.Hour(p.time(), p.source(), v.temp(), v.humidity(), v.precipitation(),
-                v.windSpeed(), v.pressure(), v.cloudCover());
+                v.windSpeed(), v.windDirection(), v.pressure(), v.cloudCover());
     }
 
     /** Baseline một giờ -> phần tử baseline trong request ai-engine. */
     public EngineHourValues toEngine(BaselinePoint p) {
         MetricValues v = p.metrics() == null ? MetricValues.EMPTY : p.metrics();
-        return new EngineHourValues(p.time(), v.temp(), v.humidity(), v.precipitation(), v.windSpeed(), v.pressure(),
-                v.cloudCover());
+        return new EngineHourValues(p.time(), v.temp(), v.humidity(), v.precipitation(), v.windSpeed(), v.windDirection(),
+                v.pressure(), v.cloudCover());
     }
 
     /** Một giờ trong phản hồi ai-engine -> bộ chỉ số dự đoán. */
@@ -42,7 +43,8 @@ public class MetricsMapper {
         if (h == null) {
             return MetricValues.EMPTY;
         }
-        return new MetricValues(h.temp(), h.humidity(), h.precipitation(), h.windSpeed(), h.pressure(), h.cloudCover());
+        return new MetricValues(h.temp(), h.humidity(), h.precipitation(), h.windSpeed(), h.windDirection(),
+                h.pressure(), h.cloudCover());
     }
 
     /** Baseline rỗng (không có số liệu) tại {@code time}. */

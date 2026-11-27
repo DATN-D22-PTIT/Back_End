@@ -13,11 +13,12 @@ public record MetricValues(
         Double humidity,
         Double precipitation,
         Double windSpeed,
+        Double windDirection,
         Double pressure,
         Double cloudCover) {
 
     /** Bộ chỉ số rỗng (mọi trường null). */
-    public static final MetricValues EMPTY = new MetricValues(null, null, null, null, null, null);
+    public static final MetricValues EMPTY = new MetricValues(null, null, null, null, null, null, null);
 
     /** Giá trị theo khóa chỉ số (constant/MetricKeys); khóa lạ -> null. */
     public Double get(String key) {
@@ -26,6 +27,7 @@ public record MetricValues(
             case "humidity" -> humidity;
             case "precipitation" -> precipitation;
             case "windSpeed" -> windSpeed;
+            case "windDirection" -> windDirection;
             case "pressure" -> pressure;
             case "cloudCover" -> cloudCover;
             default -> null;
@@ -34,7 +36,7 @@ public record MetricValues(
 
     /** true nếu mọi chỉ số đều null (tên không theo dạng getter để Jackson không coi là thuộc tính). */
     public boolean allNull() {
-        return temp == null && humidity == null && precipitation == null && windSpeed == null && pressure == null
-                && cloudCover == null;
+        return temp == null && humidity == null && precipitation == null && windSpeed == null
+                && windDirection == null && pressure == null && cloudCover == null;
     }
 }
