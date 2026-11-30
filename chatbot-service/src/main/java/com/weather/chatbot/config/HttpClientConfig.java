@@ -3,6 +3,7 @@ package com.weather.chatbot.config;
 import org.springframework.cloud.client.loadbalancer.LoadBalanced;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
@@ -19,6 +20,17 @@ public class HttpClientConfig {
         return RestClient.builder()
                 .baseUrl(ollama.getBaseUrl())
                 .requestFactory(factory(ollama.getConnectTimeout(), ollama.getReadTimeout()))
+                .build();
+    }
+
+    @Bean
+    public RestClient llmRestClient(AppProperties props) {
+        AppProperties.Llm llm = props.getLlm();
+        return RestClient.builder()
+                .baseUrl(llm.getBaseUrl())
+                // Một số nhà cung cấp (Groq) chặn User-Agent mặc định của thư viện HTTP.
+                .defaultHeader(HttpHeaders.USER_AGENT, "weathertwin-chatbot/1.0")
+                .requestFactory(factory(llm.getConnectTimeout(), llm.getReadTimeout()))
                 .build();
     }
 

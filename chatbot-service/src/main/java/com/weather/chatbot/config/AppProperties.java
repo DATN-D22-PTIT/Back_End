@@ -13,6 +13,7 @@ import java.time.Duration;
 public class AppProperties {
 
     private Ollama ollama = new Ollama();
+    private Llm llm = new Llm();
     private Services services = new Services();
     private Chat chat = new Chat();
 
@@ -29,6 +30,25 @@ public class AppProperties {
         private int numCtx = 4096;
         private boolean enablePolish = false;
         private String systemPromptPolish;
+    }
+
+    /** LLM ngoài (OpenAI-compatible, vd. Groq) viết câu trả lời; khóa chỉ đặt qua biến môi trường. */
+    @Getter
+    @Setter
+    public static class Llm {
+        private boolean enabled = true;
+        private String baseUrl = "https://api.groq.com/openai/v1";
+        private String model = "qwen/qwen3.8-27b";
+        private String apiKey = "";
+        private Duration connectTimeout = Duration.ofSeconds(3);
+        private Duration readTimeout = Duration.ofSeconds(12);
+        private double temperature = 0.4;
+        private int maxTokens = 400;
+        /** Mức suy luận của model (none | low | ...); để trống nếu nhà cung cấp không hỗ trợ. */
+        private String reasoningEffort = "none";
+        /** Thời gian không gọi LLM sau một lần lỗi / vượt hạn mức. */
+        private Duration cooldown = Duration.ofSeconds(30);
+        private int maxAnswerChars = 900;
     }
 
     @Getter

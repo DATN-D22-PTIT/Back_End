@@ -49,6 +49,20 @@ app:
     num-ctx: ${OLLAMA_NUM_CTX:4096}
     enable-polish: ${OLLAMA_ENABLE_POLISH:false}
     system-prompt-polish: ${CHATBOT_SYSTEM_PROMPT_POLISH:}
+  # LLM ngoài viết câu trả lời (chuẩn OpenAI-compatible). Khóa chỉ đặt bằng biến môi trường (LLM_API_KEY hoặc GROQ_API_KEY),
+  # không ghi vào file. Chưa có khóa thì chatbot dùng câu mẫu.
+  llm:
+    enabled: ${LLM_ENABLED:true}
+    base-url: ${LLM_BASE_URL:https://api.groq.com/openai/v1}
+    model: ${LLM_MODEL:qwen/qwen3.8-27b}
+    api-key: ${LLM_API_KEY:${GROQ_API_KEY:}}
+    connect-timeout: 3s
+    read-timeout: 12s
+    temperature: 0.4
+    max-tokens: 400
+    reasoning-effort: ${LLM_REASONING_EFFORT:none}
+    cooldown: 30s
+    max-answer-chars: 900
   services:
     service1-base-url: ${SERVICE1_URL:http://SERVICE1}
     service2-base-url: ${SERVICE2_URL:http://SERVICE2}
