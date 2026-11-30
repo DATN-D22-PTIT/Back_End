@@ -16,7 +16,7 @@ mongosh "mongodb://localhost:27017" --file database/mongodb/03_seed_weather_db.j
 | # | File | Nội dung |
 |---|---|---|
 | 1 | `01_init_weather_auth_db.js` | DB `weather_auth_db` (authen-service): 6 collection (gồm nhật ký `audit_logs`), validator, index |
-| 2 | `02_init_weather_db.js` | DB `weather_db`: 34 collection nghiệp vụ (2 time-series), validator, index |
+| 2 | `02_init_weather_db.js` | DB `weather_db`: 36 collection nghiệp vụ (2 time-series), validator, index |
 | 3 | `03_seed_weather_db.js` | Nguồn dữ liệu (Open-Meteo, Open-Meteo Archive, Open-Meteo Marine, Open-Meteo Flood, GDACS, RainViewer), 12 lớp bản đồ, 34 tỉnh/thành kèm ranh giới (tỉnh đã có chỉ `$set` trường thuộc tính, hình học chỉ ghi khi thêm mới; giữ trường do service1 ghi) |
 
 - **Chạy lại bao nhiêu lần cũng được**: collection đã có thì chỉ cập nhật validator (`collMod`), index trùng tên
@@ -81,14 +81,14 @@ db.administrative_boundaries.find({ geometry: { $geoIntersects: { $geometry: { t
 | Địa danh | `landmarks` | Địa danh cho tìm kiếm trên bản đồ, service1 seed từ `geo/landmarks.json` (ghi đè mỗi lần khởi động). `_id` = slug (`"ho-hoan-kiem"`), `searchName` không dấu. Index 2dsphere `geo_landmarks_location`, `ix_landmarks_search` |
 | Nguồn | `weather_data_sources` | `_id` = mã nguồn (`OPEN_METEO`...). Job của service1 / service2 cập nhật `status` (`ACTIVE` / `ERROR`) + `lastSyncAt` sau mỗi lượt; nguồn quản trị viên đặt `INACTIVE` thì job định kỳ bỏ lượt và job không bao giờ đổi trạng thái đó |
 | | `ai_model_versions` | Phiên bản mô hình AI, unique `(name, version)` |
-| | `raw_weather_ingestions` | Dữ liệu thô thu về, trạng thái xử lý |
+| | `raw_weather_ingestions` | Dữ liệu thô thu về, trạng thái xử lý; tự xóa sau 90 ngày (TTL `collectedAt`) |
 | Bản đồ | `weather_layer_configs` | `_id` = `temp`/`cloud`/`wind`/`rain`/`humidity`/`pressure`/`visibility`/`uv`/`dewPoint`/`gusts`/`thunder`/`feelsLike`; `stops` = `[[giá trị, "#màu"]]`, `ticks` cho chú giải; `active: false` ẩn lớp khỏi `/map/config` và `/map/weather` (400 `weather.layer.invalid`) |
 | | `region_weather_current` | Bản mới nhất của mỗi vùng, `_id` = regionCode |
 | | `grid_points` | Điểm lưới, `_id` = `"<lat>,<lon>"`, 2dsphere |
 | | `weather_grid_data` | **Time-series** (`observedAt`, `meta.gridId`), tự xóa sau 365 ngày (service1 `app.retention.weather-grid-data`); service1 ghi giá trị giờ hiện tại của dự báo lưới mỗi 3 giờ |
 | | `weather_grid_forecast` | Dự báo 48 giờ theo giờ của điểm lưới (`pointId` = `"<lat>,<lon>"`, `kind` `GRID`) và 34 điểm tỉnh (`pointId` = mã tỉnh, `kind` `PROVINCE`), 16 biến (gió km/h, khí áp hPa MSL, tầm nhìn km); service1 upsert theo `ux_grid_forecast_point_time` (`pointId`, `time`) mỗi 3 giờ; `ttl_grid_forecast_time` xóa khi giờ dự báo đã qua 1 ngày; `ix_grid_forecast_issued` |
 | Biển, bão, lũ | `marine_forecasts` | Dự báo biển (Open-Meteo Marine) của một điểm, `_id` = mã điểm (`coast-<mã tỉnh>`, `hoang-sa`, `truong-sa`...), `kind` `COAST` / `SEA`, `hourly[]` (sóng, sóng gió, sóng lừng, nhiệt độ nước, dòng chảy m/s, mực nước) + `daily[]`; ghi đè mỗi 3 giờ; `ix_marine_province`, `ttl_marine_issued` (2 ngày) |
-| | `tropical_cyclones` | Bão / áp thấp nhiệt đới từ GDACS, `_id` = eventid; `category` thang Việt Nam, `position`, `track[]` (kèm `distanceKm`, `inEastSea`, `regionCodes` cho cảnh báo), `cone` (GeoJSON); ghi đè mỗi 30 phút; `ix_storm_updated`, `ttl_storm_updated` (60 ngày) |
+| | `tropical_cyclones` | Bão / áp thấp nhiệt đới từ GDACS, `_id` = eventid; `category` thang Việt Nam, `position`, `track[]` (kèm `distanceKm`, `inEastSea`, `regionCodes` cho cảnh báo), `cone` (GeoJSON); ghi đè mỗi 30 phút; `ttl_storm_updated` (60 ngày) |
 | | `river_stations` | Trạm sông, `_id` = mã trạm, `location` = ô GloFAS đã dò (2dsphere `geo_river_station_location`), `thresholds` { `p50`, `p90`, `p98` (m³/s), `from`, `to`, `days`, `computedAt` } tính một lần từ 3 năm lưu lượng; `ix_river_station_province` |
 | | `river_discharge` | Lưu lượng theo ngày của một trạm (7 ngày qua + 30 ngày tới; `discharge`, `dischargeMax`, `dischargeMin` của tổ hợp), `_id` = mã trạm, ghi đè hằng ngày; `ix_river_discharge_province`, `ttl_river_discharge_issued` (7 ngày) |
 | Dự báo | `hourly_forecasts`, `daily_forecasts` | Unique theo (vùng, thời điểm, `issuedAt`, nguồn/mô hình). `AI_MODEL` bắt buộc `modelVersionId`, `EXTERNAL_API` bắt buộc `sourceCode`. `metricsVersion` (int): 2 = `pressure` là áp suất mực nước biển, thiếu = phiên bản 1. Chỉ service2 ghi (dự báo Open-Meteo `EXTERNAL_API` / `OPEN_METEO`); cảnh báo `/api/v1/map/advisories` của service1 đọc qua API service2 `GET /api/v1/forecast/hourly`, không ghi collection này |
@@ -103,6 +103,8 @@ db.administrative_boundaries.find({ geometry: { $geoIntersects: { $geometry: { t
 | | `notification_events` | Sự kiện dùng chung (một cảnh báo của một tỉnh trong một ngày, mưa giờ đi làm, bản tin sáng, thông báo hệ thống): `dedupeKey` (unique partial `ux_events_dedupe`: `ADVISORY:<loại>:<tỉnh>:<ngày>:<level>`, `RAIN:<tỉnh>:<ngày>:<HH:mm-HH:mm>`, `DAILY:<tỉnh>:<ngày>`, `SYSTEM:<uuid>`), `title` / `content` tiếng Việt, `messageKey` + `params` để dịch, `audience` `ALL` \| `REGION`, `link`, `createdBy`, `expiresAt` (TTL `ttl_events_expires`); index `ix_events_type_time`, `ix_events_region_time` |
 | | `user_notifications` | Thông báo của từng người: unique (`userId`, `eventId`) `ux_user_notification`, `isRead`, `readAt`, `deleted` (ẩn khỏi danh sách), `type` / `eventCreatedAt` / `expiresAt` chép từ sự kiện (TTL `ttl_user_notifications_expires`); index `ix_unread`, `ix_user_notifications_list` |
 | | `user_devices` | Thiết bị nhận thông báo đẩy (app mobile, FCM): `token` unique `ux_devices_token`, `userId`, `platform` `ANDROID` \| `IOS` \| `WEB`, `locale`, `appVersion`, `createdAt`, `lastSeenAt` (TTL `ttl_devices_last_seen`: 60 ngày không mở app thì xóa); index `ix_devices_user` |
+| Chatbot | `chat_conversations` | Hội thoại của người dùng (`userId`, `title`) và ngữ cảnh lượt trước (`lastIntent`, `lastTimeScope`, `lastRegionCode`...); tự xóa sau 7 ngày kể từ tin nhắn cuối (`ttl_chat_conv_updated`) |
+| | `chat_messages` | Tin nhắn (`conversationId`, `role` `USER` \| `ASSISTANT`, `content`, `intent`, `pendingAction` = thẻ mô phỏng chờ xác nhận); tự xóa sau 7 ngày (`ttl_chat_msg_created`) |
 | Hệ thống | `audit_logs` | Nhật ký thao tác |
 | | `job_locks` | Khóa lượt chạy job của service1 (thời tiết tỉnh, dự báo lưới, cảnh báo, biển, bão, lũ, ngưỡng lũ) và service2 (quan trắc), kể cả lượt chạy tay qua `/internal/jobs` (`<nguồn>:MANUAL`) (`_id` = `"<job>:<mốc bắt đầu lượt>"`, chỉ instance chèn được mới chạy lượt đó), tự xóa sau 2 ngày (`ttl_job_locks`) |
 

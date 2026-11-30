@@ -263,7 +263,9 @@ define('raw_weather_ingestions', schema(['sourceCode', 'dataType', 'collectedAt'
 }), [
   [{ sourceCode: 1, collectedAt: -1 }, { name: 'ix_ingest_source_time' }],
   [{ regionCode: 1, collectedAt: -1 }, { name: 'ix_ingest_region_time' }],
-  [{ status: 1 }, { name: 'ix_ingest_status' }]
+  [{ status: 1 }, { name: 'ix_ingest_status' }],
+  // Nhật ký thu thập chỉ giữ 90 ngày
+  [{ collectedAt: 1 }, { name: 'ttl_ingest_collected', expireAfterSeconds: 7776000 }]
 ]);
 
 // ======================= Lớp bản đồ & thời tiết hiện tại =======================
@@ -419,7 +421,6 @@ define('tropical_cyclones', schema(['name', 'active', 'updatedAt', 'fetchedAt', 
   // Nón dự báo: GeoJSON Polygon / MultiPolygon của GDACS (không index)
   cone: OBJ_N
 }), [
-  [{ updatedAt: -1 }, { name: 'ix_storm_updated' }],
   [{ updatedAt: 1 }, { name: 'ttl_storm_updated', expireAfterSeconds: 5184000 }]
 ]);
 
@@ -861,6 +862,44 @@ define('user_devices', schema(['token', 'userId', 'platform', 'lastSeenAt'], {
   [{ token: 1 }, { name: 'ux_devices_token', unique: true }],
   [{ userId: 1, lastSeenAt: -1 }, { name: 'ix_devices_user' }],
   [{ lastSeenAt: 1 }, { name: 'ttl_devices_last_seen', expireAfterSeconds: 5184000 }]
+]);
+
+// ======================= Chatbot (M4) =======================
+
+// Hội thoại của người dùng; các trường last* là ngữ cảnh cho câu hỏi tiếp theo. Lịch sử giữ 7 ngày (app.chat.retention của
+// chatbot-service): hội thoại tính từ tin nhắn cuối, tin nhắn tính từ lúc gửi.
+define('chat_conversations', schema(['userId', 'createdAt', 'updatedAt'], {
+  userId: STR,
+  title: STR_N,
+  lastIntent: STR_N,
+  lastTimeScope: enumOf(['TODAY', 'TOMORROW', 'DAY_AFTER_TOMORROW', 'MULTI_DAY'], true),
+  lastRegionCode: STR_N,
+  lastProvinceCode: STR_N,
+  lastRegionName: STR_N,
+  lastAdjustments: OBJ_N,
+  lastHours: { bsonType: ['int', 'long', 'null'] },
+  createdAt: DATE,
+  updatedAt: DATE
+}), [
+  [{ userId: 1, updatedAt: -1 }, { name: 'ix_chat_conv_user_updated' }],
+  [{ updatedAt: 1 }, { name: 'ttl_chat_conv_updated', expireAfterSeconds: 604800 }]
+]);
+
+define('chat_messages', schema(['conversationId', 'role', 'content', 'createdAt'], {
+  conversationId: STR,
+  role: enumOf(['USER', 'ASSISTANT']),
+  content: STR,
+  intent: STR_N,
+  metadata: OBJ_N,
+  // Thẻ mô phỏng chờ người dùng xác nhận
+  pendingAction: {
+    bsonType: ['object', 'null'],
+    properties: { status: enumOf(['PENDING', 'CONFIRMED', 'CANCELLED', 'FAILED']), modifications: OBJ_N }
+  },
+  createdAt: DATE
+}), [
+  [{ conversationId: 1, createdAt: 1 }, { name: 'ix_chat_msg_conv_created' }],
+  [{ createdAt: 1 }, { name: 'ttl_chat_msg_created', expireAfterSeconds: 604800 }]
 ]);
 
 // ======================= Hệ thống: khóa job, nhật ký =======================

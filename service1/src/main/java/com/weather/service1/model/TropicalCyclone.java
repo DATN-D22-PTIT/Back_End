@@ -18,7 +18,7 @@ import java.util.Map;
  * Một cơn bão / áp thấp nhiệt đới (collection tropical_cyclones, _id = eventid của GDACS) có đường đi cắt hộp
  * app.storm.box, còn hoạt động hoặc kết thúc chưa quá app.storm.recent-days. Job bão 30 phút ghi đè cả bản ghi; tự xóa khi
  * updatedAt quá 60 ngày (TTL). Gió km/h (gió duy trì của GDACS), thời gian UTC.
- * <p>Index: ix_storm_updated (updatedAt -1), ttl_storm_updated (updatedAt).
+ * <p>Index: ttl_storm_updated (updatedAt; phục vụ cả sắp xếp mới nhất trước).
  */
 @Document(collection = MongoCollections.TROPICAL_CYCLONES)
 @Getter

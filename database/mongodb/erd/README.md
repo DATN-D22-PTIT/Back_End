@@ -3,7 +3,7 @@
 Sơ đồ thực thể – quan hệ (ERD **logic**) của toàn bộ dữ liệu hệ thống, vẽ theo đúng schema hiện tại trong
 `database/mongodb/01_init_weather_auth_db.js` và `02_init_weather_db.js`.
 
-- **2 database, 40 collection**: `weather_auth_db` (6 collection, authen-service) và `weather_db` (34 collection, các
+- **2 database, 42 collection**: `weather_auth_db` (6 collection, authen-service) và `weather_db` (36 collection, các
   service còn lại). Mỗi collection là một **thực thể**.
 - **PK** = `_id`. **FK** = trường lưu id / mã của thực thể khác (tham chiếu logic: MongoDB **không có khóa ngoại**, service
   ghi dữ liệu tự đảm bảo toàn vẹn). **UK** = có unique index.
@@ -37,7 +37,7 @@ File trong thư mục này:
 
 | Hình | Nhóm | Thực thể |
 |---|---|---|
-| 0 | Tổng thể | 40 collection |
+| 0 | Tổng thể | 42 collection |
 | 1 | Người dùng & xác thực (`weather_auth_db`) | users, user_credentials, social_accounts, refresh_tokens, otp_codes, audit_logs |
 | 2 | Hành chính & địa lý | administrative_boundaries, legacy_boundaries, meteorological_zones, landmarks, grid_points |
 | 3 | Bản đồ thời tiết & thiên tai (M1) | weather_layer_configs, region_weather_current, weather_grid_data, weather_grid_forecast, marine_forecasts, tropical_cyclones, river_stations, river_discharge |
@@ -45,6 +45,7 @@ File trong thư mục này:
 | 5 | Mô phỏng & model AI (M3, M5) | simulation_scenarios, simulation_sessions, simulation_results, simulation_evaluations, ai_model_versions |
 | 6 | Tùy chọn cá nhân & thông báo (M6) | user_preferences, user_location_contexts, user_search_histories, notification_settings, notification_events, user_notifications, user_devices |
 | 7 | Hệ thống | job_locks, audit_logs (`weather_db`) |
+| 8 | Chatbot (M4) | chat_conversations, chat_messages |
 
 ## Hình 0 – Tổng thể
 
@@ -122,6 +123,10 @@ erDiagram
     administrative_boundaries }o--o{ user_preferences : "defaultRegionCode, watchedRegionCodes[]"
     administrative_boundaries |o--o{ user_location_contexts : "regionCode, communeCode"
     administrative_boundaries |o--o{ user_search_histories : "regionCode"
+
+    %% ---------- chatbot ----------
+    users ||--o{ chat_conversations : "userId"
+    chat_conversations ||--o{ chat_messages : "conversationId"
 
     %% ---------- hệ thống ----------
     job_locks
@@ -691,6 +696,39 @@ erDiagram
         date slotStart
         string owner "instance giành lượt"
         date createdAt "TTL 2 ngày"
+    }
+```
+
+## Hình 8 – Chatbot (M4)
+
+```mermaid
+erDiagram
+    users ||--o{ chat_conversations : "userId"
+    chat_conversations ||--o{ chat_messages : "conversationId"
+
+    chat_conversations {
+        objectId _id PK
+        string userId FK
+        string title
+        string lastIntent "ngữ cảnh lượt trước"
+        string lastTimeScope
+        string lastRegionCode
+        string lastProvinceCode
+        string lastRegionName
+        object lastAdjustments
+        int lastHours
+        date createdAt
+        date updatedAt "TTL 7 ngày"
+    }
+    chat_messages {
+        objectId _id PK
+        string conversationId FK
+        string role "USER | ASSISTANT"
+        string content
+        string intent
+        object metadata
+        object pendingAction "thẻ mô phỏng chờ xác nhận"
+        date createdAt "TTL 7 ngày"
     }
 ```
 
