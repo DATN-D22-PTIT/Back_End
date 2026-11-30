@@ -15,6 +15,7 @@ Lưu trữ MongoDB, cache phân tán Hazelcast, xác thực JWT qua api-gateway.
 | `service1` | 8081 | Bản đồ & địa lý: ranh giới 34 tỉnh / 3.321 xã, tìm kiếm địa điểm, vị trí của tôi, 12 lớp thời tiết (hiện tại + 48 giờ dự báo), biển, bão, lũ sông, cảnh báo, chất lượng không khí, địa điểm yêu thích, thông báo, tùy chọn cá nhân – [`service1/README.md`](service1/README.md) |
 | `service2` | 8082 | Dự báo theo vị trí (Module 2): theo giờ, 7–10 ngày, đối chiếu hôm qua, tìm kiếm / định vị, quan trắc (Open-Meteo Archive), lưu các bản dự báo đã phát hành (`forecast_archive`) cho huấn luyện AI – [`service2/README.md`](service2/README.md) |
 | `simulation-service` | 8085 | Mô phỏng what-if (Module 3: kịch bản, phiên, kết quả theo giờ, so sánh với thực đo) và Dữ liệu & AI (Module 5: dữ liệu đầu vào, tra cứu, xuất Excel, phiên bản model AI, nguồn dữ liệu) – [`simulation-service/README.md`](simulation-service/README.md) |
+| `chatbot-service` | 8086 | Trợ lý AI (Module 4): hỏi đáp thời tiết / cảnh báo / bão / lũ, đề xuất và giải thích mô phỏng, lịch sử trò chuyện giữ 7 ngày; dùng Ollama (Qwen2.5-3B) – [`chatbot-service/README.md`](chatbot-service/README.md) |
 | `ai-engine` | 8090 | Python FastAPI: nạp model AI đã triển khai (`ai_model_versions`) và phục vụ `/v1/simulate` (chỉ mô phỏng, không dự báo bằng AI) – [`ai-engine/README.md`](ai-engine/README.md) |
 | `ai-training` | – | Python: bài toán mô phỏng / dự báo, thuật toán, pipeline huấn luyện ERA5 (Colab / Kaggle), đánh giá, export và đăng ký model – [`ai-training/README.md`](ai-training/README.md) |
 | `hazelcast-service` | 8083 / 5701 | Thành viên Hazelcast + API quản trị cache |
@@ -530,6 +531,7 @@ Bearer <accessToken>` khi đã đăng nhập. Phản hồi bọc `{ success, cod
 | Bản đồ | `GET /api/v1/map/config`, `/map/weather` (+ `/grid`, `/times`), `/map/advisories` (+ `/{regionCode}`), `/map/air-quality/{regionCode}`, `/map/marine`, `/map/storms`, `/map/floods`, `/map/boundaries/provinces` |
 | Yêu thích, tùy chọn | `GET` / `PUT /api/v1/geo/favorites`, `PUT /api/v1/geo/favorites/commute`, `GET` / `PUT /api/v1/preferences` |
 | Thông báo | `GET /api/v1/notifications`, `/unread-count`, `POST /{id}/read`, `/read-all`, `DELETE /{id}`, `GET` / `PUT /settings`; thiết bị nhận thông báo đẩy `POST /api/v1/notifications/devices`, `DELETE /devices/{token}` (mục "service1: thông báo") |
+| Trợ lý AI | `GET` / `POST /api/v1/chat/conversations`, `DELETE /chat/conversations/{id}`, `GET` / `POST /chat/conversations/{id}/messages`, `POST .../messages/{messageId}/confirm\|cancel`; lịch sử giữ 7 ngày ([`chatbot-service/README.md`](chatbot-service/README.md)) |
 
 **Thông báo đẩy (Firebase Cloud Messaging)** – các bước:
 1. Firebase console: tạo dự án (có thể gắn vào dự án Google Cloud đang dùng cho đăng nhập Google), thêm app Android (package) /
@@ -642,7 +644,7 @@ mvn clean install            # build + chạy test toàn bộ module
 Khởi động theo thứ tự (mỗi service chờ service trước sẵn sàng; IntelliJ: các cấu hình trong `.run/`, đã đặt
 `-Djava.net.preferIPv4Stack=true`):
 `service-registry` → `config-service` → `hazelcast-service` → `authen-service` → `service2` → `service1` →
-`simulation-service` → `api-gateway`, rồi `ai-engine` (Python, không bắt buộc: thiếu thì nút Chạy mô phỏng báo ai-engine chưa chạy)
+`simulation-service` → `chatbot-service` (cần Ollama) → `api-gateway`, rồi `ai-engine` (Python, không bắt buộc: thiếu thì nút Chạy mô phỏng báo ai-engine chưa chạy)
 
 ```bash
 java -jar service-registry/target/service-registry-1.0.0.jar

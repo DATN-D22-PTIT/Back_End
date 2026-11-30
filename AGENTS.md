@@ -112,12 +112,12 @@ Module dùng chung: `commons` (ApiResponse, AppException, i18n), `security-commo
 | M1 Bản đồ | ✅ | 12 lớp, heatmap lưới, timeline 24h, cảnh báo KTTV, không khí, biển, bão (GDACS), lũ (GloFAS), địa điểm yêu thích |
 | M2 Dự báo | ✅ | Giờ / 7–10 ngày / đối chiếu hôm qua. FE: giao diện **của datlt**, dữ liệu thật, bấm thẻ giờ / dòng ngày / nút AQI để xem chi tiết. Không dùng AI (đã bỏ thẻ "Đánh giá từ AI Twin") |
 | M3 Mô phỏng | ✅ trừ model | Kịch bản (tỉnh / vùng khí hậu / vùng vẽ), phiên, bản đồ kết quả, so sánh thực đo, xuất Excel. **Nút Chạy trả 409 `simulation.model.unavailable` cho tới khi có model SIMULATION được DEPLOYED** (người dùng quyết định: không có model giả) |
-| M4 Chatbot | 🧊 đóng băng | Đã chốt phương án (mục 5F, 6) – **chỉ làm tiếp sau khi model mô phỏng đã train xong và DEPLOYED** |
+| M4 Chatbot | ✅ chưa thử đầu-cuối | `chatbot-service` (8086) + khung chat FE; lịch sử giữ 7 ngày; API cho mobile ở `chatbot-service/README.md` |
 | M5 Dữ liệu & AI | ✅ | Dữ liệu đầu vào, tra cứu thực đo, xuất Excel, phiên bản model (đăng ký / triển khai / gỡ), nguồn dữ liệu (bật / tắt, đồng bộ ngay) |
 | M6 Tài khoản | ✅ | Hồ sơ, đổi mật khẩu, vai trò (admin), tùy chọn lưu theo tài khoản, thông báo, lịch sử hoạt động (của mình + toàn hệ thống cho admin) |
 | SSO Google | ✅ | Web: chuyển hướng OAuth2. Mobile: `POST /api/v1/auth/oauth2/google/token {idToken}` (authen-service/README.md) |
 
-Kiểm thử: backend **384 test** (gateway 12, authen 33, hazelcast 10, service1 192, service2 112, simulation 25), pytest
+Kiểm thử: backend **395 test** (gateway 12, authen 33, hazelcast 10, service1 192, service2 112, simulation 25, chatbot 11), pytest
 ai-engine 36 + ai-training 19 (chạy `..\ai-engine\.venv\Scripts\python -m pytest` trong `ai-training/`), FE build OK (FE không
 có unit test). Commit mới nhất đã push (2026-11-11): BE `a9c9882`, FE `c26505a`.
 
@@ -177,11 +177,24 @@ các bước Firebase: README gốc mục **"App mobile"**. Chưa gửi được
 sống, phát lại); nguồn dự báo cảnh báo dạng cắm được (OPEN_METEO | AI_MODEL); radar RainViewer mượt hơn; refactor
 gom code trùng.
 
-**F. M4 Chatbot (agent) – ĐÓNG BĂNG (2026-11-11)**: người dùng yêu cầu làm **toàn bộ**, nhưng chỉ bắt đầu code khi model
+**F. M4 Chatbot (agent)**
+
+**Hiện trạng (30/11) – đã hết đóng băng, người dùng phụ trách `chatbot-service`:**
+- Hiểu câu hỏi: từ khóa trước, câu không có từ khóa thì hỏi Qwen2.5-3B (Ollama, JSON theo schema); số liệu / thông số do code
+  tách; địa danh lấy từ `administrative_boundaries` (kể cả tỉnh cũ) hoặc service2; thiếu thông tin thì hỏi lại; nhớ ngữ cảnh
+  trong hội thoại. **Chưa fine-tune** – chỉ làm nếu điểm đo không đủ.
+- Đo: `src/test/resources/understanding-cases.tsv` (dev / holdout, **không chỉnh theo holdout**), chạy
+  `mvn clean test -pl chatbot-service -am` thêm `-DargLine="-Dchatbot.eval=ollama"` để đo cùng model. 30/11: dev 47/47,
+  holdout 42/45 (chỉ luật: 94% / 73%). Nên bổ sung câu thật của người dùng.
+- Lịch sử chat giữ **7 ngày** (người dùng chốt; `app.chat.retention` + TTL). API cho web / mobile: `chatbot-service/README.md`.
+- Còn lại: chưa chạy thử đầu-cuối với các service thật; khung chat FE chưa push.
+
+Phương án ban đầu (11/11):
+
+Người dùng yêu cầu làm **toàn bộ**, chỉ bắt đầu code khi model
 mô phỏng đã train xong và DEPLOYED (mục B). Phương án đã chốt:
 - **Phương án C, không dùng API trả phí**: Qwen2.5-3B-Instruct fine-tune QLoRA trên Colab (T4 miễn phí) → xuất GGUF Q4 (~2 GB)
-  → chạy bằng **Ollama** trên máy chủ dự án (RTX 3050 4 GB; 7B không vừa VRAM). Máy chủ **chưa cài Ollama** – hỏi người dùng
-  trước khi cài.
+  → chạy bằng **Ollama** trên máy chủ dự án (RTX 3050 4 GB; 7B không vừa VRAM). Ollama + `qwen2.5:3b` đã cài (11/2026).
 - **Phạm vi**: (1) hỏi thời tiết / dự báo / cảnh báo / AQI / bão / lũ – agent lấy **số liệu thật từ API của bản đồ và dự báo**
   (service1, service2); (2) mô phỏng: hiểu câu nói → thông số kịch bản (kiểm tra theo `/simulation/params`, `/limits`) → tạo
   kịch bản + chạy (`/scenarios`, `/runs`) → chờ phiên xong → lấy `/results` → trả kết quả cho người dùng; (3) giải thích kết quả
@@ -194,8 +207,7 @@ mô phỏng đã train xong và DEPLOYED (mục B). Phương án đã chốt:
   tiếng Việt kèm tool call đúng từ 34 tỉnh / 7 vùng / tham số / cách nói; ~100 câu viết tay làm tập test).
 - **Thực nghiệm cho báo cáo**: Qwen 3B gốc vs 3B fine-tune (có thể thêm 1.5B): đúng tool, đúng thông số, không sai số liệu,
   thời gian phản hồi.
-- **Còn phải hỏi khi làm tiếp**: có bước bấm xác nhận thẻ thông số trước khi chạy mô phỏng không (đề xuất có); khung chat là nút
-  nổi góc phải mọi trang hay trang "Trợ lý" riêng.
+- Đã làm: thẻ thông số phải bấm xác nhận trước khi chạy mô phỏng; khung chat là nút nổi trên mọi trang.
 
 ## 6. Quyết định đã chốt (đừng đổi lại)
 
