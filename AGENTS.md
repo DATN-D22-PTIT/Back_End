@@ -112,12 +112,12 @@ Module dùng chung: `commons` (ApiResponse, AppException, i18n), `security-commo
 | M1 Bản đồ | ✅ | 12 lớp, heatmap lưới, timeline 24h, cảnh báo KTTV, không khí, biển, bão (GDACS), lũ (GloFAS), địa điểm yêu thích |
 | M2 Dự báo | ✅ | Giờ / 7–10 ngày / đối chiếu hôm qua. FE: giao diện **của datlt**, dữ liệu thật, bấm thẻ giờ / dòng ngày / nút AQI để xem chi tiết. Không dùng AI (đã bỏ thẻ "Đánh giá từ AI Twin") |
 | M3 Mô phỏng | ✅ trừ model | Kịch bản (tỉnh / vùng khí hậu / vùng vẽ), phiên, bản đồ kết quả, so sánh thực đo, xuất Excel. **Nút Chạy trả 409 `simulation.model.unavailable` cho tới khi có model SIMULATION được DEPLOYED** (người dùng quyết định: không có model giả) |
-| M4 Chatbot | ✅ chưa thử đầu-cuối | `chatbot-service` (8086) + khung chat FE; lịch sử giữ 7 ngày; API cho mobile ở `chatbot-service/README.md` |
+| M4 Chatbot | ✅ mô phỏng chưa thử đầu-cuối | `chatbot-service` (8086) + khung chat FE; lịch sử giữ 7 ngày; API cho mobile ở `chatbot-service/README.md` |
 | M5 Dữ liệu & AI | ✅ | Dữ liệu đầu vào, tra cứu thực đo, xuất Excel, phiên bản model (đăng ký / triển khai / gỡ), nguồn dữ liệu (bật / tắt, đồng bộ ngay) |
 | M6 Tài khoản | ✅ | Hồ sơ, đổi mật khẩu, vai trò (admin), tùy chọn lưu theo tài khoản, thông báo, lịch sử hoạt động (của mình + toàn hệ thống cho admin) |
 | SSO Google | ✅ | Web: chuyển hướng OAuth2. Mobile: `POST /api/v1/auth/oauth2/google/token {idToken}` (authen-service/README.md) |
 
-Kiểm thử: backend **395 test** (gateway 12, authen 33, hazelcast 10, service1 192, service2 112, simulation 25, chatbot 11), pytest
+Kiểm thử: backend **396 test** (gateway 12, authen 33, hazelcast 10, service1 192, service2 112, simulation 25, chatbot 12), pytest
 ai-engine 36 + ai-training 19 (chạy `..\ai-engine\.venv\Scripts\python -m pytest` trong `ai-training/`), FE build OK (FE không
 có unit test). Commit mới nhất đã push (2026-11-11): BE `a9c9882`, FE `c26505a`.
 
@@ -187,7 +187,8 @@ gom code trùng.
   `mvn clean test -pl chatbot-service -am` thêm `-DargLine="-Dchatbot.eval=ollama"` để đo cùng model. 30/11: dev 47/47,
   holdout 42/45 (chỉ luật: 94% / 73%). Nên bổ sung câu thật của người dùng.
 - Lịch sử chat giữ **7 ngày** (người dùng chốt; `app.chat.retention` + TTL). API cho web / mobile: `chatbot-service/README.md`.
-- Còn lại: chưa chạy thử đầu-cuối với các service thật; khung chat FE chưa push.
+- Đã chạy thật phần hỏi thời tiết (câu trả lời do `WeatherReplyBuilder`, ngưỡng lời khuyên `app.chat.advice`). Còn lại: chưa chạy
+  thử đầu-cuối phần mô phỏng; địa danh cấp xã gõ không dấu chưa nhận ra.
 
 Phương án ban đầu (11/11):
 
