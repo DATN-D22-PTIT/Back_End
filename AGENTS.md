@@ -117,7 +117,7 @@ Module dùng chung: `commons` (ApiResponse, AppException, i18n), `security-commo
 | M6 Tài khoản | ✅ | Hồ sơ, đổi mật khẩu, vai trò (admin), tùy chọn lưu theo tài khoản, thông báo, lịch sử hoạt động (của mình + toàn hệ thống cho admin) |
 | SSO Google | ✅ | Web: chuyển hướng OAuth2. Mobile: `POST /api/v1/auth/oauth2/google/token {idToken}` (authen-service/README.md) |
 
-Kiểm thử: backend **396 test** (gateway 12, authen 33, hazelcast 10, service1 192, service2 112, simulation 25, chatbot 12), pytest
+Kiểm thử: backend **396 test** (gateway 12, authen 33, hazelcast 10, service1 192, service2 112, simulation 25, chatbot 20), pytest
 ai-engine 36 + ai-training 19 (chạy `..\ai-engine\.venv\Scripts\python -m pytest` trong `ai-training/`), FE build OK (FE không
 có unit test). Commit mới nhất đã push (2026-11-11): BE `a9c9882`, FE `c26505a`.
 
@@ -187,8 +187,11 @@ gom code trùng.
   `mvn clean test -pl chatbot-service -am` thêm `-DargLine="-Dchatbot.eval=ollama"` để đo cùng model. 30/11: dev 47/47,
   holdout 42/45 (chỉ luật: 94% / 73%). Nên bổ sung câu thật của người dùng.
 - Lịch sử chat giữ **7 ngày** (người dùng chốt; `app.chat.retention` + TTL). API cho web / mobile: `chatbot-service/README.md`.
-- Đã chạy thật phần hỏi thời tiết (câu trả lời do `WeatherReplyBuilder`, ngưỡng lời khuyên `app.chat.advice`). Còn lại: chưa chạy
-  thử đầu-cuối phần mô phỏng; địa danh cấp xã gõ không dấu chưa nhận ra.
+- **LLM ngoài viết câu trả lời (30/11)**: Groq `qwen/qwen3.8-27b` qua `LlmClient` (OpenAI-compatible; khóa chỉ ở biến môi trường
+  `GROQ_API_KEY` / `LLM_API_KEY`). Số liệu do code dựng thành bảng (`WeatherReplyBuilder`, `FactSheetBuilder`), `AnswerWriter` kiểm
+  tra mọi con số rồi mới dùng; lỗi / hết hạn mức / sai số thì lùi về câu mẫu. Ollama chỉ còn hiểu câu hỏi + **trích thông số mô
+  phỏng** (có kiểm tra căn cứ). Gói miễn phí Groq: 1.000 lượt/ngày, 8.000 token/phút (đo qua header). Điểm yếu đã biết: "1 cộng
+  1 bằng mấy" bị hiểu thành mô phỏng; địa danh cấp xã gõ không dấu chưa nhận ra; chưa chạy thử xác nhận mô phỏng qua chat.
 
 Phương án ban đầu (11/11):
 

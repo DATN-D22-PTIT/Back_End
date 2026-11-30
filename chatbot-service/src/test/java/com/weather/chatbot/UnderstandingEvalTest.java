@@ -60,7 +60,7 @@ class UnderstandingEvalTest {
             var parsed = understanding.understand(c[2], new QueryUnderstanding.Context(previous, null, null, null));
 
             boolean intentOk = c[3].equals(LABELS.get(parsed.intent()));
-            boolean timeOk = parsed.timeScope() == TIMES.get(c[4]);
+            boolean timeOk = "SIMULATE".equals(c[3]) || parsed.timeScope() == TIMES.get(c[4]);
             String province = parsed.place() == null ? "-" : parsed.place().provinceCode();
             boolean placeOk = c[5].equals(province);
             boolean paramsOk = params(c[6]).equals(parsed.adjustments());

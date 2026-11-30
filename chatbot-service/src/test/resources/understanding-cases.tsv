@@ -90,6 +90,30 @@ holdout|-|Tăng gió thêm 30% ở Quảng Ninh thì chuyện gì xảy ra|SIMUL
 holdout|-|Phân tích giúp tôi kết quả kịch bản gần nhất|EXPLAIN|-|-|-
 holdout|-|Explain the last simulation session|EXPLAIN|-|-|-
 holdout|-|Hello|OTHER|-|-|-
+sim-dev|-|Mô phỏng Hà Nội mưa gấp đôi|SIMULATE|-|01|precipitation=100
+sim-dev|-|giả sử Huế gió giảm một nửa|SIMULATE|-|46|windSpeed=-50
+sim-dev|-|Mô phỏng Cần Thơ nóng thêm hai độ|SIMULATE|-|92|temperature=2
+sim-dev|-|nếu độ ẩm ở Nghệ An giảm 15 điểm thì sao|SIMULATE|-|40|humidity=-15
+sim-dev|-|Mô phỏng Quảng Ninh nhiệt độ hạ 3 độ trong 2 ngày|SIMULATE|-|22|temperature=-3
+sim-holdout|-|giả sử Sơn La lượng mưa tăng gấp ba|SIMULATE|-|14|precipitation=200
+sim-holdout|-|Mô phỏng Gia Lai trời lạnh đi 4 độ|SIMULATE|-|52|temperature=-4
+sim-holdout|-|thử xem Đà Nẵng nóng hơn 5 độ thì thế nào|SIMULATE|-|48|temperature=5
+sim-holdout|-|Mô phỏng gió ở Thanh Hóa mạnh thêm 40%|SIMULATE|-|38|windSpeed=40
+sim-holdout|-|giả sử áp suất Bắc Ninh tụt 8 hPa|SIMULATE|-|24|pressure=-8
+sim-holdout|-|Mô phỏng Đà Nẵng mưa nhiều hơn|SIMULATE|-|48|-
+sim-holdout|-|Mô phỏng Huế nóng hơn chút xíu|SIMULATE|-|46|-
+sim2|-|thử xem Cần Thơ mưa nhiều hơn 30% thì sao|SIMULATE|-|92|precipitation=30
+sim2|-|giả định Lào Cai lạnh hơn 3 độ|SIMULATE|-|15|temperature=-3
+sim2|-|nếu Cà Mau gió mạnh hơn 25% thì sao|SIMULATE|-|96|windSpeed=25
+sim2|-|giả sử Nghệ An khô hơn, độ ẩm giảm 12%|SIMULATE|-|40|humidity=-12
+sim2|-|thử giả định Hà Giang mưa tăng gấp rưỡi|SIMULATE|-|08|precipitation=50
+sim2|-|mô phỏng Ninh Bình gió yếu đi một nửa|SIMULATE|-|37|windSpeed=-50
+sim2|-|giả sử áp suất ở Thanh Hóa sụt 6 hPa|SIMULATE|-|38|pressure=-6
+sim2|-|Mô phỏng Hà Nội nếu mưa giảm gấp đôi|SIMULATE|-|01|precipitation=-50
+sim2|-|nếu hôm nay nóng hơn 30 độ thì ở Hà Nội có sao không|SIMULATE|-|01|temperature=30
+sim2|-|2 cộng 2 bằng mấy|OTHER|-|-|-
+sim2|-|mấy giờ rồi|OTHER|-|-|-
+sim2|-|hôm nay Hà Nội có nóng hơn 30 độ không|WEATHER|TODAY|01|-
 holdout|-|Ai tạo ra bạn|OTHER|-|-|-
 holdout|-|1 cộng 1 bằng mấy|OTHER|-|-|-
 holdout|-|ok tạm biệt|OTHER|-|-|-

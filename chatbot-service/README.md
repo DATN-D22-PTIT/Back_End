@@ -73,6 +73,15 @@ Chỉ tài khoản `RESEARCHER` / `ADMIN` được chạy mô phỏng.
 - Lịch sử giữ **7 ngày**: tin nhắn tính từ lúc gửi, hội thoại tính từ tin nhắn cuối. Đừng lưu cache lâu hơn.
 - Tiêu đề mặc định, nội dung sau khi xác nhận / hủy mô phỏng hiện chỉ có tiếng Việt.
 
+## Hai model, hai việc
+
+| Việc | Model | Ghi chú |
+|---|---|---|
+| Hiểu câu hỏi (ý định, địa điểm) và **trích thông số mô phỏng** ("mưa gấp đôi", "lạnh đi 4 độ") | Ollama `qwen2.5:3b` (local) | Đầu ra JSON theo schema; mọi giá trị phải có căn cứ trong câu (số đó xuất hiện, hoặc "gấp đôi / một nửa" tương ứng), và người dùng còn thấy thẻ xác nhận trước khi chạy. Ollama tắt thì chỉ còn luật |
+| **Viết câu trả lời** (thời tiết, không khí, bão, lũ, cảnh báo, đọc kết quả mô phỏng) | LLM ngoài chuẩn OpenAI-compatible (mặc định Groq `qwen/qwen3.8-27b`) | Chỉ gửi câu hỏi và bảng số liệu, không gửi thông tin tài khoản. Số trong câu trả lời phải có trong bảng; sai / API lỗi / hết hạn mức thì dùng câu mẫu của code. `metadata.writtenBy` = `LLM` hoặc `TEMPLATE` |
+
+Giọng văn và quy tắc ở `constant/AnswerPrompt.java`; bảng số liệu dựng ở `WeatherReplyBuilder` / `FactSheetBuilder`.
+
 ## Hiểu câu hỏi
 
 Từ khóa rõ ràng được xử lý bằng luật; câu khác hỏi Qwen2.5-3B qua Ollama (JSON theo schema). Con số và thông số mô phỏng do
@@ -97,4 +106,7 @@ java -Djava.net.preferIPv4Stack=true -jar chatbot-service/target/chatbot-service
 |---|---|---|
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | Địa chỉ Ollama |
 | `OLLAMA_MODEL` | `qwen2.5:3b` | Model |
+| `GROQ_API_KEY` hoặc `LLM_API_KEY` | (trống) | Khóa LLM ngoài. **Chỉ đặt bằng biến môi trường, không ghi vào file.** Trống thì chatbot dùng câu mẫu |
+| `LLM_BASE_URL` / `LLM_MODEL` | `https://api.groq.com/openai/v1` / `qwen/qwen3.8-27b` | Đổi nhà cung cấp chỉ cần đổi hai biến này |
+| `LLM_ENABLED` / `LLM_REASONING_EFFORT` | `true` / `none` | Công tắc; mức suy luận (để trống nếu nhà cung cấp không hỗ trợ) |
 | `CHAT_RETENTION` | `7d` | Thời gian giữ lịch sử trò chuyện |
