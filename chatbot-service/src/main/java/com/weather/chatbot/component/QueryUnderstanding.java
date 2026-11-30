@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.weather.chatbot.client.OllamaClient;
 import com.weather.chatbot.constant.IntentTypes;
+import com.weather.chatbot.constant.SimulationPrompt;
 import com.weather.chatbot.constant.UnderstandingPrompt;
 import com.weather.chatbot.util.TextUtils;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +29,11 @@ public class QueryUnderstanding {
     private static final Pattern FOLLOW_UP = Pattern.compile("^(con|the con|vay con|the|vay|what about|and)\\b");
     private static final Pattern PLACE_AFTER_PREPOSITION = Pattern.compile(
             "(?:^|\\s)(?:ở|tại|Ở|Tại)\\s+(\\p{Lu}\\p{L}*(?:\\s+\\p{Lu}\\p{L}*){0,3})");
+
+    // Địa danh viết thường / không dấu sau "ở" / "tại": "thoi tiet hom nay tai long bien" -> "long bien".
+    private static final Pattern PLACE_PLAIN = Pattern.compile("(?:^| )(?:o|tai) ([a-z0-9 ]+?)"
+            + "(?= (?:hom nay|ngay mai|ngay kia|bay gio|hien tai|the nao|ra sao|co |khong|duoc|nhu the nao|bao nhieu|"
+            + "thoi tiet|mai|nay|nong|lanh|mua)\\b|$)");
 
     private final IntentFallbackParser parser;
     private final ProvinceGazetteer gazetteer;
@@ -61,7 +67,9 @@ public class QueryUnderstanding {
 
         String words = TextUtils.words(message);
         boolean followUp = context.intent() != null && !IntentTypes.GENERAL_HELP.equals(context.intent())
-                && (FOLLOW_UP.matcher(words).find() || (place.isPresent() && words.split(" ").length <= 4));
+                && (FOLLOW_UP.matcher(words).find() || (place.isPresent() && words.split(" ").length <= 4)
+                // "ngày kia thì sao?", "7 ngày tới nhé": câu ngắn không có chủ đề nhưng nói thêm mốc thời gian.
+                || (keyword.isEmpty() && time.isPresent() && words.split(" ").length <= 6));
 
         // Chỉ gọi LLM khi còn thiếu chủ đề, hoặc câu có thể nhắc địa danh không phải tên tỉnh.
         Optional<LlmReading> llm = Optional.empty();
@@ -80,6 +88,9 @@ public class QueryUnderstanding {
         } else if (llm.isPresent()) {
             intent = llm.get().intent();
             understoodBy = "LLM";
+            if (IntentTypes.SIMULATION_PROPOSE.equals(intent) && !parser.mentionsParameter(message)) {
+                intent = IntentTypes.GENERAL_HELP;
+            }
         } else {
             intent = IntentTypes.GENERAL_HELP;
             understoodBy = "KEYWORD";
@@ -89,8 +100,22 @@ public class QueryUnderstanding {
         if (place.isEmpty()) {
             placeText = llm.map(LlmReading::location).filter(l -> appearsIn(l, message)).orElseGet(() -> {
                 Matcher m = PLACE_AFTER_PREPOSITION.matcher(message);
-                return m.find() ? m.group(1) : null;
+                if (m.find()) {
+                    return m.group(1);
+                }
+                Matcher plain = PLACE_PLAIN.matcher(TextUtils.words(message));
+                return plain.find() && plain.group(1).split(" ").length <= 4 ? plain.group(1) : null;
             });
+        }
+
+        // Luật không tách được mức thay đổi (vd. "gấp đôi", "lạnh đi 4 độ") thì nhờ Ollama; mọi giá trị đều phải có căn cứ trong câu.
+        if (IntentTypes.SIMULATION_PROPOSE.equals(intent) && adjustments.isEmpty()) {
+            Optional<SimulationReading> sim = askSimulation(message);
+            if (sim.isPresent()) {
+                adjustments = sim.get().adjustments();
+                hours = hours != null ? hours : sim.get().hours();
+                understoodBy = "LLM";
+            }
         }
 
         IntentFallbackParser.TimeScope timeScope = time.orElse(followUp ? context.timeScope() : null);
@@ -115,6 +140,61 @@ public class QueryUnderstanding {
                 UnderstandingPrompt.schema()).flatMap(this::read);
     }
 
+    /** Nhờ Ollama trích thông số mô phỏng theo JSON schema, rồi giữ lại những giá trị có căn cứ trong câu nói. */
+    private Optional<SimulationReading> askSimulation(String message) {
+        return ollamaClient.chatJson(SimulationPrompt.SYSTEM, SimulationPrompt.EXAMPLES, message, SimulationPrompt.schema())
+                .flatMap(json -> readSimulation(json, message));
+    }
+
+    private Optional<SimulationReading> readSimulation(String json, String message) {
+        try {
+            JsonNode node = objectMapper.readTree(json);
+            String normalized = TextUtils.words(message);
+            Map<String, Double> adjustments = new LinkedHashMap<>();
+            for (String key : SimulationPrompt.PARAMS) {
+                JsonNode v = node.path(key);
+                if (v.isNumber() && v.asDouble() != 0 && parser.mentionsParameter(key, message)
+                        && justified(Math.abs(v.asDouble()), normalized)) {
+                    adjustments.put(key, v.asDouble());
+                }
+            }
+            JsonNode h = node.path("hours");
+            Integer hours = h.isInt() && h.asInt() > 0 && (justified(h.asInt(), normalized)
+                    || (h.asInt() % 24 == 0 && justified(h.asInt() / 24, normalized))) ? h.asInt() : null;
+            return adjustments.isEmpty() ? Optional.empty() : Optional.of(new SimulationReading(adjustments, hours));
+        } catch (Exception ex) {
+            log.debug("Ollama trả JSON mô phỏng không đọc được: {}", ex.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /** Giá trị có căn cứ nếu câu có đúng số đó (chữ số hoặc chữ), hoặc cách nói gấp đôi / một nửa... tương ứng. */
+    private boolean justified(double value, String words) {
+        String padded = " " + words + " ";
+        for (String token : words.split(" ")) {
+            Double n = SimulationPrompt.NUMBER_WORDS.get(token);
+            if (n != null && Math.abs(n - value) < 1e-9) {
+                return true;
+            }
+            if (token.matches("\\d+") && Math.abs(Double.parseDouble(token) - value) < 1e-9) {
+                return true;
+            }
+        }
+        // "2,5" / "2.5" được tách thành "2 5" bởi words(): ghép lại các cặp số liền nhau.
+        Matcher decimal = Pattern.compile("(\\d+) (\\d)(?= |$)").matcher(words);
+        while (decimal.find()) {
+            if (Math.abs(Double.parseDouble(decimal.group(1) + "." + decimal.group(2)) - value) < 1e-9) {
+                return true;
+            }
+        }
+        for (Map.Entry<String, Double> m : SimulationPrompt.MULTIPLIERS.entrySet()) {
+            if (padded.contains(" " + m.getKey() + " ") && Math.abs(m.getValue() - value) < 1e-9) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private Optional<LlmReading> read(String json) {
         try {
             JsonNode node = objectMapper.readTree(json);
@@ -128,5 +208,8 @@ public class QueryUnderstanding {
     }
 
     private record LlmReading(String intent, String location) {
+    }
+
+    private record SimulationReading(Map<String, Double> adjustments, Integer hours) {
     }
 }

@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -389,6 +390,128 @@ public class WeatherReplyBuilder {
             }
             sb.append(line);
         }
+    }
+
+    // ---------- bảng số liệu cho LLM (khóa tiếng Việt, đã chuẩn hóa đơn vị) ----------
+
+    public Map<String, Object> todayFacts(String place, Map<String, Object> now, Map<String, Object> today,
+                                          List<Map<String, Object>> hours, List<Map<String, Object>> warnings) {
+        Map<String, Object> facts = new LinkedHashMap<>();
+        facts.put("nơi", place);
+        Map<String, Object> current = new LinkedHashMap<>();
+        put(current, "trạng thái", condition(now));
+        put(current, "nhiệt độ °C", round1(now.get("temperature")));
+        put(current, "cảm giác như °C", round1(now.get("feelsLike")));
+        put(current, "độ ẩm %", round(now.get("humidity")));
+        put(current, "lượng mưa mm", round1(now.get("precipitationMm")));
+        put(current, "gió", windFacts(now.get("windSpeed"), now.get("windDirection")));
+        put(current, "UV", round1(now.get("uvIndex")));
+        facts.put("hiện tại", current);
+        if (!today.isEmpty()) {
+            facts.put("cả ngày hôm nay", dayDetails(today, hours));
+            Map<String, Object> rest = restOfDay(today, now, hours);
+            Map<String, Object> ahead = new LinkedHashMap<>();
+            put(ahead, "nhiệt độ thấp nhất °C", round1(rest.get("tempMin")));
+            put(ahead, "nhiệt độ cao nhất °C", round1(rest.get("tempMax")));
+            put(ahead, "khả năng mưa cao nhất %", percent(rest));
+            facts.put("từ bây giờ đến hết ngày", ahead);
+        }
+        putWarnings(facts, warnings);
+        return facts;
+    }
+
+    /** dayLabel: "ngày mai" / "ngày kia". */
+    public Map<String, Object> dayFacts(String place, String dayLabel, Map<String, Object> day,
+                                        List<Map<String, Object>> hours, List<Map<String, Object>> warnings) {
+        Map<String, Object> facts = new LinkedHashMap<>();
+        facts.put("nơi", place);
+        facts.put("ngày được hỏi", dayLabel + " (" + shortDate(day.get("date")) + ")");
+        facts.put("dự báo", dayDetails(day, hours));
+        putWarnings(facts, warnings);
+        return facts;
+    }
+
+    public Map<String, Object> weekFacts(String place, List<Map<String, Object>> days,
+                                         List<Map<String, Object>> warnings) {
+        Map<String, Object> facts = new LinkedHashMap<>();
+        facts.put("nơi", place);
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (Map<String, Object> d : days) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            put(item, "ngày", shortDate(d.get("date")));
+            put(item, "trạng thái", condition(d));
+            put(item, "nhiệt độ thấp nhất °C", round1(d.get("tempMin")));
+            put(item, "nhiệt độ cao nhất °C", round1(d.get("tempMax")));
+            put(item, "khả năng mưa %", percent(d));
+            put(item, "lượng mưa mm", round1(d.get("precipitationSum")));
+            list.add(item);
+        }
+        facts.put("các ngày", list);
+        putWarnings(facts, warnings);
+        return facts;
+    }
+
+    private Map<String, Object> dayDetails(Map<String, Object> day, List<Map<String, Object>> hours) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        put(out, "ngày", shortDate(day.get("date")));
+        put(out, "trạng thái", condition(day));
+        put(out, "nhiệt độ thấp nhất °C", round1(day.get("tempMin")));
+        put(out, "nhiệt độ cao nhất °C", round1(day.get("tempMax")));
+        put(out, "cảm giác như thấp nhất °C", round1(day.get("feelsLikeMin")));
+        put(out, "cảm giác như cao nhất °C", round1(day.get("feelsLikeMax")));
+        put(out, "khả năng mưa %", percent(day));
+        put(out, "tổng lượng mưa mm", round1(day.get("precipitationSum")));
+        put(out, "giờ dễ mưa", rainHours(hours, day.get("date")));
+        put(out, "độ ẩm trung bình %", round(day.get("humidityAvg")));
+        put(out, "gió", windFacts(day.get("windSpeedAvg"), day.get("windDirectionDominant")));
+        put(out, "gió mạnh nhất m/s", round1(day.get("windSpeedMax")));
+        put(out, "UV cao nhất", round1(day.get("uvIndexMax")));
+        put(out, "mặt trời mọc", clock(day.get("sunrise")));
+        put(out, "mặt trời lặn", clock(day.get("sunset")));
+        Object thunder = day.get("thunderRisk");
+        if (thunder != null && !"NONE".equals(thunder)) {
+            put(out, "nguy cơ dông", thunder);
+        }
+        return out;
+    }
+
+    private Map<String, Object> windFacts(Object speed, Object direction) {
+        if (speed == null) {
+            return null;
+        }
+        Map<String, Object> wind = new LinkedHashMap<>();
+        if (direction instanceof Number degrees) {
+            String point = COMPASS.get((int) Math.floorMod(Math.round(degrees.doubleValue() / 45), 8L));
+            wind.put("hướng", composer.text("chat.weather.compass." + point, "vi"));
+        }
+        wind.put("tốc độ m/s", round1(speed));
+        return wind;
+    }
+
+    private void putWarnings(Map<String, Object> facts, List<Map<String, Object>> warnings) {
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (Map<String, Object> w : warnings) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            put(item, "cảnh báo", w.get("title"));
+            put(item, "từ", shortDate(w.get("from")));
+            put(item, "đến", shortDate(w.get("to")));
+            if (!item.isEmpty()) {
+                list.add(item);
+            }
+        }
+        if (!list.isEmpty()) {
+            facts.put("cảnh báo đang hiệu lực", list.stream().limit(MAX_WARNINGS).toList());
+        }
+    }
+
+    private void put(Map<String, Object> map, String key, Object value) {
+        if (value != null && !(value instanceof String s && s.isBlank())) {
+            map.put(key, value);
+        }
+    }
+
+    private Double round1(Object value) {
+        return value instanceof Number n ? Math.round(n.doubleValue() * 10) / 10.0 : null;
     }
 
     private boolean has(String text, String... terms) {

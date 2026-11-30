@@ -30,6 +30,15 @@ public class IntentFallbackParser {
     private static final Pattern DOWN_PATTERN = Pattern.compile(
             "\\b(?:giam|bot|tru|ha(?= (?:\\d|xuong))|xuong|decrease[sd]?|drops?)\\b");
 
+    // Câu giả định ("thử xem", "nếu", "giả sử"...) cho phép cách nói không có động từ tăng / giảm: "nóng hơn 5 độ", "lạnh đi 4 độ".
+    private static final Pattern UP_WHATIF = Pattern.compile("\\b(?:tang|them|cong|len|hon|increase[sd]?|rises?)\\b");
+    private static final Pattern DOWN_WHATIF = Pattern.compile("\\b(?:giam|bot|tru|ha(?= (?:\\d|xuong))|xuong|tut|sut|"
+            + "lanh (?:hon|them|di)|ret (?:hon|di)|(?:thap|it|nhe|yeu) hon|decrease[sd]?|drops?)\\b");
+    private static final Pattern MULTIPLIER = Pattern.compile("\\bgap (doi|ba|bon|ruoi)\\b");
+    private static final Pattern HALF = Pattern.compile("\\bmot nua\\b");
+    private static final List<String> WHAT_IF_MARKERS =
+            List.of(" thu xem ", " gia dinh ", " gia su ", " neu ", " what if ", " mo phong ", " simulate ");
+
     /** Ý định nhận ra chắc chắn từ từ khóa; empty nếu câu không nói rõ chủ đề. */
     public Optional<String> detectIntent(String message) {
         String n = " " + TextUtils.words(message) + " ";
@@ -68,6 +77,14 @@ public class IntentFallbackParser {
                 || containsAny(accented, " trời ", " mưa ", " nắng ", " nóng ", " lạnh ", " rét ", " gió ")
                 || (!typedWithMarks && containsAny(n, " troi ", " mua ", " nang ", " nong ", " lanh "));
         return weatherWords ? Optional.of(IntentTypes.WEATHER_FORECAST_HOURLY) : Optional.empty();
+    }
+
+    /** Chào hỏi, cảm ơn, hỏi chatbot làm được gì: đáp bằng phần giới thiệu. Câu khác ngoài phạm vi thì từ chối. */
+    public boolean isSmallTalk(String message) {
+        String n = " " + TextUtils.words(message) + " ";
+        return containsAny(n, " chao ", " xin chao ", " hello ", " hi ", " hey ", " alo ", " cam on ", " thanks ",
+                " thank you ", " tam biet ", " bye ", " ban la ai ", " ban lam duoc gi ", " lam duoc gi ", " giup gi ",
+                " huong dan ", " help ");
     }
 
     /** Mốc thời gian được nhắc tới; empty nếu câu không nói (để kế thừa ngữ cảnh). */
@@ -111,18 +128,31 @@ public class IntentFallbackParser {
     public Map<String, Double> extractAdjustments(String message) {
         Map<String, Double> out = new LinkedHashMap<>();
         String n = TextUtils.normalize(message);
+        boolean whatIf = containsAny(" " + TextUtils.words(message) + " ", WHAT_IF_MARKERS.toArray(new String[0]));
+        boolean cloudWord = cloudWordAllowed(message);
+        Pattern upPattern = whatIf ? UP_WHATIF : UP_PATTERN;
+        Pattern downPattern = whatIf ? DOWN_WHATIF : DOWN_PATTERN;
         n = DAYS_PATTERN.matcher(HOURS_PATTERN.matcher(n).replaceAll(" ")).replaceAll(" ").replace("pm2.5", " ");
         for (String clause : CLAUSE_SPLIT.split(n)) {
             Matcher value = VALUE_PATTERN.matcher(clause);
-            if (!value.find()) {
+            boolean hasValue = value.find();
+            boolean down = (hasValue && "-".equals(value.group(1))) || downPattern.matcher(clause).find();
+            boolean up = (hasValue && "+".equals(value.group(1))) || upPattern.matcher(clause).find();
+            Double multiplier = multiplierOf(clause, down);
+            if (!hasValue && multiplier == null) {
                 continue;
             }
-            boolean down = "-".equals(value.group(1)) || DOWN_PATTERN.matcher(clause).find();
-            boolean up = "+".equals(value.group(1)) || UP_PATTERN.matcher(clause).find();
+            String key = parameterOf(clause, hasValue ? value.group(2) : "", cloudWord);
+            if (multiplier != null) {
+                // "mưa gấp đôi", "gió giảm một nửa": chỉ áp cho đại lượng tính theo phần trăm so với gốc.
+                if ("precipitation".equals(key) || "windSpeed".equals(key)) {
+                    out.put(key, multiplier);
+                }
+                continue;
+            }
             if (!up && !down) {
                 continue;
             }
-            String key = parameterOf(clause, value.group(2));
             if (key != null) {
                 double v = Double.parseDouble(value.group(2).replace(',', '.'));
                 out.put(key, down ? -v : v);
@@ -131,7 +161,61 @@ public class IntentFallbackParser {
         return out;
     }
 
-    private String parameterOf(String clause, String number) {
+    /** Mức thay đổi theo phần trăm của cách nói bội số: gấp đôi = +100, gấp ba = +200, một nửa = -50; null nếu không có. */
+    private Double multiplierOf(String clause, boolean down) {
+        if (HALF.matcher(clause).find()) {
+            return -50.0;
+        }
+        Matcher m = MULTIPLIER.matcher(clause);
+        if (!m.find()) {
+            return null;
+        }
+        double times = switch (m.group(1)) {
+            case "doi" -> 2;
+            case "ba" -> 3;
+            case "bon" -> 4;
+            default -> 1.5;
+        };
+        double percent = down ? -(1 - 1 / times) * 100 : (times - 1) * 100;
+        return Math.round(percent * 10) / 10.0;
+    }
+
+    /** "mây" chỉ tính là thông số khi gõ có dấu đúng chữ "mây"; không dấu thì "may" lẫn với "mấy" nên bỏ qua. */
+    private boolean cloudWordAllowed(String message) {
+        if (TextUtils.hasDiacritics(message)) {
+            return (" " + TextUtils.accentedWords(message) + " ").contains(" mây ");
+        }
+        // Không dấu: chỉ tin "may" là mây khi đi liền động từ / danh từ của thông số ("giảm may", "lượng may").
+        return containsAny(" " + TextUtils.words(message) + " ", " giam may ", " tang may ", " luong may ", " do may ",
+                " phu may ", " may tang ", " may giam ", " bot may ");
+    }
+
+    /** Câu có nhắc tới đại lượng nào của mô phỏng (nhiệt độ, độ ẩm, mưa, gió, áp suất, mây) không. */
+    public boolean mentionsParameter(String message) {
+        for (String key : SimulationKeys.ALL) {
+            if (mentionsParameter(key, message)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Câu có nhắc tới đại lượng của thông số key không. */
+    public boolean mentionsParameter(String key, String message) {
+        String words = " " + TextUtils.words(message) + " ";
+        return switch (key) {
+            case "temperature" -> containsAny(words, " nhiet do ", " nhiet ", " nong ", " lanh ", " ret ", " do ", " temperature ")
+                    || message.contains("°");
+            case "humidity" -> containsAny(words, " do am ", " humidity ", " am ");
+            case "precipitation" -> containsAny(words, " mua ", " rain ", " precipitation ");
+            case "windSpeed" -> containsAny(words, " gio ", " wind ");
+            case "pressure" -> containsAny(words, " ap suat ", " khi ap ", " hpa ", " pressure ");
+            case "cloudCover" -> cloudWordAllowed(message) || containsAny(words, " cloud ");
+            default -> false;
+        };
+    }
+
+    private String parameterOf(String clause, String number, boolean cloudWord) {
         String words = " " + clause.replaceAll("[^a-z0-9]+", " ") + " ";
         if (containsAny(words, " do am ", " humidity ")) {
             return "humidity";
@@ -142,8 +226,7 @@ public class IntentFallbackParser {
         if (containsAny(words, " nhiet do ", " nhiet ", " temperature ", " temp ", " nong ", " lanh ")) {
             return "temperature";
         }
-        if (containsAny(words, " luong may ", " do may ", " phu may ", " giam may ", " tang may ", " may tang ",
-                " may giam ", " cloud ")) {
+        if ((cloudWord && words.contains(" may ")) || words.contains(" cloud ")) {
             return "cloudCover";
         }
         if (containsAny(words, " mua ", " rain ", " precipitation ")) {
@@ -153,7 +236,7 @@ public class IntentFallbackParser {
             return "windSpeed";
         }
         // "tăng 2 độ" / "+2°C" không nói đại lượng thì là nhiệt độ.
-        return Pattern.compile(Pattern.quote(number) + "\\s*(?:do\\b|°)").matcher(clause).find() ? "temperature" : null;
+        return number.isEmpty() ? null : Pattern.compile(Pattern.quote(number) + "\\s*(?:do\\b|°)").matcher(clause).find() ? "temperature" : null;
     }
 
     public String extractSessionId(String raw) {
@@ -265,6 +348,14 @@ public class IntentFallbackParser {
             }
         }
         return false;
+    }
+
+    /** Khóa thông số mô phỏng (khớp GET /simulation/params). */
+    static final class SimulationKeys {
+        static final List<String> ALL = List.of("temperature", "humidity", "precipitation", "windSpeed", "pressure", "cloudCover");
+
+        private SimulationKeys() {
+        }
     }
 
     public enum TimeScope {

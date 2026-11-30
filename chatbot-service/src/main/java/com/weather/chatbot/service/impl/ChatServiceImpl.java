@@ -2,6 +2,8 @@ package com.weather.chatbot.service.impl;
 
 import com.weather.chatbot.client.OllamaClient;
 import com.weather.chatbot.client.WeatherPlatformClient;
+import com.weather.chatbot.component.AnswerWriter;
+import com.weather.chatbot.component.FactSheetBuilder;
 import com.weather.chatbot.component.IntentFallbackParser;
 import com.weather.chatbot.component.ProvinceGazetteer;
 import com.weather.chatbot.component.QueryUnderstanding;
@@ -50,6 +52,10 @@ public class ChatServiceImpl implements ChatService {
     private static final int DEFAULT_FORECAST_HOURS = 48;
     private static final int DEFAULT_FORECAST_DAYS = 7;
     private static final String REJECTED_HOURS = "rejectedHours";
+    private static final String EXPLAIN_QUESTION = "Hãy cho tôi biết kết quả mô phỏng vừa chạy.";
+    private static final String EXPLAIN_HINT = "Đây là kết quả mô phỏng what-if, không phải dự báo. Tóm tắt người dùng đã "
+            + "thay đổi gì, kết quả chênh so với dự báo gốc ra sao và thay đổi theo thời gian thế nào, nêu mốc chênh lớn "
+            + "nhất. Không giải thích cơ chế vật lý ngoài bảng. Có thể dùng 4-6 câu.";
 
     private final ChatConversationRepository conversationRepository;
     private final ChatMessageRepository messageRepository;
@@ -60,6 +66,8 @@ public class ChatServiceImpl implements ChatService {
     private final QueryUnderstanding understanding;
     private final ReplyComposer composer;
     private final WeatherReplyBuilder weatherReply;
+    private final AnswerWriter answerWriter;
+    private final FactSheetBuilder factSheets;
     private final ProvinceGazetteer gazetteer;
     private final AppProperties props;
 
@@ -121,9 +129,11 @@ public class ChatServiceImpl implements ChatService {
         ProvinceGazetteer.Place said = resolvePlace(parsed, bearerToken);
         AssistantBuildResult built = buildAssistantReply(user, bearerToken, parsed, said, conversation, rawMessage, locale);
         remember(conversation, parsed, said);
-        // Thời lượng vừa bị từ chối thì không nhớ cho lượt sau.
-        if (built.metadata().containsKey(REJECTED_HOURS)) {
+        // Thời lượng vừa bị từ chối, hoặc kịch bản đã được đề xuất xong, thì không nhớ cho lượt sau
+        // (chỉ kế thừa thông số khi chatbot vừa hỏi lại thông số còn thiếu).
+        if (built.metadata().containsKey(REJECTED_HOURS) || built.pendingAction() != null) {
             conversation.setLastHours(null);
+            conversation.setLastAdjustments(null);
         }
 
         ChatMessage assistantMessage = messageRepository.save(ChatMessage.builder()
@@ -215,8 +225,10 @@ public class ChatServiceImpl implements ChatService {
                 if ("COMPLETED".equalsIgnoreCase(status)) {
                     Map<String, Object> series = platformClient.getSessionRegionResults(
                             sessionId, action.getRegionCode(), bearerToken);
-                    message.setContent("Đã chạy xong mô phỏng (phiên " + sessionId + ").\n\n"
-                            + parser.buildSimulationExplanation(finalSession, series, "vi"));
+                    AnswerWriter.Written written = answerWriter.write(EXPLAIN_QUESTION,
+                            factSheets.simulation(finalSession, series),
+                            parser.buildSimulationExplanation(finalSession, series, "vi"), "vi", EXPLAIN_HINT);
+                    message.setContent("Đã chạy xong mô phỏng (phiên " + sessionId + ").\n\n" + written.text());
                 } else {
                     message.setContent("Đã khởi chạy mô phỏng thành công (phiên " + sessionId
                             + ", trạng thái hiện tại: " + status + "). Bạn có thể xem trực tiếp ở trang Mô phỏng.");
@@ -320,15 +332,16 @@ public class ChatServiceImpl implements ChatService {
             case IntentTypes.WEATHER_FORECAST_HOURLY, IntentTypes.WEATHER_FORECAST_DAILY, IntentTypes.WEATHER_CURRENT ->
                     place == null ? askPlace(parsed, locale) : handleWeather(parsed, place, message, bearerToken, locale);
             case IntentTypes.AIR_QUALITY ->
-                    place == null ? askPlace(parsed, locale) : handleAirQuality(parsed, place, bearerToken, locale);
+                    place == null ? askPlace(parsed, locale) : handleAirQuality(parsed, place, message, bearerToken, locale);
             case IntentTypes.ADVISORIES, IntentTypes.STORMS, IntentTypes.FLOODS ->
-                    handleHazard(parsed, said, bearerToken, locale);
+                    handleHazard(parsed, said, message, bearerToken, locale);
             case IntentTypes.SIMULATION_PROPOSE ->
                     handleSimulationProposal(user, parsed, place, bearerToken, locale);
             case IntentTypes.SIMULATION_EXPLAIN ->
-                    handleSimulationExplain(parsed, said, bearerToken, locale);
+                    handleSimulationExplain(parsed, said, message, bearerToken, locale);
             default ->
-                    reply(composer.text("chat.reply.help", locale), parsed, null);
+                    reply(composer.text(parser.isSmallTalk(message) ? "chat.reply.help" : "chat.reply.offTopic", locale),
+                            parsed, null);
         };
     }
 
@@ -348,6 +361,16 @@ public class ChatServiceImpl implements ChatService {
             metadata.put("regionName", place.name());
         }
         return new AssistantBuildResult(content, metadata, null);
+    }
+
+    /** Nhờ LLM viết câu trả lời từ bảng số liệu; không dùng được thì trả câu mẫu (fallback). */
+    private AssistantBuildResult answer(String question, Map<String, Object> facts, String fallback,
+                                        QueryUnderstanding.ParsedQuery parsed, ProvinceGazetteer.Place place,
+                                        String locale, String hint) {
+        AnswerWriter.Written written = answerWriter.write(question, facts, fallback, locale, hint);
+        AssistantBuildResult result = reply(written.text(), parsed, place);
+        result.metadata().put("writtenBy", written.byLlm() ? "LLM" : "TEMPLATE");
+        return result;
     }
 
     private AssistantBuildResult handleWeather(QueryUnderstanding.ParsedQuery parsed,
@@ -372,17 +395,21 @@ public class ChatServiceImpl implements ChatService {
         List<Map<String, Object>> shown = multiDay ? weatherReply.daysAsked(message, days) : List.of(day);
         List<Map<String, Object>> warnings = warningsFor(place, shown, bearerToken);
         String text;
+        Map<String, Object> facts;
+        String dayKey = offset == 1 ? "chat.reply.tomorrow" : "chat.reply.dayAfter";
         if (multiDay) {
             text = weatherReply.week(place.name(), topic, shown, warnings, locale);
+            facts = weatherReply.weekFacts(place.name(), shown, warnings);
         } else if (today) {
             Map<String, Object> now = hours.stream()
                     .filter(i -> Boolean.TRUE.equals(i.get("isCurrent"))).findFirst().orElse(hours.get(0));
             text = weatherReply.today(place.name(), topic, now, day, hours, warnings, locale);
+            facts = weatherReply.todayFacts(place.name(), now, day, hours, warnings);
         } else {
-            text = weatherReply.day(place.name(), offset == 1 ? "chat.reply.tomorrow" : "chat.reply.dayAfter",
-                    topic, day, hours, warnings, locale);
+            text = weatherReply.day(place.name(), dayKey, topic, day, hours, warnings, locale);
+            facts = weatherReply.dayFacts(place.name(), composer.text(dayKey, "vi"), day, hours, warnings);
         }
-        return reply(polishWithOllama(text, locale), parsed, place);
+        return answer(message, facts, polishWithOllama(text, locale), parsed, place, locale, null);
     }
 
     /** Cảnh báo của tỉnh chứa địa điểm, hiệu lực trong khoảng các ngày đang trả lời. */
@@ -403,14 +430,20 @@ public class ChatServiceImpl implements ChatService {
 
     private AssistantBuildResult handleAirQuality(QueryUnderstanding.ParsedQuery parsed,
                                                   ProvinceGazetteer.Place place,
+                                                  String message,
                                                   String bearerToken,
                                                   String locale) {
         Map<String, Object> data = composer.map(platformClient.getAirQuality(place.provinceCode(), bearerToken));
-        return reply(composer.airQuality(place.name(), data, locale), parsed, place);
+        String fallback = composer.airQuality(place.name(), data, locale);
+        if (composer.map(data.get("current")).get("aqi") == null) {
+            return reply(fallback, parsed, place);
+        }
+        return answer(message, factSheets.air(place.name(), data), fallback, parsed, place, locale, null);
     }
 
     private AssistantBuildResult handleHazard(QueryUnderstanding.ParsedQuery parsed,
                                               ProvinceGazetteer.Place place,
+                                              String message,
                                               String bearerToken,
                                               String locale) {
         Map<String, Object> data = composer.map(switch (parsed.intent()) {
@@ -428,7 +461,12 @@ public class ChatServiceImpl implements ChatService {
             case IntentTypes.FLOODS -> composer.floods(data, province, name, locale);
             default -> composer.advisories(data, province, name, locale);
         };
-        return reply(text, parsed, place);
+        Map<String, Object> facts = switch (parsed.intent()) {
+            case IntentTypes.STORMS -> factSheets.storms(data);
+            case IntentTypes.FLOODS -> factSheets.floods(data, province, name);
+            default -> factSheets.advisories(data, province, name);
+        };
+        return answer(message, facts, text, parsed, place, locale, null);
     }
 
     private AssistantBuildResult handleSimulationProposal(JwtUserPrincipal user,
@@ -485,6 +523,7 @@ public class ChatServiceImpl implements ChatService {
 
     private AssistantBuildResult handleSimulationExplain(QueryUnderstanding.ParsedQuery parsed,
                                                          ProvinceGazetteer.Place place,
+                                                         String message,
                                                          String bearerToken,
                                                          String locale) {
         String sessionId = parsed.sessionId();
@@ -510,8 +549,12 @@ public class ChatServiceImpl implements ChatService {
             return askPlace(parsed, locale);
         }
         Map<String, Object> regionSeries = platformClient.getSessionRegionResults(sessionId, regionCode, bearerToken);
-        return new AssistantBuildResult(parser.buildSimulationExplanation(session, regionSeries, locale),
-                Map.of("sessionId", sessionId, "regionCode", regionCode, "understoodBy", parsed.understoodBy()), null);
+        AssistantBuildResult result = answer(message, factSheets.simulation(session, regionSeries),
+                parser.buildSimulationExplanation(session, regionSeries, locale), parsed, place, locale,
+                EXPLAIN_HINT);
+        result.metadata().put("sessionId", sessionId);
+        result.metadata().put("regionCode", regionCode);
+        return result;
     }
 
     private String polishWithOllama(String factualText, String locale) {
