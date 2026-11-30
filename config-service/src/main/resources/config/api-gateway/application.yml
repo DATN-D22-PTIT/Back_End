@@ -71,6 +71,11 @@ spring:
           uri: lb://SIMULATION-SERVICE
           predicates:
             - Path=/api/v1/data/**
+        # chatbot-service: trợ lý AI hỏi đáp thời tiết & mô phỏng (Module 4). Bắt buộc access token; service tự giữ phân quyền theo user.
+        - id: chatbot-service
+          uri: lb://CHATBOT-SERVICE
+          predicates:
+            - Path=/api/v1/chat/**
 
 eureka:
   client:

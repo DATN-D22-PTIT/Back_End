@@ -1,0 +1,95 @@
+# Bộ câu kiểm thử phần hiểu câu hỏi. Cột (cách nhau bằng |): tập | ý định lượt trước | câu | ý định | thời gian | mã tỉnh | thông số
+# Ý định: WEATHER AIR ADVISORIES STORMS FLOODS SIMULATE EXPLAIN OTHER. Thời gian: TODAY TOMORROW AFTER MULTI. "-" = không có.
+# "dev": được dùng khi chỉnh luật / lời dẫn. "holdout": KHÔNG chỉnh theo, chỉ để đo.
+dev|-|Dự báo thời tiết Đà Nẵng ngày mai|WEATHER|TOMORROW|48|-
+dev|-|Nhiệt độ Hà Nội bây giờ bao nhiêu?|WEATHER|TODAY|01|-
+dev|-|Thời tiết Sơn La hôm nay|WEATHER|TODAY|14|-
+dev|-|Thời tiết hôm nay ở TP HCM thế nào|WEATHER|TODAY|79|-
+dev|-|Cuối tuần này TP HCM có mưa không|WEATHER|MULTI|79|-
+dev|-|Hôm nay Đà Lạt có mưa không|WEATHER|TODAY|68|-
+dev|-|dự báo thời tiết hải phòng 7 ngày tới|WEATHER|MULTI|31|-
+dev|-|thoi tiet da nang ngay mai|WEATHER|TOMORROW|48|-
+dev|-|Ngày kia Cần Thơ nắng hay mưa|WEATHER|AFTER|92|-
+dev|-|Trời Huế hôm nay lạnh không|WEATHER|TODAY|46|-
+dev|-|Ra đường có cần mang ô không, tôi ở Nghệ An|WEATHER|-|40|-
+dev|-|Chiều nay đi đá bóng ở Hà Nội ổn không|WEATHER|TODAY|01|-
+dev|-|Kon Tum mai có mưa không|WEATHER|TOMORROW|51|-
+dev|-|Sài Gòn nóng quá, mai thế nào|WEATHER|TOMORROW|79|-
+dev|-|Will it rain in Hanoi tomorrow?|WEATHER|TOMORROW|01|-
+dev|WEATHER|Còn ngày mai thì sao?|WEATHER|TOMORROW|-|-
+dev|WEATHER|Còn Quảng Ninh?|WEATHER|-|22|-
+dev|WEATHER|Đà Nẵng|WEATHER|-|48|-
+dev|AIR|thế Hải Phòng thì sao|AIR|-|31|-
+dev|-|Chất lượng không khí ở Huế|AIR|-|46|-
+dev|-|AQI Hà Nội hôm nay|AIR|TODAY|01|-
+dev|-|Bụi mịn ở Bắc Ninh cao không|AIR|-|24|-
+dev|-|Hà Nội có ô nhiễm không|AIR|-|01|-
+dev|-|Có cơn bão nào đang vào không?|STORMS|-|-|-
+dev|-|Tình hình bão số 5|STORMS|-|-|-
+dev|-|co bao nao khong|STORMS|-|-|-
+dev|-|Áp thấp nhiệt đới đang ở đâu|STORMS|-|-|-
+dev|-|Ngoài biển có xoáy thuận nào không|STORMS|-|-|-
+dev|-|Tình hình lũ ở Huế|FLOODS|-|46|-
+dev|-|Mực nước sông Hồng thế nào|FLOODS|-|-|-
+dev|-|Quảng Trị có ngập không|FLOODS|-|44|-
+dev|-|Có cảnh báo nguy hiểm gì ở Thanh Hóa không|ADVISORIES|-|38|-
+dev|-|Hôm nay có cảnh báo thiên tai nào không|ADVISORIES|TODAY|-|-
+dev|-|Mô phỏng nếu nhiệt độ ở Hà Nội tăng 3 độ trong 48 giờ|SIMULATE|-|01|temperature=3
+dev|-|Giả sử Đà Nẵng gió tăng 20% trong 12 giờ|SIMULATE|-|48|windSpeed=20
+dev|-|mô phỏng mưa giảm 30% ở Cần Thơ|SIMULATE|-|92|precipitation=-30
+dev|-|Mô phỏng Huế tăng 2 độ và độ ẩm giảm 10%|SIMULATE|-|46|temperature=2;humidity=-10
+dev|-|Nếu áp suất ở Quảng Ninh giảm 5 hPa thì sao|SIMULATE|-|22|pressure=-5
+dev|-|Mô phỏng Đà Nẵng mưa nhiều hơn|SIMULATE|-|48|-
+dev|SIMULATE|nhiệt độ tăng 2 độ|SIMULATE|-|-|temperature=2
+dev|-|Giải thích kết quả mô phỏng vừa chạy|EXPLAIN|-|-|-
+dev|-|Vì sao phiên mô phỏng này có nhiệt độ thấp hơn|EXPLAIN|-|-|-
+dev|-|alo|OTHER|-|-|-
+dev|-|Chào bạn|OTHER|-|-|-
+dev|-|Cảm ơn nhé|OTHER|-|-|-
+dev|-|Bạn làm được gì|OTHER|-|-|-
+dev|-|Kể cho tôi một câu chuyện cười|OTHER|-|-|-
+holdout|-|Ngày mai Lạng Sơn bao nhiêu độ|WEATHER|TOMORROW|20|-
+holdout|-|Điện Biên hôm nay có sương mù không|WEATHER|TODAY|11|-
+holdout|-|mai di da lat co can mang ao am ko|WEATHER|TOMORROW|68|-
+holdout|-|Tuần tới Khánh Hòa thời tiết ra sao|WEATHER|MULTI|56|-
+holdout|-|Vũng Tàu cuối tuần đi tắm biển được không|WEATHER|MULTI|79|-
+holdout|-|Phơi quần áo ở Hưng Yên hôm nay được không|WEATHER|TODAY|33|-
+holdout|-|Nên mặc gì khi ra ngoài ở Hà Giang|WEATHER|-|08|-
+holdout|-|Cà Mau mưa to không vậy|WEATHER|-|96|-
+holdout|-|nhiet do vinh long hien tai|WEATHER|TODAY|86|-
+holdout|-|3 ngày tới ở Thái Nguyên|WEATHER|MULTI|19|-
+holdout|-|What is the weather in Da Nang today|WEATHER|TODAY|48|-
+holdout|-|Trời có nắng gắt không bạn, mình ở Tây Ninh|WEATHER|-|80|-
+holdout|-|Bình Định sáng mai thế nào|WEATHER|TOMORROW|52|-
+holdout|-|Đi picnic ở Phú Thọ chủ nhật này có ổn không|WEATHER|-|25|-
+holdout|-|Gió ở Hà Tĩnh mạnh không|WEATHER|-|42|-
+holdout|WEATHER|vậy còn ngày kia|WEATHER|AFTER|-|-
+holdout|WEATHER|còn ở Sơn La thì sao|WEATHER|-|14|-
+holdout|WEATHER|thế cả tuần thì sao|WEATHER|MULTI|-|-
+holdout|-|Không khí Thái Nguyên hôm nay có trong lành không|AIR|TODAY|19|-
+holdout|-|Có nên đeo khẩu trang chống bụi ở Sài Gòn|AIR|-|79|-
+holdout|-|chi so aqi o da nang|AIR|-|48|-
+holdout|-|PM2.5 Ninh Bình|AIR|-|37|-
+holdout|-|Bão có ảnh hưởng tới Đà Nẵng không|STORMS|-|48|-
+holdout|-|Siêu bão đang mạnh cấp mấy|STORMS|-|-|-
+holdout|-|Is there any typhoon now|STORMS|TODAY|-|-
+holdout|-|Biển Đông hôm nay có gì đáng lo không|STORMS|TODAY|-|-
+holdout|-|Nước sông Mã có dâng cao không|FLOODS|-|-|-
+holdout|-|Lũ quét ở Lào Cai|FLOODS|-|15|-
+holdout|-|trạm nào đang vượt báo động lũ|FLOODS|-|-|-
+holdout|-|Có cảnh báo nắng nóng không|ADVISORIES|-|-|-
+holdout|-|canh bao mua lon o quang ngai|ADVISORIES|-|51|-
+holdout|-|Miền Trung có đợt rét hại nào đang cảnh báo không|ADVISORIES|-|-|-
+holdout|-|Mô phỏng Sơn La nhiệt độ giảm 4 độ trong 2 ngày|SIMULATE|-|14|temperature=-4
+holdout|-|thử giả định lượng mưa tăng thêm 50% tại Đồng Tháp|SIMULATE|-|82|precipitation=50
+holdout|-|Nếu trời nóng lên 1,5 độ ở Gia Lai|SIMULATE|-|52|temperature=1.5
+holdout|-|simulate temperature +2 in Hanoi|SIMULATE|-|01|temperature=2
+holdout|-|mo phong giam may 20% o an giang|SIMULATE|-|91|cloudCover=-20
+holdout|-|Chạy kịch bản tăng độ ẩm 15% cho Hải Phòng|SIMULATE|-|31|humidity=15
+holdout|-|Tăng gió thêm 30% ở Quảng Ninh thì chuyện gì xảy ra|SIMULATE|-|22|windSpeed=30
+holdout|-|Phân tích giúp tôi kết quả kịch bản gần nhất|EXPLAIN|-|-|-
+holdout|-|Explain the last simulation session|EXPLAIN|-|-|-
+holdout|-|Hello|OTHER|-|-|-
+holdout|-|Ai tạo ra bạn|OTHER|-|-|-
+holdout|-|1 cộng 1 bằng mấy|OTHER|-|-|-
+holdout|-|ok tạm biệt|OTHER|-|-|-

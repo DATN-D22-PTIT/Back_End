@@ -26,6 +26,7 @@
         <module>hazelcast-service</module>
         <module>authen-service</module>
         <module>simulation-service</module>
+        <module>chatbot-service</module>
     </modules>
 
     <properties>

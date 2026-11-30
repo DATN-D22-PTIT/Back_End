@@ -1,0 +1,54 @@
+package com.weather.chatbot.config;
+
+import lombok.Getter;
+import lombok.Setter;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+import java.time.Duration;
+
+/** Cấu hình app.* của chatbot-service (Ollama local, các service nội bộ và giới hạn hội thoại). */
+@Getter
+@Setter
+@ConfigurationProperties(prefix = "app")
+public class AppProperties {
+
+    private Ollama ollama = new Ollama();
+    private Services services = new Services();
+    private Chat chat = new Chat();
+
+    @Getter
+    @Setter
+    public static class Ollama {
+        private String baseUrl = "http://localhost:11434";
+        private String model = "qwen2.5:3b";
+        private Duration connectTimeout = Duration.ofSeconds(3);
+        private Duration readTimeout = Duration.ofSeconds(30);
+        private double temperature = 0.1;
+        private String keepAlive = "24h";
+        private int numPredict = 120;
+        private int numCtx = 4096;
+        private boolean enablePolish = false;
+        private String systemPromptPolish;
+    }
+
+    @Getter
+    @Setter
+    public static class Services {
+        private String service1BaseUrl = "http://SERVICE1";
+        private String service2BaseUrl = "http://SERVICE2";
+        private String simulationBaseUrl = "http://SIMULATION-SERVICE";
+        private Duration connectTimeout = Duration.ofSeconds(3);
+        private Duration readTimeout = Duration.ofSeconds(30);
+    }
+
+    @Getter
+    @Setter
+    public static class Chat {
+        private int maxHistoryMessages = 10;
+        private int maxPromptLength = 2000;
+        private Duration simulationPollTimeout = Duration.ofSeconds(20);
+        private Duration simulationPollInterval = Duration.ofSeconds(1);
+        /** Thời gian giữ lịch sử trò chuyện (TTL index, xem MongoIndexInitializer). */
+        private Duration retention = Duration.ofDays(7);
+    }
+}
