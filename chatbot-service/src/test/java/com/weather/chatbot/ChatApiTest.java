@@ -138,7 +138,38 @@ class ChatApiTest {
         send(userToken, createConversation(userToken), "Thời tiết ngày mai tại Hải Phòng")
                 .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("17.5°C")))
                 .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("45%")))
-                .andExpect(jsonPath("$.data.assistantMessage.content").value(not(containsString("2026-11-30"))));
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(not(containsString("30/11"))));
+    }
+
+    @Test
+    void tra_loi_thang_cau_hoi_kem_chi_tiet_va_canh_bao() throws Exception {
+        when(platformClient.getDailyForecast(eq("01"), anyInt(), anyString())).thenReturn(Map.of("items", List.of(
+                Map.of("date", "2026-11-30"),
+                Map.of("date", "2026-12-01", "tempMin", 20.5, "tempMax", 25.7, "precipitationProbability", 0.6,
+                        "uvIndexMax", 7.2, "windDirectionDominant", 341.8, "windSpeedAvg", 1.3,
+                        "condition", Map.of("description", "Nhiều mây"),
+                        "sunrise", "2026-12-01T06:17:00+07:00", "sunset", "2026-12-01T17:14:00+07:00"))));
+        when(platformClient.getHourlyForecast(eq("01"), anyInt(), anyString())).thenReturn(Map.of("items", List.of(
+                Map.of("time", "2026-12-01T14:00:00+07:00", "precipitationProbability", 0.7),
+                Map.of("time", "2026-12-01T15:00:00+07:00", "precipitationMm", 1.2),
+                Map.of("time", "2026-12-01T16:00:00+07:00", "precipitationProbability", 0.1))));
+        when(platformClient.getAdvisories(anyString())).thenReturn(Map.of("items", List.of(
+                Map.of("regionCode", "01", "title", "Mưa lớn", "from", "2026-12-01", "to", "2026-12-02"),
+                Map.of("regionCode", "01", "title", "Đã hết hạn", "from", "2026-11-28", "to", "2026-11-29"))));
+
+        when(ollamaClient.chatJson(anyString(), anyList(), anyString(), anyMap()))
+                .thenReturn(Optional.of("{\"intent\":\"WEATHER\",\"location\":\"Hà Nội\"}"));
+
+        send(userToken, createConversation(userToken), "mai tôi đi làm ở Hà Nội có cần mặc áo ấm không")
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("áo khoác mỏng là đủ")))
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("Nhiều mây")))
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("Giờ dễ mưa: 14–15h")))
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("Gió bắc 1.3 m/s")))
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("UV cao nhất 7 (cao)")))
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("mang theo ô cho chắc")))
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("⚠ Mưa lớn")))
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(not(containsString("Đã hết hạn"))))
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(not(containsString("--"))));
     }
 
     @Test

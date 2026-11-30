@@ -6,6 +6,7 @@ import com.weather.chatbot.component.IntentFallbackParser;
 import com.weather.chatbot.component.ProvinceGazetteer;
 import com.weather.chatbot.component.QueryUnderstanding;
 import com.weather.chatbot.component.ReplyComposer;
+import com.weather.chatbot.component.WeatherReplyBuilder;
 import com.weather.chatbot.config.AppProperties;
 import com.weather.chatbot.constant.ChatRoles;
 import com.weather.chatbot.constant.IntentTypes;
@@ -46,7 +47,7 @@ public class ChatServiceImpl implements ChatService {
 
     private static final String ACTION_RUN_SIMULATION = "RUN_SIMULATION";
     private static final int DEFAULT_SIMULATION_HOURS = 24;
-    private static final int DEFAULT_FORECAST_HOURS = 24;
+    private static final int DEFAULT_FORECAST_HOURS = 48;
     private static final int DEFAULT_FORECAST_DAYS = 7;
     private static final String REJECTED_HOURS = "rejectedHours";
 
@@ -58,6 +59,7 @@ public class ChatServiceImpl implements ChatService {
     private final IntentFallbackParser parser;
     private final QueryUnderstanding understanding;
     private final ReplyComposer composer;
+    private final WeatherReplyBuilder weatherReply;
     private final ProvinceGazetteer gazetteer;
     private final AppProperties props;
 
@@ -117,7 +119,7 @@ public class ChatServiceImpl implements ChatService {
 
         QueryUnderstanding.ParsedQuery parsed = understanding.understand(rawMessage, contextOf(conversation));
         ProvinceGazetteer.Place said = resolvePlace(parsed, bearerToken);
-        AssistantBuildResult built = buildAssistantReply(user, bearerToken, parsed, said, conversation, locale);
+        AssistantBuildResult built = buildAssistantReply(user, bearerToken, parsed, said, conversation, rawMessage, locale);
         remember(conversation, parsed, said);
         // Thời lượng vừa bị từ chối thì không nhớ cho lượt sau.
         if (built.metadata().containsKey(REJECTED_HOURS)) {
@@ -307,6 +309,7 @@ public class ChatServiceImpl implements ChatService {
                                                      QueryUnderstanding.ParsedQuery parsed,
                                                      ProvinceGazetteer.Place said,
                                                      ChatConversation conversation,
+                                                     String message,
                                                      String locale) {
         // Câu không nói địa điểm thì dùng địa điểm của lượt trước (chỉ cho câu hỏi gắn với một nơi).
         ProvinceGazetteer.Place place = said != null || parsed.placeText() != null || conversation.getLastRegionCode() == null
@@ -315,7 +318,7 @@ public class ChatServiceImpl implements ChatService {
                         conversation.getLastRegionName());
         return switch (parsed.intent()) {
             case IntentTypes.WEATHER_FORECAST_HOURLY, IntentTypes.WEATHER_FORECAST_DAILY, IntentTypes.WEATHER_CURRENT ->
-                    place == null ? askPlace(parsed, locale) : handleWeather(parsed, place, bearerToken, locale);
+                    place == null ? askPlace(parsed, locale) : handleWeather(parsed, place, message, bearerToken, locale);
             case IntentTypes.AIR_QUALITY ->
                     place == null ? askPlace(parsed, locale) : handleAirQuality(parsed, place, bearerToken, locale);
             case IntentTypes.ADVISORIES, IntentTypes.STORMS, IntentTypes.FLOODS ->
@@ -349,32 +352,53 @@ public class ChatServiceImpl implements ChatService {
 
     private AssistantBuildResult handleWeather(QueryUnderstanding.ParsedQuery parsed,
                                                ProvinceGazetteer.Place place,
+                                               String message,
                                                String bearerToken,
                                                String locale) {
         IntentFallbackParser.TimeScope scope = parsed.timeScope();
-        if (scope == null || scope == IntentFallbackParser.TimeScope.TODAY) {
-            List<Map<String, Object>> items = composer.list(
-                    platformClient.getHourlyForecast(place.code(), DEFAULT_FORECAST_HOURS, bearerToken).get("items"));
-            if (items.isEmpty()) {
-                return reply(composer.text("chat.reply.noData", locale, place.name()), parsed, place);
-            }
-            Map<String, Object> now = items.stream()
-                    .filter(i -> Boolean.TRUE.equals(i.get("isCurrent"))).findFirst().orElse(items.get(0));
-            return reply(polishWithOllama(composer.current(place.name(), now, locale), locale), parsed, place);
-        }
-
+        WeatherReplyBuilder.Topic topic = weatherReply.topicOf(message);
+        boolean today = scope == null || scope == IntentFallbackParser.TimeScope.TODAY;
+        boolean multiDay = scope == IntentFallbackParser.TimeScope.MULTI_DAY;
         List<Map<String, Object>> days = composer.list(
                 platformClient.getDailyForecast(place.code(), DEFAULT_FORECAST_DAYS, bearerToken).get("items"));
-        int offset = scope == IntentFallbackParser.TimeScope.TOMORROW ? 1 : 2;
-        boolean multiDay = scope == IntentFallbackParser.TimeScope.MULTI_DAY;
-        if (days.isEmpty() || (!multiDay && days.size() <= offset)) {
+        List<Map<String, Object>> hours = multiDay ? List.of() : composer.list(
+                platformClient.getHourlyForecast(place.code(), DEFAULT_FORECAST_HOURS, bearerToken).get("items"));
+        int offset = today ? 0 : scope == IntentFallbackParser.TimeScope.TOMORROW ? 1 : 2;
+        if (today ? hours.isEmpty() : days.isEmpty() || (!multiDay && days.size() <= offset)) {
             return reply(composer.text("chat.reply.noData", locale, place.name()), parsed, place);
         }
-        String text = multiDay
-                ? composer.days(place.name(), days, locale)
-                : composer.day(place.name(), offset == 1 ? "chat.reply.tomorrow" : "chat.reply.dayAfter",
-                        days.get(offset), locale);
+
+        Map<String, Object> day = multiDay || days.size() <= offset ? Map.of() : days.get(offset);
+        List<Map<String, Object>> shown = multiDay ? weatherReply.daysAsked(message, days) : List.of(day);
+        List<Map<String, Object>> warnings = warningsFor(place, shown, bearerToken);
+        String text;
+        if (multiDay) {
+            text = weatherReply.week(place.name(), topic, shown, warnings, locale);
+        } else if (today) {
+            Map<String, Object> now = hours.stream()
+                    .filter(i -> Boolean.TRUE.equals(i.get("isCurrent"))).findFirst().orElse(hours.get(0));
+            text = weatherReply.today(place.name(), topic, now, day, hours, warnings, locale);
+        } else {
+            text = weatherReply.day(place.name(), offset == 1 ? "chat.reply.tomorrow" : "chat.reply.dayAfter",
+                    topic, day, hours, warnings, locale);
+        }
         return reply(polishWithOllama(text, locale), parsed, place);
+    }
+
+    /** Cảnh báo của tỉnh chứa địa điểm, hiệu lực trong khoảng các ngày đang trả lời. */
+    private List<Map<String, Object>> warningsFor(ProvinceGazetteer.Place place, List<Map<String, Object>> days,
+                                                  String bearerToken) {
+        List<String> dates = days.stream().map(d -> stringVal(d.get("date"), "")).filter(d -> !d.isEmpty()).sorted().toList();
+        return composer.list(composer.map(platformClient.getAdvisories(bearerToken)).get("items")).stream()
+                .filter(w -> place.provinceCode() != null && place.provinceCode().equals(w.get("regionCode")))
+                .filter(w -> {
+                    String from = stringVal(w.get("from"), "");
+                    String to = stringVal(w.get("to"), "");
+                    return dates.isEmpty() || from.length() < 10 || to.length() < 10
+                            || (from.substring(0, 10).compareTo(dates.get(dates.size() - 1)) <= 0
+                            && to.substring(0, 10).compareTo(dates.get(0)) >= 0);
+                })
+                .toList();
     }
 
     private AssistantBuildResult handleAirQuality(QueryUnderstanding.ParsedQuery parsed,

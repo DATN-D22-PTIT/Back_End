@@ -3,6 +3,7 @@ package com.weather.chatbot.client.impl;
 import com.weather.chatbot.client.WeatherPlatformClient;
 import com.weather.chatbot.config.AppProperties;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -149,6 +150,7 @@ public class WeatherPlatformClientImpl implements WeatherPlatformClient {
             if (bearerToken != null && !bearerToken.isBlank()) {
                 spec = spec.header(HttpHeaders.AUTHORIZATION, normalizeBearer(bearerToken));
             }
+            spec = spec.header(HttpHeaders.ACCEPT_LANGUAGE, LocaleContextHolder.getLocale().toLanguageTag());
             Map<String, Object> wrapper = spec.retrieve().body(MAP_TYPE);
             return unwrap(wrapper);
         } catch (Exception ex) {

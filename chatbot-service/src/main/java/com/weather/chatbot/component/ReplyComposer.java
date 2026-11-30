@@ -28,30 +28,6 @@ public class ReplyComposer {
                 "en".equalsIgnoreCase(locale) ? Locale.ENGLISH : Locale.forLanguageTag("vi"));
     }
 
-    public String current(String place, Map<String, Object> item, String locale) {
-        return text("chat.reply.current", locale, place, value(item, "temperature"), value(item, "humidity"),
-                value(item, "precipitationMm"), value(item, "windSpeed"));
-    }
-
-    public String day(String place, String dayLabelKey, Map<String, Object> day, String locale) {
-        Object probability = day.get("precipitationProbability");
-        String percent = probability instanceof Number n
-                ? String.valueOf(Math.round(n.doubleValue() <= 1.0 ? n.doubleValue() * 100 : n.doubleValue()))
-                : "--";
-        return text("chat.reply.day", locale, text(dayLabelKey, locale), value(day, "date"), place,
-                value(day, "tempMin"), value(day, "tempMax"), value(day, "precipitationSum"), percent,
-                value(day, "humidityAvg"), value(day, "windSpeedAvg"));
-    }
-
-    public String days(String place, List<Map<String, Object>> days, String locale) {
-        StringBuilder sb = new StringBuilder(text("chat.reply.days.header", locale, place));
-        for (Map<String, Object> d : days) {
-            sb.append('\n').append(text("chat.reply.days.line", locale, value(d, "date"), value(d, "tempMin"),
-                    value(d, "tempMax"), value(d, "precipitationSum")));
-        }
-        return sb.toString();
-    }
-
     public String airQuality(String place, Map<String, Object> data, String locale) {
         Map<String, Object> current = map(data.get("current"));
         if (current.get("aqi") == null) {

@@ -41,6 +41,20 @@ public class AppProperties {
         private Duration readTimeout = Duration.ofSeconds(30);
     }
 
+    /** Ngưỡng để đưa ra lời khuyên trong câu trả lời thời tiết (°C, %, m/s). */
+    @Getter
+    @Setter
+    public static class Advice {
+        private double coldTemp = 18;
+        private double coolTemp = 22;
+        private double warmTemp = 30;
+        private double hotTemp = 35;
+        private int rainPossiblePercent = 30;
+        private int rainLikelyPercent = 50;
+        private double highUv = 6;
+        private double strongWind = 8;
+    }
+
     @Getter
     @Setter
     public static class Chat {
@@ -50,5 +64,6 @@ public class AppProperties {
         private Duration simulationPollInterval = Duration.ofSeconds(1);
         /** Thời gian giữ lịch sử trò chuyện (TTL index, xem MongoIndexInitializer). */
         private Duration retention = Duration.ofDays(7);
+        private Advice advice = new Advice();
     }
 }
