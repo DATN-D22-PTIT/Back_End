@@ -102,7 +102,7 @@ nhánh trong `AgentToolExecutor`.
 
 | Bộ câu | Đo gì | Lệnh |
 |---|---|---|
-| `agent-cases.tsv` (dev, ~70 câu), `agent-holdout.tsv` (câu chưa dùng để chỉnh prompt) | Agent chọn đúng công cụ và tham số (gọi Groq thật, ~15 phút) | `mvn test -pl chatbot-service -am -Dtest=AgentEvalTest "-DargLine=-Dchatbot.eval=agent -Dchatbot.eval.cases=agent-holdout.tsv"` (cần `GROQ_API_KEY`) |
+| `agent-cases.tsv` (dev, ~70 câu), `agent-holdout.tsv` (câu chưa dùng để chỉnh prompt) | Agent chọn đúng công cụ và tham số (gọi Groq thật, ~15 phút) | `mvn test -pl chatbot-service -am -Dtest=AgentEvalTest "-DargLine=-Dchatbot.eval=agent -Dchatbot.eval.cases=agent-holdout.tsv"` (cần `GROQ_API_KEY`). Báo cáo có khoảng tin cậy Wilson 95%, kết quả theo nhóm (cột 5, tùy chọn) và độ trễ. Bộ câu thật cho đồ án: điền theo `agent-real-template.tsv` (người viết không xem prompt, hai người gán nhãn độc lập, khóa trước khi đo, đo một lần). Số trên dev / holdout do tác giả viết, chỉ để chỉnh prompt, không dùng làm kết quả báo cáo |
 | `understanding-cases.tsv` | Luồng dự phòng hiểu câu hỏi (luật + Ollama) | `mvn test -pl chatbot-service -am -Dtest=UnderstandingEvalTest "-DargLine=-Dchatbot.eval=ollama"` |
 
 Sửa prompt theo **nguyên tắc chung**, không thêm riêng từng câu; thấy sai thì thêm câu vào bộ holdout rồi đo lại.

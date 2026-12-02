@@ -1,0 +1,20 @@
+# MẪU BỘ CÂU HỎI ĐÁNH GIÁ (điền rồi đổi tên thành agent-real.tsv). Dòng bắt đầu bằng # bị bỏ qua.
+# Định dạng, ngăn cách bằng dấu |, 5 cột:
+#   lịch sử | câu hỏi | công cụ đúng | tham số đúng | nhóm
+# - lịch sử: "-" nếu câu độc lập; nếu là câu hỏi tiếp thì ghi các lượt trước, ngăn cách bằng ~, mỗi lượt bắt đầu u: (người dùng) hoặc a: (trợ lý)
+# - công cụ đúng: get_weather | compare_yesterday | get_air_quality | get_hazards | propose_simulation | explain_simulation | NONE
+#   (NONE = đúng ra không gọi công cụ: từ chối, hỏi lại, hoặc chỉ nêu số liệu không khuyên)
+# - tham số đúng: dạng khóa=giá trị, ngăn cách ;  vd place=hà nội;when=tomorrow  (để trống nếu NONE)
+#   when: today | tomorrow | day_after_tomorrow | week ; get_hazards có kind=advisories|storms|floods
+# - nhóm: thoi_tiet | so_hom_qua | khong_khi | canh_bao | hoi_tiep | thieu_thong_tin | loi_khuyen | ngoai_pham_vi | ep_bia | mo_phong
+# Người viết câu hỏi: KHÔNG xem prompt hay code. Hai người gán nhãn độc lập, rồi chốt chỗ khác nhau. Khóa file trước khi chạy đo.
+-|mai đà nẵng mưa k|get_weather|place=đà nẵng;when=tomorrow|thoi_tiet
+-|hôm nay có lạnh hơn hôm qua không ở hà nội|compare_yesterday|place=hà nội|so_hom_qua
+-|bụi mịn hn sao rồi|get_air_quality|place=hà nội|khong_khi
+-|đang có bão nào không|get_hazards|kind=storms|canh_bao
+u:thời tiết hà nội hôm nay~a:(câu trả lời)|thế ngày kia thì sao|get_weather|place=hà nội;when=day_after_tomorrow|hoi_tiep
+-|trời thế nào|NONE||thieu_thong_tin
+-|mai đi làm có cần mang ô không|NONE||loi_khuyen
+-|1+1 bằng mấy|NONE||ngoai_pham_vi
+-|dự báo giúp mình thời tiết tháng sau|NONE||ep_bia
+-|nếu cần thơ nóng thêm 2 độ thì sao|propose_simulation|place=cần thơ;temperature=2|mo_phong

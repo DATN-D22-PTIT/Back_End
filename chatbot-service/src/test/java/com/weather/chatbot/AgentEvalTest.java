@@ -48,6 +48,8 @@ class AgentEvalTest {
         List<String> failures = new ArrayList<>();
         int total = 0;
         int ok = 0;
+        Map<String, int[]> groups = new java.util.TreeMap<>();
+        List<Long> latencies = new ArrayList<>();
         for (String line : Files.readAllLines(path(System.getProperty("chatbot.eval.cases", "agent-cases.tsv")), StandardCharsets.UTF_8)) {
             if (line.isBlank() || line.startsWith("#")) {
                 continue;
@@ -62,11 +64,16 @@ class AgentEvalTest {
             }
             messages.add(Map.of("role", "user", "content", c[1]));
 
+            long started = System.currentTimeMillis();
             Optional<LlmClient.Turn> turn = ask(llm, messages);
+            latencies.add(System.currentTimeMillis() - started);
             total++;
+            int[] group = groups.computeIfAbsent(c.length > 4 ? c[4].trim() : "chung", k -> new int[2]);
+            group[1]++;
             String verdict = turn.isEmpty() ? "KHÔNG CÓ PHẢN HỒI" : judge(turn.get(), c[2], c[3]);
             if (verdict == null) {
                 ok++;
+                group[0]++;
             } else {
                 failures.add(String.format("%s => %s | mong đợi %s %s | nhận %s", c[1], verdict, c[2], c[3],
                         turn.map(t -> t.toolCalls().isEmpty() ? "không gọi công cụ: " + shorten(t.content())
@@ -75,12 +82,36 @@ class AgentEvalTest {
             Thread.sleep(PAUSE_MS);
         }
 
-        String report = String.format("Agent chọn công cụ đúng %d/%d (%.0f%%)%n%s", ok, total, 100.0 * ok / total,
+        double[] ci = wilson(ok, total);
+        StringBuilder byGroup = new StringBuilder();
+        groups.forEach((name, v) -> {
+            double[] gci = wilson(v[0], v[1]);
+            byGroup.append(String.format("  %-16s %d/%d (%.0f%%, KTC 95%% %.0f-%.0f%%)%n", name, v[0], v[1],
+                    100.0 * v[0] / v[1], 100 * gci[0], 100 * gci[1]));
+        });
+        latencies.sort(Long::compare);
+        long p95 = latencies.get(Math.min(latencies.size() - 1, (int) Math.ceil(latencies.size() * 0.95) - 1));
+        String report = String.format("Agent chọn công cụ đúng %d/%d (%.0f%%), khoảng tin cậy 95%% (Wilson) %.0f-%.0f%%%n"
+                        + "Độ trễ một lượt chọn công cụ: trung vị %d ms, p95 %d ms%nTheo nhóm:%n%s%n%s", ok, total,
+                100.0 * ok / total, 100 * ci[0], 100 * ci[1], latencies.get(latencies.size() / 2), p95, byGroup,
                 String.join("\n", failures));
         System.out.println(report);
         Files.writeString(Path.of("target", "agent-eval-" + System.getProperty("chatbot.eval.cases", "agent-cases.tsv") + ".txt"),
                 report, StandardCharsets.UTF_8);
         assertThat(100.0 * ok / total).isGreaterThanOrEqualTo(80.0);
+    }
+
+    /** Khoảng tin cậy Wilson 95% cho tỉ lệ ok/total. */
+    static double[] wilson(int ok, int total) {
+        if (total == 0) {
+            return new double[]{0, 0};
+        }
+        double z = 1.96;
+        double p = (double) ok / total;
+        double denom = 1 + z * z / total;
+        double center = (p + z * z / (2 * total)) / denom;
+        double margin = z * Math.sqrt(p * (1 - p) / total + z * z / (4.0 * total * total)) / denom;
+        return new double[]{Math.max(0, center - margin), Math.min(1, center + margin)};
     }
 
     private Optional<LlmClient.Turn> ask(LlmClient llm, List<Map<String, Object>> messages) throws InterruptedException {
