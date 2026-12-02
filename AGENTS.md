@@ -1,6 +1,6 @@
 # WeatherTwin AI – Bàn giao cho AI agent
 
-> Cập nhật: **2026-11-05**. Mọi AI (Claude Code, Codex, Cursor...) **đọc hết file này trước khi làm bất cứ việc gì**. File này là
+> Cập nhật: **2026-12-02**. Mọi AI (Claude Code, Codex, Cursor...) **đọc hết file này trước khi làm bất cứ việc gì**. File này là
 > nguồn sự thật về: bối cảnh, quy tắc bắt buộc, trạng thái, việc tiếp theo. Chi tiết kỹ thuật từng phần nằm trong các README
 > (mục 8). Khi hoàn thành việc lớn, **cập nhật mục 4–6 của file này**.
 
@@ -124,9 +124,9 @@ Module dùng chung: `commons` (ApiResponse, AppException, i18n), `security-commo
 | M6 Tài khoản | ✅ | Hồ sơ, đổi mật khẩu, vai trò (admin), tùy chọn lưu theo tài khoản, thông báo, lịch sử hoạt động (của mình + toàn hệ thống cho admin) |
 | SSO Google | ✅ | Web: chuyển hướng OAuth2. Mobile: `POST /api/v1/auth/oauth2/google/token {idToken}` (authen-service/README.md) |
 
-Kiểm thử: backend **410 test** (gateway 12, authen 33, hazelcast 10, service1 192, service2 112, simulation 25, chatbot 34), pytest
+Kiểm thử: backend **426 test** (gateway 12, authen 33, hazelcast 10, service1 192, service2 112, simulation 25, chatbot 42, trong đó 1 bộ đo cần bật riêng), pytest
 ai-engine 36 + ai-training 19 (chạy `..\ai-engine\.venv\Scripts\python -m pytest` trong `ai-training/`), FE build OK (FE không
-có unit test). Commit mới nhất đã push (2026-11-11): BE `a9c9882`, FE `c26505a`.
+có unit test). Chatbot đã push 2/12 (agent, chuẩn khí tượng có nguồn, tách `ChatServiceImpl` thành `RuleBasedResponder` / `SimulationActionRunner` / `PlatformData`).
 
 Dữ liệu trên máy chủ dự án (27/10): 1 tài khoản, **chưa có ADMIN**; `ai_model_versions` rỗng; 7 vùng khí hậu;
 `observed_weather_history` 3/10 → 23/10 (service2 tự nạp bù tối đa 30 ngày khi chạy lại); `forecast_archive` 234 bản; ngưỡng
@@ -185,6 +185,8 @@ sống, phát lại); nguồn dự báo cảnh báo dạng cắm được (OPEN_
 gom code trùng.
 
 **F. M4 Chatbot (agent)**
+
+**Cấu trúc code chatbot (2/12)**: `ChatServiceImpl` chỉ quản lý hội thoại và điều phối; `ChatAgent` (agent) → nếu không dùng được thì `RuleBasedResponder` (luật + Ollama + câu mẫu); `SimulationActionRunner` chạy mô phỏng sau khi người dùng xác nhận; `PlatformData` là phần lấy dữ liệu dùng chung của hai luồng; `util/ValueUtils` đọc số liệu. Đo chất lượng cho báo cáo: **không dùng** `agent-cases.tsv` / `agent-holdout.tsv` (do AI viết, chỉ để chỉnh prompt); dùng bộ câu thật điền theo `agent-real-template.tsv` (người viết không xem prompt, hai người gán nhãn độc lập, khóa trước khi đo, đo một lần), báo cáo có khoảng tin cậy Wilson. Còn chờ người dùng quyết các mục service1 trong `docs/tieu-chuan-khi-tuong.md` (tên mức US AQI, ngưỡng / tên cảnh báo, ngưỡng gió).
 
 **Hiện trạng (30/11) – đã hết đóng băng, người dùng phụ trách `chatbot-service`:**
 - Hiểu câu hỏi: từ khóa trước, câu không có từ khóa thì hỏi Qwen2.5-3B (Ollama, JSON theo schema); số liệu / thông số do code
