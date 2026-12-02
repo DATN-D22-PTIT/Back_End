@@ -44,8 +44,6 @@ app:
     keep-alive: ${OLLAMA_KEEP_ALIVE:24h}
     num-predict: ${OLLAMA_NUM_PREDICT:120}
     num-ctx: ${OLLAMA_NUM_CTX:4096}
-    enable-polish: ${OLLAMA_ENABLE_POLISH:false}
-    system-prompt-polish: ${CHATBOT_SYSTEM_PROMPT_POLISH:}
   # LLM ngoài viết câu trả lời (chuẩn OpenAI-compatible). Khóa chỉ đặt bằng biến môi trường (LLM_API_KEY hoặc GROQ_API_KEY),
   # không ghi vào file. Chưa có khóa thì chatbot dùng câu mẫu.
   llm:

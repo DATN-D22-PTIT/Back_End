@@ -15,7 +15,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Triển khai {@link OllamaClient} gọi HTTP tới Ollama (/api/tags, /api/generate).
+ * Triển khai {@link OllamaClient} gọi HTTP tới Ollama (/api/tags, /api/chat).
  */
 @Slf4j
 @Component
@@ -39,37 +39,6 @@ public class OllamaClientImpl implements OllamaClient {
         } catch (Exception ex) {
             log.debug("Ollama chưa sẵn sàng: {}", ex.getMessage());
             return false;
-        }
-    }
-
-    @Override
-    public Optional<String> generate(String systemPrompt, String userPrompt) {
-        try {
-            Map<String, Object> payload = Map.of(
-                    "model", props.getOllama().getModel(),
-                    "system", systemPrompt == null ? "" : systemPrompt,
-                    "prompt", userPrompt == null ? "" : userPrompt,
-                    "stream", false,
-                    "keep_alive", props.getOllama().getKeepAlive(),
-                    "options", Map.of(
-                            "temperature", props.getOllama().getTemperature(),
-                            "num_predict", props.getOllama().getNumPredict(),
-                            "num_ctx", props.getOllama().getNumCtx()
-                    )
-            );
-            Map<String, Object> response = ollamaRestClient.post()
-                    .uri("/api/generate")
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(payload)
-                    .retrieve()
-                    .body(MAP_TYPE);
-            if (response != null && response.get("response") instanceof String text && !text.isBlank()) {
-                return Optional.of(text.trim());
-            }
-            return Optional.empty();
-        } catch (Exception ex) {
-            log.debug("Không gọi được Ollama (/api/generate), dùng bộ phân tích dự phòng: {}", ex.getMessage());
-            return Optional.empty();
         }
     }
 

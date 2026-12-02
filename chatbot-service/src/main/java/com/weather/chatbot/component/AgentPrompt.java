@@ -1,5 +1,6 @@
 package com.weather.chatbot.component;
 
+import com.weather.chatbot.util.TimeUtils;
 import com.weather.chatbot.config.AppProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -11,7 +12,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 
@@ -25,7 +25,6 @@ import java.util.Locale;
 public class AgentPrompt {
 
     private static final String RESOURCE = "prompts/agent-system.md";
-    private static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("EEEE, dd/MM/yyyy", Locale.forLanguageTag("vi"));
 
     private final AppProperties props;
@@ -33,7 +32,7 @@ public class AgentPrompt {
     private volatile String bundled;
 
     public String system(String locale) {
-        String text = load().replace("{{today}}", LocalDate.now(ZONE).format(DATE));
+        String text = load().replace("{{today}}", LocalDate.now(TimeUtils.VIETNAM).format(DATE));
         return "en".equalsIgnoreCase(locale)
                 ? text + "\n\nTrả lời toàn bộ bằng tiếng Anh (khóa trong số liệu là tiếng Việt, hãy dịch).\n"
                 : text;

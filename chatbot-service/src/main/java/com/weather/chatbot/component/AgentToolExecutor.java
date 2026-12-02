@@ -37,6 +37,7 @@ public class AgentToolExecutor {
     private final FactSheetBuilder factSheets;
     private final ReplyComposer composer;
     private final SimulationProposer proposer;
+    private final PlatformData platformData;
 
     public Outcome execute(String tool, JsonNode args, JwtUserPrincipal user, String bearerToken, String locale) {
         try {
@@ -79,7 +80,7 @@ public class AgentToolExecutor {
 
         Map<String, Object> day = week || days.size() <= offset ? Map.of() : days.get(offset);
         List<Map<String, Object>> shown = week ? days : List.of(day);
-        List<Map<String, Object>> warnings = warnings(place, shown, bearer);
+        List<Map<String, Object>> warnings = platformData.warningsFor(place, shown, bearer);
         Map<String, Object> facts;
         if (week) {
             facts = weatherReply.weekFacts(place.name(), days, warnings);
@@ -132,11 +133,7 @@ public class AgentToolExecutor {
             }
             place = found.get();
         }
-        Map<String, Object> data = composer.map(switch (intent) {
-            case IntentTypes.STORMS -> platformClient.getStorms(bearer);
-            case IntentTypes.FLOODS -> platformClient.getFloods(bearer);
-            default -> platformClient.getAdvisories(bearer);
-        });
+        Map<String, Object> data = platformData.hazards(intent, bearer);
         if (data.isEmpty()) {
             return error(intent, "Chưa tải được dữ liệu lúc này.");
         }
@@ -186,41 +183,22 @@ public class AgentToolExecutor {
         if (!sessionId.isBlank()) {
             session = platformClient.getSession(sessionId, bearer);
         } else {
-            session = platformClient.listRecentSessions(5, bearer).stream()
-                    .filter(s -> "COMPLETED".equalsIgnoreCase(String.valueOf(s.get("status"))))
-                    .findFirst().orElse(Map.of());
+            session = platformData.latestCompletedSession(bearer);
             sessionId = session.get("id") instanceof String s ? s : "";
         }
         if (sessionId.isBlank() || session.isEmpty()) {
             return error(IntentTypes.SIMULATION_EXPLAIN, "Chưa có phiên mô phỏng nào hoàn thành.");
         }
-        List<?> codes = session.get("regionCodes") instanceof List<?> list ? list : List.of();
         String asked = null;
         if (!text(args, "place").isBlank()) {
             asked = placeResolver.resolve(text(args, "place"), bearer).map(ProvinceGazetteer.Place::provinceCode).orElse(null);
         }
-        String regionCode = codes.isEmpty() || (asked != null && codes.contains(asked)) ? asked : String.valueOf(codes.get(0));
+        String regionCode = platformData.regionCodeFor(session, asked);
         if (regionCode == null) {
             return error(IntentTypes.SIMULATION_EXPLAIN, "Cần biết khu vực nào. Hãy hỏi người dùng.");
         }
         Map<String, Object> series = platformClient.getSessionRegionResults(sessionId, regionCode, bearer);
         return new Outcome(factSheets.simulation(session, series), null, IntentTypes.SIMULATION_EXPLAIN);
-    }
-
-    /** Cảnh báo của tỉnh chứa địa điểm, hiệu lực trong khoảng các ngày đang trả lời. */
-    private List<Map<String, Object>> warnings(ProvinceGazetteer.Place place, List<Map<String, Object>> days, String bearer) {
-        List<String> dates = days.stream().map(d -> d.get("date") instanceof String s ? s : "").filter(d -> !d.isEmpty())
-                .sorted().toList();
-        return composer.list(composer.map(platformClient.getAdvisories(bearer)).get("items")).stream()
-                .filter(w -> place.provinceCode() != null && place.provinceCode().equals(w.get("regionCode")))
-                .filter(w -> {
-                    String from = w.get("from") instanceof String s ? s : "";
-                    String to = w.get("to") instanceof String s ? s : "";
-                    return dates.isEmpty() || from.length() < 10 || to.length() < 10
-                            || (from.substring(0, 10).compareTo(dates.get(dates.size() - 1)) <= 0
-                            && to.substring(0, 10).compareTo(dates.get(0)) >= 0);
-                })
-                .toList();
     }
 
     private Outcome placeNotFound(String intent, String text) {

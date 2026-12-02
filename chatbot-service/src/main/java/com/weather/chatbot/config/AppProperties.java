@@ -28,8 +28,6 @@ public class AppProperties {
         private String keepAlive = "24h";
         private int numPredict = 120;
         private int numCtx = 4096;
-        private boolean enablePolish = false;
-        private String systemPromptPolish;
     }
 
     /** LLM ngoài (OpenAI-compatible, vd. Groq) viết câu trả lời; khóa chỉ đặt qua biến môi trường. */

@@ -121,7 +121,6 @@ class ChatApiTest {
                 "researcher-1", "res@example.com", "Nghiên cứu viên", List.of("RESEARCHER"));
 
         when(ollamaClient.isAvailable()).thenReturn(false);
-        when(ollamaClient.generate(anyString(), anyString())).thenReturn(Optional.empty());
         when(ollamaClient.chatJson(anyString(), anyList(), anyString(), anyMap())).thenReturn(Optional.empty());
     }
 

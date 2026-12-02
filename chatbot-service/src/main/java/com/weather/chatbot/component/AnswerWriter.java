@@ -1,5 +1,6 @@
 package com.weather.chatbot.component;
 
+import com.weather.chatbot.util.TimeUtils;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.weather.chatbot.client.LlmClient;
 import com.weather.chatbot.config.AppProperties;
@@ -10,7 +11,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -30,7 +30,6 @@ import java.util.regex.Pattern;
 public class AnswerWriter {
 
     private static final Pattern NUMBER = Pattern.compile("\\d+(?:[.,]\\d+)?");
-    private static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final LlmClient llm;
@@ -51,7 +50,7 @@ public class AnswerWriter {
         }
         try {
             Map<String, Object> sheet = new LinkedHashMap<>();
-            sheet.put("ngày hôm nay", LocalDate.now(ZONE).format(DATE));
+            sheet.put("ngày hôm nay", LocalDate.now(TimeUtils.VIETNAM).format(DATE));
             sheet.putAll(facts);
             String json = objectMapper.writeValueAsString(sheet);
             String user = "Câu hỏi: " + question + "\n\nBẢNG SỐ LIỆU (JSON):\n" + json

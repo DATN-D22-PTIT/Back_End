@@ -15,11 +15,6 @@ public interface OllamaClient {
     boolean isAvailable();
 
     /**
-     * Gửi prompt tới Ollama và nhận phản hồi dạng văn bản; trả về empty nếu Ollama chưa bật hoặc lỗi kết nối.
-     */
-    Optional<String> generate(String systemPrompt, String userPrompt);
-
-    /**
      * Gọi /api/chat với các ví dụ mẫu, buộc đầu ra theo JSON schema; empty nếu Ollama chưa bật hoặc lỗi.
      */
     Optional<String> chatJson(String systemPrompt, List<String[]> examples, String userPrompt, Map<String, Object> schema);

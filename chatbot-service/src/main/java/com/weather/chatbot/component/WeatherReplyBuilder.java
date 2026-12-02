@@ -1,6 +1,7 @@
 package com.weather.chatbot.component;
 
 import com.weather.chatbot.util.TextUtils;
+import com.weather.chatbot.util.ValueUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -12,6 +13,18 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+
+import static com.weather.chatbot.util.ValueUtils.add;
+import static com.weather.chatbot.util.ValueUtils.append;
+import static com.weather.chatbot.util.ValueUtils.clock;
+import static com.weather.chatbot.util.ValueUtils.condition;
+import static com.weather.chatbot.util.ValueUtils.number;
+import static com.weather.chatbot.util.ValueUtils.percent;
+import static com.weather.chatbot.util.ValueUtils.put;
+import static com.weather.chatbot.util.ValueUtils.round;
+import static com.weather.chatbot.util.ValueUtils.round1;
+import static com.weather.chatbot.util.ValueUtils.shortDate;
+import static com.weather.chatbot.util.ValueUtils.text;
 
 /**
  * Dựng câu trả lời và bảng số liệu thời tiết từ dự báo của service2. Chỉ nêu số liệu và các phân loại có nguồn
@@ -289,7 +302,7 @@ public class WeatherReplyBuilder {
                 .min().ifPresent(v -> out.put("tempMin", v));
         rest.stream().map(h -> number(h, "temperature")).filter(Objects::nonNull).mapToDouble(Double::doubleValue)
                 .max().ifPresent(v -> out.put("tempMax", v));
-        rest.stream().map(this::percent).filter(Objects::nonNull).mapToLong(Long::longValue)
+        rest.stream().map(ValueUtils::percent).filter(Objects::nonNull).mapToLong(Long::longValue)
                 .max().ifPresent(v -> {
                     out.put("precipitationProbability", v / 100.0);
                     out.remove("precipitationSum");
@@ -328,36 +341,9 @@ public class WeatherReplyBuilder {
 
     // ---------- đọc số liệu ----------
 
-    /** Xác suất mưa theo %, API có thể trả 0..1. */
-    private Long percent(Map<String, Object> map) {
-        Double p = number(map, "precipitationProbability");
-        return p == null ? null : Math.round(p <= 1.0 ? p * 100 : p);
-    }
-
-    private Double number(Map<String, Object> map, String key) {
-        return map.get(key) instanceof Number n ? n.doubleValue() : null;
-    }
-
-    private Long round(Object value) {
-        return value instanceof Number n ? Math.round(n.doubleValue()) : null;
-    }
-
-    private Double round1(Object value) {
-        return value instanceof Number n ? Math.round(n.doubleValue() * 10) / 10.0 : null;
-    }
-
-    private String text(Map<String, Object> map, String key) {
-        return Objects.toString(map.get(key), "--");
-    }
-
     private String weekday(Object date) {
         String d = Objects.toString(date, "");
         return d.length() == 10 ? WEEKDAYS[LocalDate.parse(d).getDayOfWeek().getValue() - 1] : null;
-    }
-
-    private String condition(Map<String, Object> map) {
-        return map.get("condition") instanceof Map<?, ?> c && c.get("description") != null
-                ? String.valueOf(c.get("description")) : "";
     }
 
     private String wind(Object speed, Object direction, String locale) {
@@ -375,34 +361,4 @@ public class WeatherReplyBuilder {
         return value == null ? "" : composer.text(key, locale, value);
     }
 
-    private String shortDate(Object date) {
-        String d = Objects.toString(date, "");
-        return d.length() >= 10 ? d.substring(8, 10) + "/" + d.substring(5, 7) : d;
-    }
-
-    private String clock(Object isoTime) {
-        String t = Objects.toString(isoTime, "");
-        return t.length() >= 16 ? t.substring(11, 16) : "";
-    }
-
-    private void put(Map<String, Object> map, String key, Object value) {
-        if (value != null && !(value instanceof String s && s.isBlank())) {
-            map.put(key, value);
-        }
-    }
-
-    private void add(List<String> parts, String part) {
-        if (!part.isEmpty()) {
-            parts.add(part);
-        }
-    }
-
-    private void append(StringBuilder sb, String line) {
-        if (!line.isEmpty()) {
-            if (!sb.isEmpty()) {
-                sb.append('\n');
-            }
-            sb.append(line);
-        }
-    }
 }
