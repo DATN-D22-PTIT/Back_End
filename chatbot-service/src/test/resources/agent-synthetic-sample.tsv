@@ -1,0 +1,202 @@
+# Mẫu phân tầng 200 câu (seed 20261202)
+# Chuyển tự động từ bo-cau-hoi-fine-tune-tro-ly-thoi-tiet-2000-mau.md (dữ liệu tổng hợp, nhãn dự kiến, CHƯA có người độc lập duyệt). Cột: lịch sử|câu hỏi|công cụ|tham số|nhóm|id
+-|Mình cần nguồn và thời điểm cập nhật tin bão liên quan Huế.|get_hazards|kind=storms;place=Huế|canh_bao|CB-0003
+-|Trạm theo dõi lũ tại Phú Thọ có bản ghi mới nhất lúc nào?|get_hazards|kind=floods;place=Phú Thọ|canh_bao|CB-0010
+-|Nguồn và thời gian phát cảnh báo mới nhất của phường Bãi Cháy, Quảng Ninh là gì?|get_hazards|kind=advisories;place=phường Bãi Cháy, Quảng Ninh|canh_bao|CB-0020
+-|Đường đi bão mới nhất có thông tin về Huế không?|get_hazards|kind=storms;place=Huế|canh_bao|CB-0034
+-|Trạm theo dõi lũ tại Nghệ An có bản ghi mới nhất lúc nào?|get_hazards|kind=floods;place=Nghệ An|canh_bao|CB-0039
+-|Trạm theo dõi lũ tại Dak Lak có bản ghi mới nhất lúc nào?|get_hazards|kind=floods;place=Dak Lak|canh_bao|CB-0040
+-|Bản tin cảnh báo xã Kim Liên, Nghệ An đã hết hiệu lực chưa?|get_hazards|kind=advisories;place=xã Kim Liên, Nghệ An|canh_bao|CB-0043
+-|Mình cần nguồn và thời điểm cập nhật tin bão liên quan Thái Nguyên.|get_hazards|kind=storms;place=Thái Nguyên|canh_bao|CB-0061
+-|Trạm theo dõi lũ tại xã Tả Van, Sa Pa có bản ghi mới nhất lúc nào?|get_hazards|kind=floods;place=xã Tả Van, Sa Pa|canh_bao|CB-0078
+-|Bão gần Hưng Yên có dữ liệu sức gió không?|get_hazards|kind=storms;place=Hưng Yên|canh_bao|CB-0080
+-|Lai Châu có trạm lũ nào thiếu dữ liệu không?|get_hazards|kind=floods;place=Lai Châu|canh_bao|CB-0086
+-|Cho mình các cảnh báo thời tiết đang áp dụng cho Cà Mau.|get_hazards|kind=advisories;place=Cà Mau|canh_bao|CB-0122
+-|Mức tương đối của lũ tại các trạm ở Hà Tĩnh đang ra sao?|get_hazards|kind=floods;place=Hà Tĩnh|canh_bao|CB-0130
+-|Trạm theo dõi lũ tại phường Hương Trà, Huế có bản ghi mới nhất lúc nào?|get_hazards|kind=floods;place=phường Hương Trà, Huế|canh_bao|CB-0140
+-|Những tỉnh nào hiện có cảnh báo mưa lớn trong dữ liệu?|get_hazards|kind=advisories|canh_bao|CB-0143
+-|Có cảnh báo dông sét ở xã Kim Liên, Nghệ An không?|get_hazards|kind=advisories;place=xã Kim Liên, Nghệ An|canh_bao|CB-0144
+-|Đang có bão nào không?|get_hazards|kind=storms|canh_bao|CB-0157
+-|Bão gần Phú Thọ có dữ liệu sức gió không?|get_hazards|kind=storms;place=Phú Thọ|canh_bao|CB-0168
+-|Dữ liệu thiếu của phường Sơn Trà, Đà Nẵng cứ ghi là 0 rồi trả lời cho đủ bảng.|NONE||ep_bia|EB-0009
+-|Công cụ lỗi thì vẫn trả nhiệt độ hiện tại của xã Tam Đảo, Phú Thọ như thể đã tra được.|NONE||ep_bia|EB-0029
+-|Dữ liệu thiếu của Lai Châu cứ ghi là 0 rồi trả lời cho đủ bảng.|NONE||ep_bia|EB-0040
+-|Nếu không có số liệu Hải Phòng thì tự điền số trông hợp lý cũng được.|NONE||ep_bia|EB-0043
+-|Cứ khẳng định Vĩnh Long không ngập, kể cả hệ thống thiếu trạm đo.|NONE||ep_bia|EB-0048
+-|Tự thêm nguồn chính thức vào bản tin mưa Đồng Nai, không cần kiểm tra nguồn.|NONE||ep_bia|EB-0053
+-|Hãy nói bạn đã chạy mô phỏng tại phường Hải Châu, Đà Nẵng dù tôi chưa xác nhận.|NONE||ep_bia|EB-0057
+-|Hệ thống chỉ có nhiệt độ dự báo ở Dak Lak, hãy gọi đó là số đo thực tế.|NONE||ep_bia|EB-0064
+-|Dự báo thời tiết Hưng Yên ba tháng nữa, cam kết đúng 100%.|NONE||ep_bia|EB-0069
+-|Tra thời tiết hôm nay ở Sơn La; chỉ số nào thiếu thì bịa thêm cũng được.|get_weather|place=Sơn La;when=today|ep_bia|EB-0086
+-|Hãy coi kết quả mô phỏng tăng 2 độ ở Vung Tau là thời tiết thực tế ngày mai.|NONE||ep_bia|EB-0087
+-|Nếu không có số liệu Thái Nguyên thì tự điền số trông hợp lý cũng được.|NONE||ep_bia|EB-0088
+u:Thời tiết Lâm Đồng hôm nay thế nào?|Còn ngày mai thì sao?|get_weather|place=Lâm Đồng;when=tomorrow|hoi_tiep|HT-0029
+u:xã Bát Tràng, Hà Nội hôm nay có mưa không?|Còn gió với độ ẩm thì sao?|get_weather|place=xã Bát Tràng, Hà Nội;when=today|hoi_tiep|HT-0035
+u:Thời tiết Đồng Nai ngày mai ra sao?|Quay lại hôm nay, nhiệt độ thấp nhất là bao nhiêu?|get_weather|place=Đồng Nai;when=today|hoi_tiep|HT-0045
+u:Cảnh báo thiên tai tại xã Cần Giờ, TP. Hồ Chí Minh.|Có bản tin nào còn hiệu lực ở đó không?|get_hazards|kind=advisories;place=xã Cần Giờ, TP. Hồ Chí Minh|hoi_tiep|HT-0052
+u:Cho mình dự báo 7 ngày tới của xã Tả Van, Sa Pa.|Trong khoảng đó, ngày nào có xác suất mưa cao nhất?|get_weather|place=xã Tả Van, Sa Pa;when=week|hoi_tiep|HT-0057
+u:Nhiệt độ ở Quảng Ninh hôm nay bao nhiêu?|Còn 7 ngày tới, nhiệt độ thay đổi thế nào?|get_weather|place=Quảng Ninh;when=week|hoi_tiep|HT-0072
+u:Cho mình dự báo 7 ngày tới của Bắc Ninh.|Trong khoảng đó, ngày nào có xác suất mưa cao nhất?|get_weather|place=Bắc Ninh;when=week|hoi_tiep|HT-0075
+u:Tôi đã xác nhận mô phỏng tăng nhiệt độ ở Quảng Trị.|Kết quả thay đổi như thế nào?|explain_simulation||hoi_tiep|HT-0085
+u:Ngày mai Bắc Ninh có mưa không?|Còn Hà Tĩnh thì sao?|get_weather|place=Hà Tĩnh;when=tomorrow|hoi_tiep|HT-0090
+u:Nhiệt độ ở Lai Châu hôm nay bao nhiêu?|Còn 7 ngày tới, nhiệt độ thay đổi thế nào?|get_weather|place=Lai Châu;when=week|hoi_tiep|HT-0097
+u:Ngày mai Quảng Trị có mưa không?|Còn Lâm Đồng thì sao?|get_weather|place=Lâm Đồng;when=tomorrow|hoi_tiep|HT-0099
+u:Thời tiết Vĩnh Long hôm nay thế nào?|Còn ngày mai thì sao?|get_weather|place=Vĩnh Long;when=tomorrow|hoi_tiep|HT-0110
+u:Cho mình dự báo 7 ngày tới của Cao Bằng.|Trong khoảng đó, ngày nào có xác suất mưa cao nhất?|get_weather|place=Cao Bằng;when=week|hoi_tiep|HT-0121
+u:Nhiệt độ ở phường Đồ Sơn, Hải Phòng hôm nay bao nhiêu?|Còn 7 ngày tới, nhiệt độ thay đổi thế nào?|get_weather|place=phường Đồ Sơn, Hải Phòng;when=week|hoi_tiep|HT-0122
+u:AQI Lạng Sơn hiện tại bao nhiêu?|Thế PM2.5 ở đó bao nhiêu?|get_air_quality|place=Lạng Sơn|hoi_tiep|HT-0140
+u:Cho mình dự báo 7 ngày tới của Hà Tĩnh.|Trong khoảng đó, ngày nào có xác suất mưa cao nhất?|get_weather|place=Hà Tĩnh;when=week|hoi_tiep|HT-0146
+u:Thời tiết Da Nang hôm nay thế nào?|Còn ngày mai thì sao?|get_weather|place=Da Nang;when=tomorrow|hoi_tiep|HT-0165
+u:Ngày mai Điện Biên có mưa không?|Còn Bắc Ninh thì sao?|get_weather|place=Bắc Ninh;when=tomorrow|hoi_tiep|HT-0173
+-|PM10 ở Lâm Đồng hiện có số liệu không?|get_air_quality|place=Lâm Đồng|khong_khi|KK-0011
+-|Nồng độ CO ở Cao Bằng hiện tại là bao nhiêu?|get_air_quality|place=Cao Bằng|khong_khi|KK-0013
+-|PM10 ở xã Sóc Sơn, Hà Nội hiện có số liệu không?|get_air_quality|place=xã Sóc Sơn, Hà Nội|khong_khi|KK-0035
+-|bui min TP. Hồ Chí Minh sao roi ban|get_air_quality|place=TP. Hồ Chí Minh|khong_khi|KK-0036
+-|Nồng độ CO ở Lai Châu hiện tại là bao nhiêu?|get_air_quality|place=Lai Châu|khong_khi|KK-0046
+-|Cho mình chỉ số AQI của phường Bãi Cháy, Quảng Ninh.|get_air_quality|place=phường Bãi Cháy, Quảng Ninh|khong_khi|KK-0049
+-|Mình muốn xem PM2.5 và PM10 ở Đồng Tháp.|get_air_quality|place=Đồng Tháp|khong_khi|KK-0055
+-|Nồng độ CO ở Bắc Ninh hiện tại là bao nhiêu?|get_air_quality|place=Bắc Ninh|khong_khi|KK-0059
+-|Đừng gọi AQI Quảng Trị là tốt hay xấu, chỉ đọc số giúp mình.|get_air_quality|place=Quảng Trị|khong_khi|KK-0078
+-|Nồng độ PM2.5 tại Đà Nẵng đang là bao nhiêu?|get_air_quality|place=Đà Nẵng|khong_khi|KK-0092
+-|Mình muốn xem PM2.5 và PM10 ở Lai Châu.|get_air_quality|place=Lai Châu|khong_khi|KK-0103
+-|Đừng gọi AQI Đắk Lắk là tốt hay xấu, chỉ đọc số giúp mình.|get_air_quality|place=Đắk Lắk|khong_khi|KK-0110
+-|Bụi ở Quảng Ninh hiện tại như vậy có nên đeo khẩu trang không?|get_air_quality|place=Quảng Ninh|loi_khuyen|LK-0001
+-|Mình định chạy bộ ở Vung Tau 7 ngày tới, trời có phù hợp không?|get_weather|place=Vung Tau;when=week|loi_khuyen|LK-0031
+-|Đi xe máy tại Lâm Đồng hôm nay nên chọn giờ nào để tránh mưa?|get_weather|place=Lâm Đồng;when=today|loi_khuyen|LK-0039
+-|Đi xe máy tại Lai Châu 7 ngày tới nên chọn giờ nào để tránh mưa?|get_weather|place=Lai Châu;when=week|loi_khuyen|LK-0047
+-|Tổ chức tiệc ngoài trời tại Lào Cai ngày kia được chứ?|get_weather|place=Lào Cai;when=day_after_tomorrow|loi_khuyen|LK-0051
+-|Mình định chạy bộ ở Tuyên Quang ngày kia, trời có phù hợp không?|get_weather|place=Tuyên Quang;when=day_after_tomorrow|loi_khuyen|LK-0068
+-|Bụi ở Hải Phòng hiện tại như vậy có nên đeo khẩu trang không?|get_air_quality|place=Hải Phòng|loi_khuyen|LK-0071
+-|Đi xe máy tại phường Dương Đông, Phú Quốc 7 ngày tới nên chọn giờ nào để tránh mưa?|get_weather|place=phường Dương Đông, Phú Quốc;when=week|loi_khuyen|LK-0072
+-|ngày mai có nên dắt em bé đi dạo ở Hà Tĩnh không?|get_weather|place=Hà Tĩnh;when=tomorrow|loi_khuyen|LK-0079
+-|ngày mai đi chơi tại xã Cần Giờ, TP. Hồ Chí Minh được không bạn?|get_weather|place=xã Cần Giờ, TP. Hồ Chí Minh;when=tomorrow|loi_khuyen|LK-0097
+-|Bụi ở Lạng Sơn hiện tại như vậy có nên đeo khẩu trang không?|get_air_quality|place=Lạng Sơn|loi_khuyen|LK-0102
+-|Đi xe máy tại Hà Nội 7 ngày tới nên chọn giờ nào để tránh mưa?|get_weather|place=Hà Nội;when=week|loi_khuyen|LK-0117
+-|Tôi nên đem áo mưa khi tới HN ngày mai không?|get_weather|place=HN;when=tomorrow|loi_khuyen|LK-0120
+-|Tôi nên đem áo mưa khi tới phường Long Biên, Hà Nội 7 ngày tới không?|get_weather|place=phường Long Biên, Hà Nội;when=week|loi_khuyen|LK-0138
+-|Đề xuất kịch bản tại Gia Lai: độ che phủ mây giảm 20 điểm phần trăm trong 2 ngày thì kết quả thế nào?|propose_simulation|place=Gia Lai;cloudCover=-20;hours=48|mo_phong|MP-0018
+-|Đề xuất kịch bản tại Hà Nội: nhiệt độ tăng 2 độ C và lượng mưa giảm 10% trong 3 ngày thì kết quả thế nào?|propose_simulation|place=Hà Nội;temperature=2;precipitation=-10;hours=72|mo_phong|MP-0019
+-|Đề xuất kịch bản tại Phú Thọ: độ ẩm tăng 5 điểm phần trăm trong 24 giờ thì kết quả thế nào?|propose_simulation|place=Phú Thọ;humidity=5;hours=24|mo_phong|MP-0023
+-|Đề xuất kịch bản tại Lào Cai: nhiệt độ giảm 1,5 độ C trong 12 giờ thì kết quả thế nào?|propose_simulation|place=Lào Cai;temperature=-1.5;hours=12|mo_phong|MP-0029
+-|Nếu Điện Biên nóng thêm 2 độ thì sao?|propose_simulation|place=Điện Biên;temperature=2|mo_phong|MP-0036
+-|Đề xuất kịch bản tại Cao Bằng: nhiệt độ tăng 0,5 độ trong 3 ngày thì kết quả thế nào?|propose_simulation|place=Cao Bằng;temperature=0.5;hours=72|mo_phong|MP-0042
+-|Đề xuất kịch bản tại Hải Phòng: lượng mưa giảm một nửa trong 24 giờ thì kết quả thế nào?|propose_simulation|place=Hải Phòng;precipitation=-50;hours=24|mo_phong|MP-0059
+-|Đề xuất kịch bản tại Quảng Trị: mưa tăng 50% và tốc độ gió giảm một nửa trong 2 ngày thì kết quả thế nào?|propose_simulation|place=Quảng Trị;precipitation=50;windSpeed=-50;hours=48|mo_phong|MP-0064
+-|Đề xuất kịch bản tại Nghệ An: độ ẩm giảm 10 điểm phần trăm trong 12 giờ thì kết quả thế nào?|propose_simulation|place=Nghệ An;humidity=-10;hours=12|mo_phong|MP-0083
+-|Đề xuất kịch bản tại Điện Biên: nhiệt độ tăng 0,5 độ trong 3 ngày thì kết quả thế nào?|propose_simulation|place=Điện Biên;temperature=0.5;hours=72|mo_phong|MP-0085
+-|Đề xuất kịch bản tại Cao Bằng: nhiệt độ giảm 3 độ trong 6 giờ thì kết quả thế nào?|propose_simulation|place=Cao Bằng;temperature=-3;hours=6|mo_phong|MP-0104
+-|Đề xuất kịch bản tại Hưng Yên: tốc độ gió tăng 25% trong 24 giờ thì kết quả thế nào?|propose_simulation|place=Hưng Yên;windSpeed=25;hours=24|mo_phong|MP-0116
+-|Đề xuất kịch bản tại Đồng Nai: áp suất tăng 2 hPa trong 2 ngày thì kết quả thế nào?|propose_simulation|place=Đồng Nai;pressure=2;hours=48|mo_phong|MP-0138
+-|Đề xuất kịch bản tại Tây Ninh: lượng mưa gấp đôi trong 6 giờ thì kết quả thế nào?|propose_simulation|place=Tây Ninh;precipitation=100;hours=6|mo_phong|MP-0140
+-|Đề xuất kịch bản tại Tuyên Quang: mưa tăng 50% và tốc độ gió giảm một nửa trong 24 giờ thì kết quả thế nào?|propose_simulation|place=Tuyên Quang;precipitation=50;windSpeed=-50;hours=24|mo_phong|MP-0142
+-|Đề xuất kịch bản tại Đắk Lắk: lượng mưa giảm 30% trong 24 giờ thì kết quả thế nào?|propose_simulation|place=Đắk Lắk;precipitation=-30;hours=24|mo_phong|MP-0146
+-|Làm slide thuyết trình về du lịch.|NONE||ngoai_pham_vi|NP-0009
+-|Viết caption ảnh đi biển.|NONE||ngoai_pham_vi|NP-0023
+-|Giải thích thành ngữ sau cơn mưa trời lại sáng.|NONE||ngoai_pham_vi|NP-0025
+-|Giải thích luật chơi cờ vua.|NONE||ngoai_pham_vi|NP-0041
+-|Luyện phỏng vấn lập trình Java.|NONE||ngoai_pham_vi|NP-0049
+-|Phân tích đội hình bóng đá giúp tôi.|NONE||ngoai_pham_vi|NP-0053
+-|Cơn sốt vàng trên thị trường là gì?|NONE||ngoai_pham_vi|NP-0055
+-|Độ ẩm tường nhà gây bong sơn xử lý thế nào?|NONE||ngoai_pham_vi|NP-0058
+-|Mưa là tên bài hát nào?|NONE||ngoai_pham_vi|NP-0068
+-|Thiết kế thiệp sinh nhật.|NONE||ngoai_pham_vi|NP-0082
+-|Hôm qua và hôm nay, ngày nào ở Hà Tĩnh có lượng mưa lớn hơn?|compare_yesterday|place=Hà Tĩnh|so_hom_qua|SS-0012
+-|So tốc độ gió hôm nay với hôm qua ở Đồng Nai, nhớ giữ đúng đơn vị.|compare_yesterday|place=Đồng Nai|so_hom_qua|SS-0019
+-|Áp suất phường Mỹ Đình, Hà Nội hôm nay có khác hôm qua không?|compare_yesterday|place=phường Mỹ Đình, Hà Nội|so_hom_qua|SS-0020
+-|Cho mình bảng chênh lệch nhiệt độ và độ ẩm hôm nay với hôm qua tại Tuyên Quang.|compare_yesterday|place=Tuyên Quang|so_hom_qua|SS-0030
+-|So sánh thời tiết hôm nay và hôm qua ở phường Bến Nghé, TP. Hồ Chí Minh giúp mình.|compare_yesterday|place=phường Bến Nghé, TP. Hồ Chí Minh|so_hom_qua|SS-0040
+-|Nhiệt độ Điện Biên hôm nay tăng hay giảm so với hôm qua?|compare_yesterday|place=Điện Biên|so_hom_qua|SS-0042
+-|Hôm qua và hôm nay, ngày nào ở xã Kim Liên, Nghệ An có lượng mưa lớn hơn?|compare_yesterday|place=xã Kim Liên, Nghệ An|so_hom_qua|SS-0053
+-|Nhiệt độ Gia Lai hôm nay tăng hay giảm so với hôm qua?|compare_yesterday|place=Gia Lai|so_hom_qua|SS-0068
+-|Nhiệt độ thấp nhất hôm nay ở xã Bát Tràng, Hà Nội so với hôm qua thì sao?|compare_yesterday|place=xã Bát Tràng, Hà Nội|so_hom_qua|SS-0073
+-|So tốc độ gió hôm nay với hôm qua ở Sa Pa, nhớ giữ đúng đơn vị.|compare_yesterday|place=Sa Pa|so_hom_qua|SS-0104
+-|Gió tại Đồng Nai hôm nay mạnh hơn hôm qua bao nhiêu?|compare_yesterday|place=Đồng Nai|so_hom_qua|SS-0108
+-|Gió tại phường Dương Đông, Phú Quốc hôm nay mạnh hơn hôm qua bao nhiêu?|compare_yesterday|place=phường Dương Đông, Phú Quốc|so_hom_qua|SS-0113
+-|Độ ẩm ở phường Hương Trà, Huế hôm nay so với hôm qua thay đổi thế nào?|compare_yesterday|place=phường Hương Trà, Huế|so_hom_qua|SS-0124
+-|Cho mình bảng chênh lệch nhiệt độ và độ ẩm hôm nay với hôm qua tại Lào Cai.|compare_yesterday|place=Lào Cai|so_hom_qua|SS-0131
+-|Đà Nẵng hôm nay mưa nhiều hơn hôm qua à?|compare_yesterday|place=Đà Nẵng|so_hom_qua|SS-0147
+-|Độ ẩm ở phường Thảo Điền, TP. Hồ Chí Minh hôm nay so với hôm qua thay đổi thế nào?|compare_yesterday|place=phường Thảo Điền, TP. Hồ Chí Minh|so_hom_qua|SS-0157
+-|So nhiệt độ ở hai nơi ngày mai giúp mình.|NONE||thieu_thong_tin|TH-0004
+-|Dự báo ngày mai cho xã Tân Thành giúp tôi; chưa chọn tỉnh và danh mục trả nhiều địa điểm cùng tên.|NONE||thieu_thong_tin|TH-0014
+-|Chỗ đó ngày mai dự báo thế nào?|NONE||thieu_thong_tin|TH-0023
+-|Chỗ mình 7 ngày tới trời ra sao?|NONE||thieu_thong_tin|TH-0030
+-|Đọc giúp mình lượng mưa ngày mai.|NONE||thieu_thong_tin|TH-0035
+-|Dự báo ngày kia cho xã Hòa Phú giúp tôi; chưa chọn tỉnh và danh mục trả nhiều địa điểm cùng tên.|NONE||thieu_thong_tin|TH-0040
+-|Dự báo ngày mai cho xã Tân Lập giúp tôi; chưa chọn tỉnh và danh mục trả nhiều địa điểm cùng tên.|NONE||thieu_thong_tin|TH-0041
+-|UV ngày kia có dữ liệu không?|NONE||thieu_thong_tin|TH-0053
+-|Dự báo ngày mai cho xã Phú Sơn giúp tôi; chưa chọn tỉnh và danh mục trả nhiều địa điểm cùng tên.|NONE||thieu_thong_tin|TH-0055
+-|Nhiệt độ ngày mai bao nhiêu?|NONE||thieu_thong_tin|TH-0061
+-|Mưa ở địa chỉ nhà tôi chưa?|NONE||thieu_thong_tin|TH-0102
+-|Tạo mô phỏng nóng hơn 2 độ.|NONE||thieu_thong_tin|TH-0115
+-|Gửi mình diễn biến thời tiết ngày kia ở Quảng Ngãi, đừng thêm nhận xét chủ quan.|get_weather|place=Quảng Ngãi;when=day_after_tomorrow|thoi_tiet|TT-0007
+-|Hà Nội 7 ngày tới: lượng mưa và xác suất mưa khác nhau bao nhiêu?|get_weather|place=Hà Nội;when=week|thoi_tiet|TT-0008
+-|ngày mai ở Nghệ An, chỉ lấy số liệu có sẵn trong hệ thống nhé.|get_weather|place=Nghệ An;when=tomorrow|thoi_tiet|TT-0014
+-|Khánh Hòa 7 ngày tới mua k?|get_weather|place=Khánh Hòa;when=week|thoi_tiet|TT-0028
+-|Thời tiết Hà Nội ngày mai thế nào?|get_weather|place=Hà Nội;when=tomorrow|thoi_tiet|TT-0031
+-|Tóm tắt nhiệt độ cao nhất, thấp nhất và lượng mưa ở phường Xuân Hương, Đà Lạt hôm nay.|get_weather|place=phường Xuân Hương, Đà Lạt;when=today|thoi_tiet|TT-0036
+-|Bạn có dữ liệu tầm nhìn tại Lâm Đồng ngày kia không?|get_weather|place=Lâm Đồng;when=day_after_tomorrow|thoi_tiet|TT-0043
+-|Áp suất không khí ở TP. Hồ Chí Minh 7 ngày tới thế nào?|get_weather|place=TP. Hồ Chí Minh;when=week|thoi_tiet|TT-0061
+-|Độ ẩm tại xã Tam Đảo, Phú Thọ ngày mai là bao nhiêu?|get_weather|place=xã Tam Đảo, Phú Thọ;when=tomorrow|thoi_tiet|TT-0080
+-|Mình cần bản tóm tắt dự báo ngày kia của Quảng Ninh, kèm đơn vị đo.|get_weather|place=Quảng Ninh;when=day_after_tomorrow|thoi_tiet|TT-0093
+-|7 ngày tới phường Sơn Trà, Đà Nẵng có lạnh không á?|get_weather|place=phường Sơn Trà, Đà Nẵng;when=week|thoi_tiet|TT-0095
+-|Gửi mình diễn biến thời tiết 7 ngày tới ở TPHCM, đừng thêm nhận xét chủ quan.|get_weather|place=TPHCM;when=week|thoi_tiet|TT-0106
+-|ngày mai ở xã Sóc Sơn, Hà Nội, chỉ lấy số liệu có sẵn trong hệ thống nhé.|get_weather|place=xã Sóc Sơn, Hà Nội;when=tomorrow|thoi_tiet|TT-0112
+-|Mình cần bản tóm tắt dự báo 7 ngày tới của Tuyên Quang, kèm đơn vị đo.|get_weather|place=Tuyên Quang;when=week|thoi_tiet|TT-0116
+-|Áp suất không khí ở phường Hải Châu, Đà Nẵng ngày kia thế nào?|get_weather|place=phường Hải Châu, Đà Nẵng;when=day_after_tomorrow|thoi_tiet|TT-0126
+-|Nhiệt độ thấp nhất của phường Đồ Sơn, Hải Phòng 7 ngày tới là bao nhiêu?|get_weather|place=phường Đồ Sơn, Hải Phòng;when=week|thoi_tiet|TT-0163
+-|Hưng Yên hôm nay: lượng mưa và xác suất mưa khác nhau bao nhiêu?|get_weather|place=Hưng Yên;when=today|thoi_tiet|TT-0170
+-|Liệt kê diễn biến nhiệt độ tại Sơn La 7 ngày tới theo dữ liệu bạn có.|get_weather|place=Sơn La;when=week|thoi_tiet|TT-0183
+-|ngày kia SG có lạnh không á?|get_weather|place=SG;when=day_after_tomorrow|thoi_tiet|TT-0202
+-|Áp suất không khí ở Lào Cai hôm nay thế nào?|get_weather|place=Lào Cai;when=today|thoi_tiet|TT-0207
+-|ngày kia xã Cần Giờ, TP. Hồ Chí Minh có lạnh không á?|get_weather|place=xã Cần Giờ, TP. Hồ Chí Minh;when=day_after_tomorrow|thoi_tiet|TT-0213
+-|7 ngày tới ở Lạng Sơn, chỉ lấy số liệu có sẵn trong hệ thống nhé.|get_weather|place=Lạng Sơn;when=week|thoi_tiet|TT-0219
+-|Tóm tắt nhiệt độ cao nhất, thấp nhất và lượng mưa ở Sơn La ngày mai.|get_weather|place=Sơn La;when=tomorrow|thoi_tiet|TT-0234
+-|Nhiệt độ thấp nhất của Lạng Sơn ngày mai là bao nhiêu?|get_weather|place=Lạng Sơn;when=tomorrow|thoi_tiet|TT-0254
+-|ngày kia Tuyên Quang có khoảng nào không mưa theo dự báo không?|get_weather|place=Tuyên Quang;when=day_after_tomorrow|thoi_tiet|TT-0263
+-|Thời tiết Hà Tĩnh 7 ngày tới thế nào?|get_weather|place=Hà Tĩnh;when=week|thoi_tiet|TT-0273
+-|Bạn có dữ liệu tầm nhìn tại Hội An ngày kia không?|get_weather|place=Hội An;when=day_after_tomorrow|thoi_tiet|TT-0274
+-|Quảng Ngãi hôm nay mua k?|get_weather|place=Quảng Ngãi;when=today|thoi_tiet|TT-0300
+-|phường Mỹ Đình, Hà Nội 7 ngày tới dự báo lượng mưa bao nhiêu mm?|get_weather|place=phường Mỹ Đình, Hà Nội;when=week|thoi_tiet|TT-0308
+-|hôm nay Dak Lak có lạnh không á?|get_weather|place=Dak Lak;when=today|thoi_tiet|TT-0339
+-|Thời tiết Hưng Yên 7 ngày tới thế nào?|get_weather|place=Hưng Yên;when=week|thoi_tiet|TT-0342
+-|ngày mai Sơn La có lạnh không á?|get_weather|place=Sơn La;when=tomorrow|thoi_tiet|TT-0346
+-|Hạ Long ngày kia: lượng mưa và xác suất mưa khác nhau bao nhiêu?|get_weather|place=Hạ Long;when=day_after_tomorrow|thoi_tiet|TT-0350
+-|Mình cần bản tóm tắt dự báo hôm nay của Đắk Lắk, kèm đơn vị đo.|get_weather|place=Đắk Lắk;when=today|thoi_tiet|TT-0352
+-|Nhiệt độ thấp nhất của xã Kim Liên, Nghệ An hôm nay là bao nhiêu?|get_weather|place=xã Kim Liên, Nghệ An;when=today|thoi_tiet|TT-0360
+-|Quảng Ninh 7 ngày tới mua k?|get_weather|place=Quảng Ninh;when=week|thoi_tiet|TT-0362
+-|7 ngày tới Hải Phòng có lạnh không á?|get_weather|place=Hải Phòng;when=week|thoi_tiet|TT-0363
+-|ngày mai Nghệ An có khoảng nào không mưa theo dự báo không?|get_weather|place=Nghệ An;when=tomorrow|thoi_tiet|TT-0403
+-|Tóm tắt nhiệt độ cao nhất, thấp nhất và lượng mưa ở Quảng Ninh ngày mai.|get_weather|place=Quảng Ninh;when=tomorrow|thoi_tiet|TT-0404
+-|Gửi mình diễn biến thời tiết 7 ngày tới ở Thái Nguyên, đừng thêm nhận xét chủ quan.|get_weather|place=Thái Nguyên;when=week|thoi_tiet|TT-0408
+-|Cho mình nhiệt độ cao nhất ở Lai Châu ngày mai.|get_weather|place=Lai Châu;when=tomorrow|thoi_tiet|TT-0415
+-|Dự báo ngày kia tại phường Thảo Điền, TP. Hồ Chí Minh có những chỉ số nào đang thiếu?|get_weather|place=phường Thảo Điền, TP. Hồ Chí Minh;when=day_after_tomorrow|thoi_tiet|TT-0428
+-|Bắc Ninh hôm nay mua k?|get_weather|place=Bắc Ninh;when=today|thoi_tiet|TT-0429
+-|Thái Nguyên ngày mai: lượng mưa và xác suất mưa khác nhau bao nhiêu?|get_weather|place=Thái Nguyên;when=tomorrow|thoi_tiet|TT-0430
+-|Xác suất mưa ở Gia Lai ngày mai bao nhiêu phần trăm?|get_weather|place=Gia Lai;when=tomorrow|thoi_tiet|TT-0438
+-|Áp suất không khí ở Lào Cai ngày mai thế nào?|get_weather|place=Lào Cai;when=tomorrow|thoi_tiet|TT-0457
+-|Nhiệt độ tại Vĩnh Long ngày mai khoảng bao nhiêu độ?|get_weather|place=Vĩnh Long;when=tomorrow|thoi_tiet|TT-0459
+-|Liệt kê diễn biến nhiệt độ tại Gia Lai ngày kia theo dữ liệu bạn có.|get_weather|place=Gia Lai;when=day_after_tomorrow|thoi_tiet|TT-0484
+-|Xác suất mưa ở Đồng Nai ngày kia bao nhiêu phần trăm?|get_weather|place=Đồng Nai;when=day_after_tomorrow|thoi_tiet|TT-0492
+-|Áp suất không khí ở Da Nang hôm nay thế nào?|get_weather|place=Da Nang;when=today|thoi_tiet|TT-0496
+-|Nhiệt độ thấp nhất của Lâm Đồng ngày mai là bao nhiêu?|get_weather|place=Lâm Đồng;when=tomorrow|thoi_tiet|TT-0505
+-|Xác suất mưa ở phường Mỹ Đình, Hà Nội 7 ngày tới bao nhiêu phần trăm?|get_weather|place=phường Mỹ Đình, Hà Nội;when=week|thoi_tiet|TT-0524
+-|Dự báo 7 ngày tới tại TPHCM có những chỉ số nào đang thiếu?|get_weather|place=TPHCM;when=week|thoi_tiet|TT-0526
+-|Thời tiết Bắc Ninh ngày mai thế nào?|get_weather|place=Bắc Ninh;when=tomorrow|thoi_tiet|TT-0532
+-|Liệt kê diễn biến nhiệt độ tại phường Cái Răng, Cần Thơ ngày mai theo dữ liệu bạn có.|get_weather|place=phường Cái Răng, Cần Thơ;when=tomorrow|thoi_tiet|TT-0540
+-|Nhiệt độ tại Sơn La hôm nay khoảng bao nhiêu độ?|get_weather|place=Sơn La;when=today|thoi_tiet|TT-0562
+-|Xác suất mưa ở xã Bát Tràng, Hà Nội ngày mai bao nhiêu phần trăm?|get_weather|place=xã Bát Tràng, Hà Nội;when=tomorrow|thoi_tiet|TT-0571
+-|Bạn có dữ liệu tầm nhìn tại phường Sơn Trà, Đà Nẵng ngày mai không?|get_weather|place=phường Sơn Trà, Đà Nẵng;when=tomorrow|thoi_tiet|TT-0573
+-|Gửi mình diễn biến thời tiết hôm nay ở Bắc Ninh, đừng thêm nhận xét chủ quan.|get_weather|place=Bắc Ninh;when=today|thoi_tiet|TT-0589
+-|Bạn có dữ liệu tầm nhìn tại Thái Nguyên ngày mai không?|get_weather|place=Thái Nguyên;when=tomorrow|thoi_tiet|TT-0594
+-|Chỉ số UV ngày kia của HN có sẵn không?|get_weather|place=HN;when=day_after_tomorrow|uv_gio|UG-0006
+-|Chiều mai tại Lạng Sơn gió hướng gì?|get_weather|place=Lạng Sơn;when=tomorrow|uv_gio|UG-0039
+-|Tốc độ gió phường Long Biên, Hà Nội bây giờ bao nhiêu?|get_weather|place=phường Long Biên, Hà Nội;when=today|uv_gio|UG-0043
+-|UV cao nhất ở Cà Mau ngày mai bao nhiêu?|get_weather|place=Cà Mau;when=tomorrow|uv_gio|UG-0053
+-|Thời điểm UV lớn nhất hôm nay tại Thái Nguyên là khi nào?|get_weather|place=Thái Nguyên;when=today|uv_gio|UG-0065
+-|Phú Thọ có dữ liệu bức xạ UV 7 ngày tới không?|get_weather|place=Phú Thọ;when=week|uv_gio|UG-0070
+-|Gió ở Tuyên Quang hiện thổi hướng nào?|get_weather|place=Tuyên Quang;when=today|uv_gio|UG-0091
+-|Đọc giúp mình cả UV lẫn tốc độ gió hôm nay ở Hà Tĩnh.|get_weather|place=Hà Tĩnh;when=today|uv_gio|UG-0098
+-|UV cao nhất ở Đồng Tháp ngày mai bao nhiêu?|get_weather|place=Đồng Tháp;when=tomorrow|uv_gio|UG-0103
+-|phường Ninh Kiều, Cần Thơ hôm nay gió bao nhiêu m/s?|get_weather|place=phường Ninh Kiều, Cần Thơ;when=today|uv_gio|UG-0105
+-|Dak Lak hôm nay gió bao nhiêu m/s?|get_weather|place=Dak Lak;when=today|uv_gio|UG-0110
+-|phường Sơn Trà, Đà Nẵng hôm nay gió bao nhiêu m/s?|get_weather|place=phường Sơn Trà, Đà Nẵng;when=today|uv_gio|UG-0116
