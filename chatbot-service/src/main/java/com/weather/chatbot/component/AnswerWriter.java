@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.weather.chatbot.client.LlmClient;
 import com.weather.chatbot.config.AppProperties;
 import com.weather.chatbot.constant.AnswerPrompt;
+import com.weather.chatbot.util.TextUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -70,7 +71,30 @@ public class AnswerWriter {
     boolean acceptable(String answer, String allowedText) {
         String text = answer == null ? "" : answer.trim();
         return !text.isEmpty() && text.length() <= props.getLlm().getMaxAnswerChars()
-                && !text.contains("```") && !text.startsWith("{") && supported(text, allowedText);
+                && !text.contains("```") && !text.startsWith("{") && !opinionated(text) && supported(text, allowedText);
+    }
+
+    /**
+     * Cụm từ của nhận xét / lời khuyên chủ quan (trang phục, mang ô, "nóng / lạnh / oi / dễ chịu"...). Hệ thống chưa có tiêu
+     * chuẩn cho những điều này (docs/tieu-chuan-khi-tuong.md) nên câu trả lời chứa chúng bị loại, dù đã dặn trong prompt.
+     */
+    private static final List<String> OPINION_PHRASES = List.of(
+            "không cần mặc", "cần mặc", "nên mặc", "nên mang", "nên đem", "mang theo ô", "mang ô", "áo ấm", "áo khoác", "bạn nên",
+            "nên hạn chế", "nên tránh", "nên ở trong nhà", "khuyên bạn", "khuyến cáo bạn", "dễ chịu", "oi bức", "oi nồng", "se lạnh",
+            "mát mẻ", "nóng bức", "khá nóng", "rất nóng", "hơi nóng", "khá lạnh", "rất lạnh", "hơi lạnh", "thoải mái");
+
+    /** Khẳng định "không có dữ liệu": chỉ được nói khi công cụ đã trả như vậy, không phải khi model chưa hề tra. */
+    private static final List<String> NO_DATA_PHRASES = List.of(
+            "chưa có dữ liệu", "không có dữ liệu", "chưa có số liệu", "không có số liệu", "chưa có thông tin về");
+
+    public static boolean opinionated(String text) {
+        String s = " " + TextUtils.accentedWords(text) + " ";
+        return OPINION_PHRASES.stream().anyMatch(p -> s.contains(" " + p + " ") || s.contains(" " + p));
+    }
+
+    public static boolean claimsNoData(String text) {
+        String s = TextUtils.accentedWords(text);
+        return NO_DATA_PHRASES.stream().anyMatch(s::contains);
     }
 
     /** Số trong câu trả lời phải có trong nguồn, cho phép làm tròn (23,6 -> 23 hoặc 24). */

@@ -23,15 +23,55 @@ public class FactSheetBuilder {
 
     private final ReplyComposer composer;
 
+    /** Chất lượng không khí: US AQI của mô hình CAMS (qua Open-Meteo), KHÔNG phải VN_AQI chính thức nên không gán tên mức. */
     public Map<String, Object> air(String place, Map<String, Object> data) {
         Map<String, Object> facts = new LinkedHashMap<>();
         facts.put("nơi", place);
+        facts.put("lưu ý", "Chỉ số là US AQI do mô hình CAMS tính (qua Open-Meteo), không phải VN_AQI chính thức theo Quyết định "
+                + "1459/QĐ-TCMT (VN_AQI tính từ số liệu trạm quan trắc). Hệ thống chưa có VN_AQI nên KHÔNG gán tên mức "
+                + "(tốt / trung bình / kém / xấu...) và không đưa khuyến cáo sức khỏe; chỉ nêu số liệu.");
         Map<String, Object> current = new LinkedHashMap<>();
-        copy(composer.map(data.get("current")), current, "aqi", "AQI", "levelLabel", "mức", "dominantPollutant",
-                "chất ô nhiễm chính", "pm25", "PM2.5 µg/m³", "pm10", "PM10 µg/m³", "o3", "O3 µg/m³", "no2", "NO2 µg/m³",
-                "so2", "SO2 µg/m³", "uvIndex", "UV");
+        copy(composer.map(data.get("current")), current, "aqi", "chỉ số US AQI (mô hình CAMS)", "pm25", "PM2.5 µg/m³ (mô hình)",
+                "pm10", "PM10 µg/m³ (mô hình)", "o3", "O3 µg/m³ (mô hình)", "no2", "NO2 µg/m³ (mô hình)", "so2",
+                "SO2 µg/m³ (mô hình)");
         facts.put("chất lượng không khí hiện tại", current);
         return facts;
+    }
+
+    private static final Map<String, String> COMPARE_LABELS = Map.of(
+            "TEMP_AVG", "nhiệt độ trung bình °C", "TEMP_MAX", "nhiệt độ cao nhất °C", "TEMP_MIN", "nhiệt độ thấp nhất °C",
+            "HUMIDITY_AVG", "độ ẩm trung bình %", "PRECIP_TOTAL", "tổng lượng mưa mm", "WIND_SPEED_AVG", "gió trung bình m/s",
+            "PRESSURE_AVG", "áp suất trung bình hPa");
+    private static final Map<String, String> TRENDS = Map.of("UP", "tăng", "DOWN", "giảm", "FLAT", "gần như không đổi");
+
+    /** Hôm nay so với hôm qua; delta và xu hướng do service2 tính sẵn. */
+    public Map<String, Object> compareYesterday(String place, Map<String, Object> data) {
+        Map<String, Object> facts = new LinkedHashMap<>();
+        facts.put("nơi", place);
+        put(facts, "ngày hôm qua", data.get("yesterdayDate"));
+        put(facts, "ngày hôm nay", data.get("todayDate"));
+        List<Map<String, Object>> metrics = new ArrayList<>();
+        for (Map<String, Object> m : composer.list(data.get("metrics"))) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("chỉ số", COMPARE_LABELS.getOrDefault(String.valueOf(m.get("metric")), String.valueOf(m.get("metric"))));
+            put(item, "hôm qua", m.get("yesterday"));
+            put(item, "hôm nay", m.get("today"));
+            put(item, "chênh lệch", m.get("delta"));
+            put(item, "xu hướng", TRENDS.get(String.valueOf(m.get("trend"))));
+            metrics.add(item);
+        }
+        facts.put("so sánh", metrics);
+        return facts;
+    }
+
+    /** Câu mẫu khi không có LLM. */
+    public String compareYesterdayText(String place, Map<String, Object> data) {
+        StringBuilder sb = new StringBuilder("So với hôm qua tại " + place + ":");
+        for (Map<String, Object> m : composer.list(compareYesterday(place, data).get("so sánh"))) {
+            sb.append("\n- ").append(m.get("chỉ số")).append(": hôm qua ").append(m.get("hôm qua")).append(", hôm nay ")
+                    .append(m.get("hôm nay")).append(m.containsKey("xu hướng") ? " (" + m.get("xu hướng") + ")" : "");
+        }
+        return sb.toString();
     }
 
     public Map<String, Object> storms(Map<String, Object> data) {
@@ -39,13 +79,14 @@ public class FactSheetBuilder {
         for (Map<String, Object> s : composer.list(data.get("storms"))) {
             if (Boolean.TRUE.equals(s.get("active"))) {
                 Map<String, Object> item = new LinkedHashMap<>();
-                copy(s, item, "name", "tên", "category", "loại", "alertLevel", "mức cảnh báo GDACS", "maxWindKmh",
+                copy(s, item, "name", "tên", "alertLevel", "mức cảnh báo do GDACS đánh giá", "maxWindKmh",
                         "gió mạnh nhất km/h", "nearestDistanceKm", "khoảng cách gần nhất tới Việt Nam km");
-                item.put("ảnh hưởng đến Việt Nam", Boolean.TRUE.equals(s.get("affectsVietnam")) ? "có" : "chưa");
                 active.add(item);
             }
         }
         Map<String, Object> facts = new LinkedHashMap<>();
+        facts.put("nguồn", "GDACS (Global Disaster Alert and Coordination System). Hệ thống không tự kết luận bão có ảnh hưởng "
+                + "đến một địa phương hay không; chỉ nêu số liệu và khoảng cách.");
         facts.put("số bão / áp thấp đang hoạt động", active.size());
         facts.put("danh sách", active.stream().limit(MAX_ITEMS).toList());
         return facts;
@@ -64,19 +105,21 @@ public class FactSheetBuilder {
             Map<String, Object> peak = composer.map(s.get("peak"));
             if (isHigh(s.get("level")) || isHigh(peak.get("level"))) {
                 Map<String, Object> item = new LinkedHashMap<>();
-                copy(s, item, "name", "trạm", "river", "sông", "level", "mức hiện tại");
+                copy(s, item, "name", "trạm", "river", "sông", "level", "mức tương đối hiện tại");
                 put(item, "lưu lượng hôm nay m³/s", composer.map(s.get("today")).get("discharge"));
                 put(item, "đỉnh dự báo ngày", peak.get("date"));
-                put(item, "mức ở đỉnh", peak.get("level"));
+                put(item, "mức tương đối ở đỉnh", peak.get("level"));
                 high.add(item);
             }
         }
         Map<String, Object> facts = new LinkedHashMap<>();
         facts.put("phạm vi", placeName == null ? "cả nước" : placeName);
         facts.put("số trạm theo dõi lũ", stations.size());
-        facts.put("số trạm chưa có ngưỡng lũ nên chưa đánh giá được", unknown);
-        facts.put("số trạm đang hoặc sắp cao", high.size());
-        facts.put("danh sách trạm cao", high.stream().limit(MAX_ITEMS).toList());
+        facts.put("giải thích mức", "Mức là TƯƠNG ĐỐI so với lưu lượng 3 năm của chính trạm (dữ liệu GloFAS): NORMAL dưới phân vị "
+                + "90, HIGH từ phân vị 90, VERY_HIGH từ phân vị 98. Đây KHÔNG phải mức báo động chính thức (BĐ1-BĐ3).");
+        facts.put("số trạm chưa có ngưỡng nên chưa đánh giá được", unknown);
+        facts.put("số trạm có lưu lượng từ phân vị 90 trở lên (hiện tại hoặc đỉnh dự báo)", high.size());
+        facts.put("danh sách các trạm đó", high.stream().limit(MAX_ITEMS).toList());
         return facts;
     }
 
@@ -91,6 +134,9 @@ public class FactSheetBuilder {
         }
         Map<String, Object> facts = new LinkedHashMap<>();
         facts.put("phạm vi", placeName == null ? "cả nước" : placeName);
+        facts.put("nguồn cảnh báo", "Hệ thống cảnh báo của dự án: ngưỡng nắng nóng, rét, mưa lớn theo Quyết định 18/2021/QĐ-TTg; "
+                + "gió theo thang Beaufort; nồm ẩm và sương mù theo kinh nghiệm (chưa có văn bản chuẩn). Không phải bản tin "
+                + "chính thức của cơ quan khí tượng.");
         facts.put("số cảnh báo đang hiệu lực", items.size());
         facts.put("danh sách", items.stream().limit(MAX_ITEMS).toList());
         return facts;

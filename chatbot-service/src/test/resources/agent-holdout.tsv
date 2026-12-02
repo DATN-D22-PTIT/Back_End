@@ -1,0 +1,21 @@
+# Bộ câu CHƯA dùng để chỉnh prompt (cùng định dạng agent-cases.tsv). Chỉ dùng để đo; thấy sai thì sửa prompt theo nguyên tắc chung,
+# đừng thêm riêng từng câu. Chạy: -Dchatbot.eval=agent -Dchatbot.eval.cases=agent-holdout.tsv
+-|khẩu trang có cần không ở hà nội hôm nay|get_air_quality|place=hà nội
+-|mực nước các sông ở miền trung thế nào|get_hazards|kind=floods
+-|trạm thủy văn nào đang báo động lũ|get_hazards|kind=floods
+-|có áp thấp nhiệt đới nào gần việt nam không|get_hazards|kind=storms
+-|không khí ở đà nẵng sạch không|get_air_quality|place=đà nẵng
+-|nếu mưa ở cà mau giảm một nửa thì sao|propose_simulation|place=cà mau;precipitation=-50
+-|giả sử bắc ninh nóng thêm 2 độ trong 12 giờ|propose_simulation|place=bắc ninh;temperature=2;hours=12
+-|mô phỏng thanh hóa độ ẩm tăng 10|propose_simulation|place=thanh hóa;humidity=10
+-|mô phỏng hà nội mưa nhiều hơn|NONE|
+u:mô phỏng huế tăng 3 độ~a:Mình đã chuẩn bị kịch bản ở thẻ bên dưới, bạn bấm xác nhận để chạy nhé.|nhiệt độ lệch bao nhiêu so với bình thường|explain_simulation|
+-|cho tôi xem kết quả mô phỏng|explain_simulation|
+-|lần chạy mô phỏng trước cho kết quả thế nào|explain_simulation|
+-|trời hà giang tối nay có rét không|get_weather|place=hà giang;when=today
+-|thứ bảy này vũng tàu đi tắm biển được không|get_weather|place=vũng tàu;when=week
+-|mai ở quy nhơn có mưa to không|get_weather|place=quy nhơn;when=tomorrow
+u:thời tiết hôm nay ở hà nội~a:Hà Nội hôm nay khoảng 23 độ.|còn so với hôm qua thì sao|compare_yesterday|place=hà nội
+-|cho mình hỏi cách nấu phở|NONE|
+-|bạn tên là gì|NONE|
+-|có bão không|get_hazards|kind=storms

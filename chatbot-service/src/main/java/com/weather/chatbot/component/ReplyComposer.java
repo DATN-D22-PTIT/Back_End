@@ -33,8 +33,7 @@ public class ReplyComposer {
         if (current.get("aqi") == null) {
             return text("chat.reply.air.none", locale, place);
         }
-        return text("chat.reply.air", locale, place, value(current, "aqi"), value(current, "levelLabel"),
-                value(current, "pm25"), value(current, "pm10"));
+        return text("chat.reply.air", locale, place, value(current, "aqi"), value(current, "pm25"), value(current, "pm10"));
     }
 
     /** provinceCode null = cả nước. */
@@ -62,9 +61,7 @@ public class ReplyComposer {
         }
         StringBuilder sb = new StringBuilder(text("chat.reply.storms.header", locale, storms.size()));
         storms.stream().limit(MAX_LINES).forEach(s -> sb.append('\n').append(text("chat.reply.storms.line", locale,
-                value(s, "name"), value(s, "maxWindKmh"), value(s, "nearestDistanceKm"),
-                text(Boolean.TRUE.equals(s.get("affectsVietnam")) ? "chat.reply.storms.affects" : "chat.reply.storms.noAffect",
-                        locale))));
+                value(s, "name"), value(s, "maxWindKmh"), value(s, "nearestDistanceKm"))));
         appendMore(sb, storms.size(), locale);
         return sb.toString();
     }

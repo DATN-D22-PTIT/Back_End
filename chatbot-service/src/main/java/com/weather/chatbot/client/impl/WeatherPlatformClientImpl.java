@@ -54,6 +54,12 @@ public class WeatherPlatformClientImpl implements WeatherPlatformClient {
     }
 
     @Override
+    public Map<String, Object> getCompareYesterday(String locationId, String bearerToken) {
+        return asMap(getData(props.getServices().getService2BaseUrl()
+                + "/api/v1/forecast/compare-yesterday?locationId={id}", bearerToken, locationId));
+    }
+
+    @Override
     public Object getAirQuality(String regionCode, String bearerToken) {
         return getData(props.getServices().getService1BaseUrl() + "/api/v1/map/air-quality/{code}", bearerToken, regionCode);
     }

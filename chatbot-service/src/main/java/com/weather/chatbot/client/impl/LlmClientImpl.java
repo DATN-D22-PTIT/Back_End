@@ -11,6 +11,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
 
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,6 +28,7 @@ public class LlmClientImpl implements LlmClient {
     private static final ParameterizedTypeReference<Map<String, Object>> MAP_TYPE =
             new ParameterizedTypeReference<>() {};
     private static final Pattern THINK_BLOCK = Pattern.compile("(?s)<think>.*?</think>");
+    private static final Duration MAX_PAUSE = Duration.ofMinutes(2);
 
     private final RestClient llmRestClient;
     private final AppProperties props;
@@ -46,50 +49,106 @@ public class LlmClientImpl implements LlmClient {
             return Optional.empty();
         }
         AppProperties.Llm llm = props.getLlm();
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("model", llm.getModel());
-        body.put("temperature", llm.getTemperature());
-        body.put("max_tokens", llm.getMaxTokens());
-        if (llm.getReasoningEffort() != null && !llm.getReasoningEffort().isBlank()) {
-            body.put("reasoning_effort", llm.getReasoningEffort());
-        }
+        Map<String, Object> body = body(llm.getModel(), llm.getTemperature(), llm.getMaxTokens(), llm.getReasoningEffort());
         body.put("messages", List.of(
                 Map.of("role", "system", "content", systemPrompt),
                 Map.of("role", "user", "content", userPrompt)));
+        return post(body).map(this::message).map(m -> m.get("content")).filter(c -> c instanceof String)
+                .map(c -> THINK_BLOCK.matcher((String) c).replaceAll("").trim()).filter(s -> !s.isEmpty());
+    }
+
+    @Override
+    public Optional<Turn> chat(List<Map<String, Object>> messages, List<Map<String, Object>> tools) {
+        if (!available()) {
+            return Optional.empty();
+        }
+        AppProperties.Llm llm = props.getLlm();
+        Map<String, Object> body = body(llm.getAgentModel(), llm.getAgentTemperature(), llm.getAgentMaxTokens(),
+                llm.getAgentReasoningEffort());
+        body.put("messages", messages);
+        body.put("tools", tools);
+        body.put("tool_choice", "auto");
+        return post(body).map(this::message).map(m -> {
+            String content = m.get("content") instanceof String s ? THINK_BLOCK.matcher(s).replaceAll("").trim() : "";
+            List<ToolCall> calls = new ArrayList<>();
+            if (m.get("tool_calls") instanceof List<?> raw) {
+                for (Object o : raw) {
+                    if (o instanceof Map<?, ?> call && call.get("function") instanceof Map<?, ?> fn
+                            && fn.get("name") instanceof String name) {
+                        Object args = fn.get("arguments");
+                        calls.add(new ToolCall(String.valueOf(call.get("id")), name, args == null ? "{}" : args.toString()));
+                    }
+                }
+            }
+            return new Turn(content, calls);
+        });
+    }
+
+    private Map<String, Object> body(String model, double temperature, int maxTokens, String reasoningEffort) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("model", model);
+        body.put("temperature", temperature);
+        body.put("max_tokens", maxTokens);
+        if (reasoningEffort != null && !reasoningEffort.isBlank()) {
+            body.put("reasoning_effort", reasoningEffort);
+        }
+        return body;
+    }
+
+    private Optional<Map<String, Object>> post(Map<String, Object> body) {
         try {
             Map<String, Object> response = llmRestClient.post()
                     .uri("/chat/completions")
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + llm.getApiKey())
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + props.getLlm().getApiKey())
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(body)
                     .retrieve()
                     .body(MAP_TYPE);
-            return Optional.ofNullable(contentOf(response)).map(s -> THINK_BLOCK.matcher(s).replaceAll("").trim())
-                    .filter(s -> !s.isEmpty());
+            return Optional.ofNullable(response);
         } catch (RestClientResponseException ex) {
-            // Không ghi nội dung phản hồi (có thể chứa thông tin tài khoản); chỉ mã trạng thái.
-            pause("HTTP " + ex.getStatusCode().value());
+            int status = ex.getStatusCode().value();
+            if (status == 400) {
+                // Một lượt model sinh sai định dạng (vd. lệnh gọi công cụ hỏng): bỏ lượt này, không tạm dừng cả dịch vụ.
+                log.warn("LLM ngoài từ chối một yêu cầu (HTTP 400)");
+            } else {
+                pause("HTTP " + status, retryAfter(ex));
+            }
         } catch (Exception ex) {
             Throwable root = ex;
             while (root.getCause() != null && root.getCause() != root) {
                 root = root.getCause();
             }
-            pause(ex.getClass().getSimpleName() + ": " + root.getClass().getSimpleName() + " " + root.getMessage());
+            pause(ex.getClass().getSimpleName() + ": " + root.getClass().getSimpleName() + " " + root.getMessage(), null);
         }
         return Optional.empty();
     }
 
-    private void pause(String reason) {
-        pausedUntil = System.currentTimeMillis() + props.getLlm().getCooldown().toMillis();
-        log.warn("Không gọi được LLM ngoài ({}), dùng câu mẫu trong {}s", reason, props.getLlm().getCooldown().toSeconds());
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> message(Map<String, Object> response) {
+        if (response.get("choices") instanceof List<?> choices && !choices.isEmpty()
+                && choices.get(0) instanceof Map<?, ?> choice && choice.get("message") instanceof Map<?, ?> message) {
+            return (Map<String, Object>) message;
+        }
+        return Map.of();
     }
 
-    private String contentOf(Map<String, Object> response) {
-        if (response != null && response.get("choices") instanceof List<?> choices && !choices.isEmpty()
-                && choices.get(0) instanceof Map<?, ?> choice && choice.get("message") instanceof Map<?, ?> message
-                && message.get("content") instanceof String content) {
-            return content;
+    /** Thời gian nhà cung cấp yêu cầu chờ (header retry-after, giây); null nếu không có / không đọc được. */
+    private Duration retryAfter(RestClientResponseException ex) {
+        String value = ex.getResponseHeaders() == null ? null : ex.getResponseHeaders().getFirst("retry-after");
+        try {
+            return value == null ? null : Duration.ofSeconds((long) Math.ceil(Double.parseDouble(value)));
+        } catch (NumberFormatException e) {
+            return null;
         }
-        return null;
+    }
+
+    private void pause(String reason, Duration requested) {
+        Duration wait = requested == null ? props.getLlm().getCooldown() : requested;
+        if (wait.compareTo(MAX_PAUSE) > 0) {
+            wait = MAX_PAUSE;
+        }
+        pausedUntil = System.currentTimeMillis() + wait.toMillis();
+        // Không ghi nội dung phản hồi (có thể chứa thông tin tài khoản); chỉ mã trạng thái.
+        log.warn("Không gọi được LLM ngoài ({}), dùng cách dự phòng trong {}s", reason, wait.toSeconds());
     }
 }

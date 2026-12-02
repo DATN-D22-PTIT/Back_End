@@ -16,6 +16,9 @@ public interface WeatherPlatformClient {
 
     Object getAirQuality(String regionCode, String bearerToken);
 
+    /** So sánh hôm nay với hôm qua (GET /forecast/compare-yesterday). */
+    Map<String, Object> getCompareYesterday(String locationId, String bearerToken);
+
     Object getAdvisories(String bearerToken);
 
     Object getStorms(String bearerToken);

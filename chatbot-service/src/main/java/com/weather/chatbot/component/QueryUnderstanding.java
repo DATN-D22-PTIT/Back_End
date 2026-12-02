@@ -96,6 +96,16 @@ public class QueryUnderstanding {
             understoodBy = "KEYWORD";
         }
 
+        // Vừa đề xuất / giải thích mô phỏng mà hỏi "gió và độ ẩm thay đổi thế nào" (không nói nơi, không nói ngày):
+        // người dùng hỏi kết quả mô phỏng, không phải dự báo thời tiết.
+        boolean afterSimulation = IntentTypes.SIMULATION_PROPOSE.equals(context.intent())
+                || IntentTypes.SIMULATION_EXPLAIN.equals(context.intent());
+        if (afterSimulation && IntentTypes.WEATHER_FORECAST_HOURLY.equals(intent) && place.isEmpty() && time.isEmpty()
+                && parser.asksAboutChange(message)) {
+            intent = IntentTypes.SIMULATION_EXPLAIN;
+            understoodBy = "CONTEXT";
+        }
+
         String placeText = null;
         if (place.isEmpty()) {
             placeText = llm.map(LlmReading::location).filter(l -> appearsIn(l, message)).orElseGet(() -> {

@@ -1,0 +1,74 @@
+# Bộ câu đánh giá agent. Cột (cách nhau bằng |): lịch sử | câu hỏi | công cụ mong đợi | tham số mong đợi.
+# Lịch sử: "-" hoặc các lượt "u:câu người dùng~a:câu bot". Công cụ: tên công cụ đầu tiên model gọi, hoặc NONE (hỏi lại / chào / từ chối).
+# Tham số: k=v;k=v. place chấp nhận nhiều cách viết cách nhau "/". Tham số mô phỏng không nêu thì phải vắng (chặn model tự bịa).
+# Chạy: mvn test -pl chatbot-service -am -Dtest=AgentEvalTest "-DargLine=-Dchatbot.eval=agent" (cần GROQ_API_KEY, mất ~15 phút do hạn mức token).
+-|hôm nay hà nội nóng không|get_weather|place=hà nội;when=today
+-|thời tiết đà nẵng bây giờ thế nào|get_weather|place=đà nẵng;when=today
+-|nhiệt độ sài gòn hiện tại|get_weather|place=sài gòn;when=today
+-|thoi tiet hom nay tai long bien|get_weather|place=long biên;when=today
+-|chiều nay đi đá bóng ở hà nội ổn không|get_weather|place=hà nội;when=today
+-|phơi quần áo ở hưng yên hôm nay được không|get_weather|place=hưng yên;when=today
+-|hôm nay huế có mưa không|get_weather|place=huế;when=today
+-|tối nay hải phòng lạnh không|get_weather|place=hải phòng;when=today
+-|gió ở hà tĩnh hôm nay mạnh không|get_weather|place=hà tĩnh;when=today
+-|đà lạt giờ bao nhiêu độ|get_weather|place=đà lạt;when=today
+-|mai hà nội có mưa không|get_weather|place=hà nội;when=tomorrow
+-|dự báo thời tiết đà nẵng ngày mai|get_weather|place=đà nẵng;when=tomorrow
+-|mai tôi đi làm ở hà nội có cần mặc áo ấm không|get_weather|place=hà nội;when=tomorrow
+-|sáng mai cần thơ thế nào|get_weather|place=cần thơ;when=tomorrow
+-|mai di da lat co can mang ao am ko|get_weather|place=đà lạt;when=tomorrow
+-|ngày mai nha trang đi biển được không|get_weather|place=nha trang;when=tomorrow
+-|tối mai quảng ninh có sương mù không|get_weather|place=quảng ninh;when=tomorrow
+-|ngày kia cần thơ nắng hay mưa|get_weather|place=cần thơ;when=day_after_tomorrow
+-|ngày kia hà nội thế nào|get_weather|place=hà nội;when=day_after_tomorrow
+-|dự báo hải phòng 7 ngày tới|get_weather|place=hải phòng;when=week
+-|cuối tuần đà nẵng có mưa không|get_weather|place=đà nẵng;when=week
+-|tuần này sài gòn thời tiết ra sao|get_weather|place=sài gòn;when=week
+-|3 ngày tới ở thái nguyên|get_weather|place=thái nguyên;when=week
+-|chủ nhật này đi picnic ở phú thọ có ổn không|get_weather|place=phú thọ;when=week
+u:thời tiết hôm nay ở hà nội~a:Hà Nội hôm nay nhiều mây, khoảng 23,6 độ.|ngày kia thì sao|get_weather|place=hà nội;when=day_after_tomorrow
+u:thời tiết hôm nay ở hà nội~a:Hà Nội hôm nay nhiều mây, khoảng 23,6 độ.|còn ngày mai|get_weather|place=hà nội;when=tomorrow
+u:mai đà nẵng có mưa không~a:Ngày mai Đà Nẵng có mưa phùn, khả năng mưa 100%.|còn huế thì sao|get_weather|place=huế;when=tomorrow
+u:thời tiết hà nội hôm nay~a:Hà Nội hôm nay nhiều mây, 23,6 độ.|cả tuần thì sao|get_weather|place=hà nội;when=week
+u:mai hà nội có mưa không~a:Mai Hà Nội ít khả năng mưa, khoảng 8%.|thế sài gòn|get_weather|place=sài gòn;when=tomorrow
+-|hôm nay so với hôm qua nhiệt độ hà nội như nào|compare_yesterday|place=hà nội
+-|hôm nay đà nẵng có nóng hơn hôm qua không|compare_yesterday|place=đà nẵng
+u:thời tiết hôm nay ở huế~a:Huế hôm nay khoảng 21 độ.|so với hôm qua thì sao|compare_yesterday|place=huế
+-|chất lượng không khí hà nội hôm nay|get_air_quality|place=hà nội
+-|aqi sài gòn|get_air_quality|place=sài gòn
+-|bụi mịn ở bắc ninh cao không|get_air_quality|place=bắc ninh
+-|có nên đeo khẩu trang chống bụi ở sài gòn không|get_air_quality|place=sài gòn
+u:aqi hà nội~a:AQI Hà Nội là 159, mức xấu.|còn đà nẵng|get_air_quality|place=đà nẵng
+-|có cơn bão nào không|get_hazards|kind=storms
+-|bão có ảnh hưởng tới đà nẵng không|get_hazards|kind=storms
+-|tình hình lũ ở huế|get_hazards|kind=floods;place=huế
+-|nước sông hồng có dâng cao không|get_hazards|kind=floods
+-|có cảnh báo gì ở thanh hóa không|get_hazards|kind=advisories;place=thanh hóa
+-|hôm nay có cảnh báo thiên tai nào không|get_hazards|kind=advisories
+-|ngập lụt ở quảng trị thế nào|get_hazards|kind=floods;place=quảng trị
+-|mô phỏng hà nội tăng 3 độ trong 48 giờ|propose_simulation|place=hà nội;temperature=3;hours=48
+-|mô phỏng đà nẵng mưa gấp đôi|propose_simulation|place=đà nẵng;precipitation=100
+-|giả sử gia lai trời lạnh đi 4 độ|propose_simulation|place=gia lai;temperature=-4
+-|thử xem sơn la gió mạnh thêm 30%|propose_simulation|place=sơn la;windSpeed=30
+-|nếu độ ẩm ở nghệ an giảm 15 thì sao|propose_simulation|place=nghệ an;humidity=-15
+-|mô phỏng quảng ninh áp suất giảm 5 hpa trong 2 ngày|propose_simulation|place=quảng ninh;pressure=-5;hours=48
+-|thử nghiệm nhiệt độ hà nội tăng 5 độ và độ ẩm giảm 10|propose_simulation|place=hà nội;temperature=5;humidity=-10
+u:mô phỏng hà nội nóng hơn~a:Bạn muốn tăng nhiệt độ bao nhiêu độ?|tăng 2 độ|propose_simulation|place=hà nội;temperature=2
+-|mô phỏng huế nóng hơn|NONE|
+-|giả sử cần thơ mưa nhiều hơn|NONE|
+u:mô phỏng hà nội tăng 5 độ~a:Mình đã chuẩn bị kịch bản ở thẻ bên dưới, bạn bấm xác nhận để chạy nhé.|gió và độ ẩm thay đổi như nào|explain_simulation|
+u:mô phỏng hà nội tăng 5 độ~a:Mình đã chuẩn bị kịch bản ở thẻ bên dưới, bạn bấm xác nhận để chạy nhé.|kết quả ra sao|explain_simulation|
+-|giải thích kết quả mô phỏng vừa chạy|explain_simulation|
+-|phân tích giúp tôi kịch bản mô phỏng gần nhất|explain_simulation|
+-|alo|NONE|
+-|chào bạn|NONE|
+-|cảm ơn nhé|NONE|
+-|bạn làm được gì|NONE|
+-|1 cộng 1 bằng mấy|NONE|
+-|viết cho tôi bài thơ về mùa thu|NONE|
+-|kể chuyện cười đi|NONE|
+-|thủ đô của pháp là gì|NONE|
+-|ngày mai thời tiết thế nào|NONE|
+-|có mưa không|NONE|
+-|will it rain in hanoi tomorrow|get_weather|place=hà nội/hanoi;when=tomorrow
+-|what is the air quality in da nang|get_air_quality|place=đà nẵng/da nang

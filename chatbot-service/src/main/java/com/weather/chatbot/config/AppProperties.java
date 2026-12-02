@@ -49,6 +49,11 @@ public class AppProperties {
         /** Thời gian không gọi LLM sau một lần lỗi / vượt hạn mức. */
         private Duration cooldown = Duration.ofSeconds(30);
         private int maxAnswerChars = 900;
+        /** Model điều phối bằng công cụ (cần gọi công cụ tốt): khác model viết câu trả lời ở trên. */
+        private String agentModel = "openai/gpt-oss-120b";
+        private String agentReasoningEffort = "low";
+        private double agentTemperature = 0.2;
+        private int agentMaxTokens = 700;
     }
 
     @Getter
@@ -61,18 +66,19 @@ public class AppProperties {
         private Duration readTimeout = Duration.ofSeconds(30);
     }
 
-    /** Ngưỡng để đưa ra lời khuyên trong câu trả lời thời tiết (°C, %, m/s). */
+    /** Chế độ agent: LLM tự chọn công cụ; lỗi hoặc không dùng được thì lùi về luồng luật + câu mẫu. */
     @Getter
     @Setter
-    public static class Advice {
-        private double coldTemp = 18;
-        private double coolTemp = 22;
-        private double warmTemp = 30;
-        private double hotTemp = 35;
-        private int rainPossiblePercent = 30;
-        private int rainLikelyPercent = 50;
-        private double highUv = 6;
-        private double strongWind = 8;
+    public static class Agent {
+        private boolean enabled = true;
+        /** Số vòng gọi công cụ tối đa cho một câu hỏi. */
+        private int maxSteps = 4;
+        /** Sau khi công cụ chạy xong, nhờ model viết văn (app.llm.model) thay vì model điều phối viết tiếp. */
+        private boolean writerEnabled = true;
+        /** Số tin nhắn gần nhất đưa vào ngữ cảnh. */
+        private int historyMessages = 8;
+        /** Đường dẫn file prompt hệ thống ngoài (đọc lại mỗi lần, sửa không cần build); trống thì dùng prompts/agent-system.md. */
+        private String promptFile = "";
     }
 
     @Getter
@@ -84,6 +90,6 @@ public class AppProperties {
         private Duration simulationPollInterval = Duration.ofSeconds(1);
         /** Thời gian giữ lịch sử trò chuyện (TTL index, xem MongoIndexInitializer). */
         private Duration retention = Duration.ofDays(7);
-        private Advice advice = new Advice();
+        private Agent agent = new Agent();
     }
 }

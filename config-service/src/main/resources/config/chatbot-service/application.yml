@@ -60,6 +60,10 @@ app:
     reasoning-effort: ${LLM_REASONING_EFFORT:none}
     cooldown: 30s
     max-answer-chars: 900
+    agent-model: ${LLM_AGENT_MODEL:openai/gpt-oss-120b}
+    agent-reasoning-effort: ${LLM_AGENT_REASONING_EFFORT:low}
+    agent-temperature: 0.2
+    agent-max-tokens: 700
   services:
     service1-base-url: ${SERVICE1_URL:http://SERVICE1}
     service2-base-url: ${SERVICE2_URL:http://SERVICE2}
@@ -73,13 +77,10 @@ app:
     simulation-poll-interval: 1s
     # Lịch sử trò chuyện được giữ 1 tuần (tin nhắn: từ lúc gửi; hội thoại: từ tin nhắn cuối).
     retention: ${CHAT_RETENTION:7d}
-    # Ngưỡng cho lời khuyên trong câu trả lời thời tiết (°C, % xác suất mưa, chỉ số UV, gió m/s).
-    advice:
-      cold-temp: 18
-      cool-temp: 22
-      warm-temp: 30
-      hot-temp: 35
-      rain-possible-percent: 30
-      rain-likely-percent: 50
-      high-uv: 6
-      strong-wind: 8
+    # Chế độ agent: LLM tự chọn công cụ theo câu hỏi. prompt-file trống = dùng prompts/agent-system.md trong jar.
+    agent:
+      enabled: ${CHAT_AGENT_ENABLED:true}
+      max-steps: 4
+      writer-enabled: ${CHAT_AGENT_WRITER_ENABLED:true}
+      history-messages: 8
+      prompt-file: ${CHAT_AGENT_PROMPT_FILE:}

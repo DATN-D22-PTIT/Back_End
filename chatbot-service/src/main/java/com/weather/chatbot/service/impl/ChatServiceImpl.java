@@ -3,6 +3,9 @@ package com.weather.chatbot.service.impl;
 import com.weather.chatbot.client.OllamaClient;
 import com.weather.chatbot.client.WeatherPlatformClient;
 import com.weather.chatbot.component.AnswerWriter;
+import com.weather.chatbot.component.ChatAgent;
+import com.weather.chatbot.component.PlaceResolver;
+import com.weather.chatbot.component.SimulationProposer;
 import com.weather.chatbot.component.FactSheetBuilder;
 import com.weather.chatbot.component.IntentFallbackParser;
 import com.weather.chatbot.component.ProvinceGazetteer;
@@ -37,6 +40,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Triển khai {@link ChatService}. Mọi số liệu đều lấy trực tiếp từ service1 / service2 / simulation-service;
@@ -47,8 +51,6 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class ChatServiceImpl implements ChatService {
 
-    private static final String ACTION_RUN_SIMULATION = "RUN_SIMULATION";
-    private static final int DEFAULT_SIMULATION_HOURS = 24;
     private static final int DEFAULT_FORECAST_HOURS = 48;
     private static final int DEFAULT_FORECAST_DAYS = 7;
     private static final String REJECTED_HOURS = "rejectedHours";
@@ -68,7 +70,9 @@ public class ChatServiceImpl implements ChatService {
     private final WeatherReplyBuilder weatherReply;
     private final AnswerWriter answerWriter;
     private final FactSheetBuilder factSheets;
-    private final ProvinceGazetteer gazetteer;
+    private final PlaceResolver placeResolver;
+    private final SimulationProposer proposer;
+    private final ChatAgent chatAgent;
     private final AppProperties props;
 
     @Override
@@ -125,10 +129,29 @@ public class ChatServiceImpl implements ChatService {
                 .createdAt(userTs)
                 .build());
 
-        QueryUnderstanding.ParsedQuery parsed = understanding.understand(rawMessage, contextOf(conversation));
-        ProvinceGazetteer.Place said = resolvePlace(parsed, bearerToken);
-        AssistantBuildResult built = buildAssistantReply(user, bearerToken, parsed, said, conversation, rawMessage, locale);
-        remember(conversation, parsed, said);
+        // Agent: LLM tự chọn công cụ. Không dùng được (chưa có khóa, hết hạn mức, lỗi, số liệu sai) thì lùi về luồng luật.
+        List<ChatMessage> history = messageRepository.findByConversationIdOrderByCreatedAtAsc(conversationId).stream()
+                .filter(m -> !m.getId().equals(userMessage.getId())).toList();
+        Optional<ChatAgent.Result> agent = chatAgent.run(user, bearerToken, history, rawMessage, locale);
+        String intent;
+        AssistantBuildResult built;
+        if (agent.isPresent()) {
+            intent = agent.get().intent();
+            Map<String, Object> metadata = new LinkedHashMap<>();
+            metadata.put("understoodBy", "AGENT");
+            metadata.put("writtenBy", "LLM");
+            metadata.put("tools", agent.get().tools());
+            built = new AssistantBuildResult(agent.get().content(), metadata, agent.get().action());
+            if (!IntentTypes.GENERAL_HELP.equals(intent)) {
+                conversation.setLastIntent(intent);
+            }
+        } else {
+            QueryUnderstanding.ParsedQuery parsed = understanding.understand(rawMessage, contextOf(conversation));
+            ProvinceGazetteer.Place said = resolvePlace(parsed, bearerToken);
+            built = buildAssistantReply(user, bearerToken, parsed, said, conversation, rawMessage, locale);
+            remember(conversation, parsed, said);
+            intent = parsed.intent();
+        }
         // Thời lượng vừa bị từ chối, hoặc kịch bản đã được đề xuất xong, thì không nhớ cho lượt sau
         // (chỉ kế thừa thông số khi chatbot vừa hỏi lại thông số còn thiếu).
         if (built.metadata().containsKey(REJECTED_HOURS) || built.pendingAction() != null) {
@@ -140,7 +163,7 @@ public class ChatServiceImpl implements ChatService {
                 .conversationId(conversationId)
                 .role(ChatRoles.ASSISTANT)
                 .content(built.content())
-                .intent(parsed.intent())
+                .intent(intent)
                 .metadata(built.metadata())
                 .pendingAction(built.pendingAction())
                 .createdAt(Instant.now())
@@ -300,20 +323,7 @@ public class ChatServiceImpl implements ChatService {
         if (parsed.place() != null || parsed.placeText() == null) {
             return parsed.place();
         }
-        // Chỉ nhận kết quả trùng đúng tên (không đoán địa điểm gần giống); tỉnh được ưu tiên.
-        String wanted = TextUtils.words(parsed.placeText());
-        return platformClient.searchLocations(parsed.placeText(), bearerToken).stream()
-                .filter(f -> TextUtils.words(stringVal(f.get("name"), ""))
-                        .replaceFirst("^(tinh|thanh pho|phuong|xa|dac khu) ", "").equals(wanted))
-                .min((x, y) -> Boolean.compare(!"PROVINCE".equals(x.get("level")), !"PROVINCE".equals(y.get("level"))))
-                .map(f -> {
-                    String code = stringVal(f.get("locationId"), null);
-                    String province = "PROVINCE".equals(f.get("level")) ? code : stringVal(f.get("parentId"), null);
-                    return new ProvinceGazetteer.Place(code, province,
-                            stringVal(f.get("fullName"), stringVal(f.get("name"), parsed.placeText())));
-                })
-                .filter(place -> place.code() != null)
-                .orElse(null);
+        return placeResolver.resolve(parsed.placeText(), bearerToken).orElse(null);
     }
 
     private AssistantBuildResult buildAssistantReply(JwtUserPrincipal user,
@@ -331,6 +341,8 @@ public class ChatServiceImpl implements ChatService {
         return switch (parsed.intent()) {
             case IntentTypes.WEATHER_FORECAST_HOURLY, IntentTypes.WEATHER_FORECAST_DAILY, IntentTypes.WEATHER_CURRENT ->
                     place == null ? askPlace(parsed, locale) : handleWeather(parsed, place, message, bearerToken, locale);
+            case IntentTypes.WEATHER_COMPARE_YESTERDAY ->
+                    place == null ? askPlace(parsed, locale) : handleCompareYesterday(parsed, place, message, bearerToken, locale);
             case IntentTypes.AIR_QUALITY ->
                     place == null ? askPlace(parsed, locale) : handleAirQuality(parsed, place, message, bearerToken, locale);
             case IntentTypes.ADVISORIES, IntentTypes.STORMS, IntentTypes.FLOODS ->
@@ -379,7 +391,6 @@ public class ChatServiceImpl implements ChatService {
                                                String bearerToken,
                                                String locale) {
         IntentFallbackParser.TimeScope scope = parsed.timeScope();
-        WeatherReplyBuilder.Topic topic = weatherReply.topicOf(message);
         boolean today = scope == null || scope == IntentFallbackParser.TimeScope.TODAY;
         boolean multiDay = scope == IntentFallbackParser.TimeScope.MULTI_DAY;
         List<Map<String, Object>> days = composer.list(
@@ -398,15 +409,15 @@ public class ChatServiceImpl implements ChatService {
         Map<String, Object> facts;
         String dayKey = offset == 1 ? "chat.reply.tomorrow" : "chat.reply.dayAfter";
         if (multiDay) {
-            text = weatherReply.week(place.name(), topic, shown, warnings, locale);
+            text = weatherReply.week(place.name(), shown, warnings, locale);
             facts = weatherReply.weekFacts(place.name(), shown, warnings);
         } else if (today) {
             Map<String, Object> now = hours.stream()
                     .filter(i -> Boolean.TRUE.equals(i.get("isCurrent"))).findFirst().orElse(hours.get(0));
-            text = weatherReply.today(place.name(), topic, now, day, hours, warnings, locale);
+            text = weatherReply.today(place.name(), now, day, hours, warnings, locale);
             facts = weatherReply.todayFacts(place.name(), now, day, hours, warnings);
         } else {
-            text = weatherReply.day(place.name(), dayKey, topic, day, hours, warnings, locale);
+            text = weatherReply.day(place.name(), dayKey, day, hours, warnings, locale);
             facts = weatherReply.dayFacts(place.name(), composer.text(dayKey, "vi"), day, hours, warnings);
         }
         return answer(message, facts, polishWithOllama(text, locale), parsed, place, locale, null);
@@ -426,6 +437,19 @@ public class ChatServiceImpl implements ChatService {
                             && to.substring(0, 10).compareTo(dates.get(0)) >= 0);
                 })
                 .toList();
+    }
+
+    private AssistantBuildResult handleCompareYesterday(QueryUnderstanding.ParsedQuery parsed,
+                                                        ProvinceGazetteer.Place place,
+                                                        String message,
+                                                        String bearerToken,
+                                                        String locale) {
+        Map<String, Object> data = platformClient.getCompareYesterday(place.code(), bearerToken);
+        if (!Boolean.TRUE.equals(data.get("available"))) {
+            return reply(composer.text("chat.reply.compare.none", locale, place.name()), parsed, place);
+        }
+        return answer(message, factSheets.compareYesterday(place.name(), data),
+                factSheets.compareYesterdayText(place.name(), data), parsed, place, locale, null);
     }
 
     private AssistantBuildResult handleAirQuality(QueryUnderstanding.ParsedQuery parsed,
@@ -474,51 +498,21 @@ public class ChatServiceImpl implements ChatService {
                                                           ProvinceGazetteer.Place place,
                                                           String bearerToken,
                                                           String locale) {
-        if (!canRunSimulation(user)) {
-            return reply(composer.text("chat.reply.sim.forbidden", locale), parsed, null);
-        }
-        Map<String, Double> adjustments = parsed.adjustments();
-        if (adjustments.isEmpty()) {
-            return reply(composer.text("chat.reply.sim.askParams", locale), parsed, place);
-        }
-        if (place == null || place.provinceCode() == null) {
+        SimulationProposer.Proposal proposal = proposer.propose(user, place, parsed.adjustments(), parsed.hours(),
+                bearerToken, locale);
+        if (proposal.needsPlace()) {
             return askPlace(parsed, locale);
         }
-        for (Map<String, Object> param : platformClient.getSimulationParams(bearerToken)) {
-            Double value = adjustments.get(String.valueOf(param.get("key")));
-            if (value != null && param.get("min") instanceof Number min && param.get("max") instanceof Number max
-                    && (value < min.doubleValue() || value > max.doubleValue())) {
-                return reply(composer.text("chat.reply.sim.outOfRange", locale, param.get("key"), min, max,
-                        param.get("unit")), parsed, place);
+        if (proposal.action() == null) {
+            AssistantBuildResult rejected = reply(proposal.message(), parsed, place);
+            if (proposal.rejectedHours() != null) {
+                rejected.metadata().put(REJECTED_HOURS, proposal.rejectedHours());
             }
-        }
-        int hours = parsed.hours() == null ? DEFAULT_SIMULATION_HOURS : parsed.hours();
-        Object maxHours = platformClient.getSimulationLimits(bearerToken).get("maxHours");
-        if (hours < 1 || (maxHours instanceof Number max && hours > max.intValue())) {
-            AssistantBuildResult rejected = reply(composer.text("chat.reply.sim.tooLong", locale, maxHours), parsed, place);
-            rejected.metadata().put(REJECTED_HOURS, hours);
             return rejected;
         }
-
-        // Mô phỏng chạy theo tỉnh; địa điểm cấp xã dùng tỉnh chứa nó.
-        String regionName = place.code().equals(place.provinceCode())
-                ? place.name()
-                : gazetteer.find(place.name()).filter(p -> p.code().equals(place.provinceCode()))
-                        .map(ProvinceGazetteer.Place::name).orElse(place.name());
-        PendingSimulationAction action = PendingSimulationAction.builder()
-                .actionType(ACTION_RUN_SIMULATION)
-                .status(ChatRoles.ACTION_PENDING)
-                .scenarioName(composer.text("chat.reply.sim.scenarioName", locale, regionName, hours))
-                .targetType("PROVINCE")
-                .regionCode(place.provinceCode())
-                .regionName(regionName)
-                .horizonHours(hours)
-                .modifications(new LinkedHashMap<>(adjustments))
-                .build();
-        String summary = composer.text("chat.reply.sim.summary", locale, regionName, place.provinceCode(), hours,
-                adjustments);
-        return new AssistantBuildResult(summary,
-                Map.of("regionCode", place.provinceCode(), "understoodBy", parsed.understoodBy()), action);
+        return new AssistantBuildResult(proposal.message(),
+                Map.of("regionCode", proposal.action().getRegionCode(), "understoodBy", parsed.understoodBy()),
+                proposal.action());
     }
 
     private AssistantBuildResult handleSimulationExplain(QueryUnderstanding.ParsedQuery parsed,

@@ -57,6 +57,22 @@ class AnswerWriterTest {
     }
 
     @Test
+    void bo_cau_co_nhan_xet_hoac_loi_khuyen_chu_quan() {
+        assertThat(AnswerWriter.opinionated("Với mức nhiệt này, bạn không cần mặc áo ấm.")).isTrue();
+        assertThat(AnswerWriter.opinionated("Trời khá nóng và oi bức.")).isTrue();
+        assertThat(AnswerWriter.opinionated("Bạn nên mang ô.")).isTrue();
+        assertThat(AnswerWriter.opinionated("Nhiệt độ cao nhất 28,9°C, chưa đạt tiêu chí nắng nóng.")).isFalse();
+        assertThat(AnswerWriter.opinionated("Chỉ số UV 5, WHO cho rằng cần có biện pháp bảo vệ.")).isFalse();
+        assertThat(ask("Hà Nội đang 23,6 độ, bạn nên mặc áo ấm.").byLlm()).isFalse();
+    }
+
+    @Test
+    void khang_dinh_khong_co_du_lieu_chi_duoc_nhan_khi_da_tra_cong_cu() {
+        assertThat(AnswerWriter.claimsNoData("Hệ thống chưa có dữ liệu UV cho Hà Nội.")).isTrue();
+        assertThat(AnswerWriter.claimsNoData("Chỉ số UV cao nhất là 5.")).isFalse();
+    }
+
+    @Test
     void khong_goi_llm_khi_chua_san_sang() {
         when(llm.available()).thenReturn(false);
         AnswerWriter.Written written = writer.write("Hà Nội bao nhiêu độ?", FACTS, FALLBACK, "vi", null);

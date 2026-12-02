@@ -54,6 +54,9 @@ public class IntentFallbackParser {
                 || !extractAdjustments(message).isEmpty()) {
             return Optional.of(IntentTypes.SIMULATION_PROPOSE);
         }
+        if (n.contains(" hom qua ") && containsAny(n, " so voi ", " khac ", " hon ", " kem ", " thay doi ", " chenh ")) {
+            return Optional.of(IntentTypes.WEATHER_COMPARE_YESTERDAY);
+        }
         // "dự báo", "bao nhiêu", "cảnh báo" bỏ dấu đều thành "bao": gõ có dấu thì so đúng chữ "bão".
         String stripped = n.replaceAll(" (du bao|canh bao|thong bao|bao nhieu|bao gio|bao lau|bao xa)(?= )", " ");
         if (accented.contains(" bão ") || containsAny(n, " ap thap ", " con bao ", " sieu bao ", " storm ", " typhoon ")
@@ -77,6 +80,12 @@ public class IntentFallbackParser {
                 || containsAny(accented, " trời ", " mưa ", " nắng ", " nóng ", " lạnh ", " rét ", " gió ")
                 || (!typedWithMarks && containsAny(n, " troi ", " mua ", " nang ", " nong ", " lanh "));
         return weatherWords ? Optional.of(IntentTypes.WEATHER_FORECAST_HOURLY) : Optional.empty();
+    }
+
+    /** Câu hỏi về mức thay đổi / chênh lệch ("gió và độ ẩm thay đổi như nào", "kết quả ra sao"). */
+    public boolean asksAboutChange(String message) {
+        return containsAny(" " + TextUtils.words(message) + " ", " thay doi ", " chenh ", " khac ", " so voi ",
+                " ket qua ", " anh huong ", " tang bao nhieu ", " giam bao nhieu ");
     }
 
     /** Chào hỏi, cảm ơn, hỏi chatbot làm được gì: đáp bằng phần giới thiệu. Câu khác ngoài phạm vi thì từ chối. */
@@ -276,8 +285,6 @@ public class IntentFallbackParser {
             sb.append("Giải thích kết quả mô phỏng \"").append(scenarioName).append("\" tại ").append(regionName).append(":\n");
         }
 
-        double maxAbsTempDelta = 0;
-        double maxAbsRainDelta = 0;
         for (int idx : checkpoints) {
             Map<String, Object> h = hours.get(idx);
             Map<String, Object> base = asMap(h.get("baseline"));
@@ -287,8 +294,6 @@ public class IntentFallbackParser {
             double humDelta = delta(pred.get("humidity"), base.get("humidity"));
             double rainDelta = delta(pred.get("precipitation"), base.get("precipitation"));
             double windDelta = delta(pred.get("windSpeed"), base.get("windSpeed"));
-            maxAbsTempDelta = Math.max(maxAbsTempDelta, Math.abs(tempDelta));
-            maxAbsRainDelta = Math.max(maxAbsRainDelta, Math.abs(rainDelta));
 
             sb.append(String.format(Locale.US,
                     "- +%dh: nhiệt độ %+.2f°C (gốc %.1f → mô phỏng %.1f°C), độ ẩm %+.1f%%, mưa %+.2f mm/h, gió %+.2f m/s%n",
@@ -301,15 +306,6 @@ public class IntentFallbackParser {
                     windDelta));
         }
 
-        sb.append(isEn
-                ? "\nPhysical mechanism: Initial perturbations propagate spatially through atmospheric advection and gradually attenuate toward the synoptic background as energy disperses."
-                : "\nCơ chế vật lý: Nhiễu điều chỉnh ban đầu lan truyền ra xung quanh theo trường gió và đối lưu khí quyển (nhiệt độ tăng thường làm độ ẩm tương đối giảm theo quan hệ Clausius-Clapeyron nếu hơi nước giữ nguyên), đồng thời suy giảm dần về trạng thái nền khi năng lượng phân tán.");
-
-        if (maxAbsTempDelta < 0.05 && maxAbsRainDelta < 0.05) {
-            sb.append(isEn
-                    ? " Note: perturbations in this region are very small (<0.05)."
-                    : " Lưu ý: biên độ thay đổi tại khu vực này rất nhỏ (< 0.05).");
-        }
         return sb.toString();
     }
 

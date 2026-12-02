@@ -13,6 +13,7 @@ import org.bson.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -39,6 +40,10 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -166,12 +171,15 @@ class ChatApiTest {
                 .thenReturn(Optional.of("{\"intent\":\"WEATHER\",\"location\":\"Hà Nội\"}"));
 
         send(userToken, createConversation(userToken), "mai tôi đi làm ở Hà Nội có cần mặc áo ấm không")
-                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("áo khoác mỏng là đủ")))
                 .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("Nhiều mây")))
-                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("Giờ dễ mưa: 14–15h")))
+                // Chỉ liệt kê giờ có lượng mưa dự báo lớn hơn 0 mm (15h), không tự đặt ngưỡng xác suất.
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("trên 0 mm: 15h")))
                 .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("Gió bắc 1.3 m/s")))
-                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("UV cao nhất 7 (cao)")))
-                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("mang theo ô cho chắc")))
+                // UV 7: mức High của WHO; không có nhận xét hay lời khuyên chủ quan (áo ấm, mang ô, nóng, lạnh...).
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("UV cao nhất 7 (mức High theo WHO)")))
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(not(containsString("áo khoác"))))
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(not(containsString("mang theo ô"))))
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(not(containsString("Gợi ý"))))
                 .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("⚠ Mưa lớn")))
                 .andExpect(jsonPath("$.data.assistantMessage.content").value(not(containsString("Đã hết hạn"))))
                 .andExpect(jsonPath("$.data.assistantMessage.content").value(not(containsString("--"))));
@@ -235,7 +243,7 @@ class ChatApiTest {
         send(userToken, conv, "Tình hình lũ ở Kiên Giang")
                 .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("Trạm Châu Đốc")));
         send(userToken, conv, "AQI Hà Nội")
-                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("87 (Trung bình)")));
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("US AQI")));
     }
 
     @Test
@@ -353,12 +361,12 @@ class ChatApiTest {
                 Map.of("temperature", 23.6, "humidity", 64, "isCurrent", true))));
         when(llmClient.available()).thenReturn(true);
         when(llmClient.complete(anyString(), anyString()))
-                .thenReturn(Optional.of("Hà Nội đang 23,6 độ thôi, khá dễ chịu."))
+                .thenReturn(Optional.of("Hà Nội đang 23,6 độ thôi."))
                 .thenReturn(Optional.of("Hà Nội đang 40 độ."));
         String conv = createConversation(userToken);
 
         send(userToken, conv, "Hà Nội bây giờ bao nhiêu độ?")
-                .andExpect(jsonPath("$.data.assistantMessage.content").value("Hà Nội đang 23,6 độ thôi, khá dễ chịu."))
+                .andExpect(jsonPath("$.data.assistantMessage.content").value("Hà Nội đang 23,6 độ thôi."))
                 .andExpect(jsonPath("$.data.assistantMessage.metadata.writtenBy").value("LLM"));
         // Số liệu sai: bỏ câu của LLM, dùng câu mẫu có số thật.
         send(userToken, conv, "Hà Nội bây giờ bao nhiêu độ?")
@@ -436,6 +444,175 @@ class ChatApiTest {
     void chao_hoi_duoc_dap_bang_phan_gioi_thieu_khong_bi_tu_choi() throws Exception {
         send(userToken, createConversation(userToken), "Chào bạn")
                 .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("Mình hỗ trợ")));
+    }
+
+    @Test
+    void hoi_ve_thay_doi_sau_mo_phong_la_hoi_ket_qua_mo_phong() throws Exception {
+        when(platformClient.getSimulationParams(anyString())).thenReturn(List.of(
+                Map.of("key", "temperature", "min", -10.0, "max", 10.0, "unit", "°C")));
+        when(platformClient.getSimulationLimits(anyString())).thenReturn(Map.of("maxHours", 72));
+        when(platformClient.listRecentSessions(anyInt(), anyString())).thenReturn(List.of(
+                Map.of("id", "sess-1", "status", "COMPLETED", "regionCodes", List.of("01"))));
+        when(platformClient.getSessionRegionResults(eq("sess-1"), eq("01"), anyString())).thenReturn(Map.of(
+                "regionCode", "01", "regionName", "Hà Nội", "hours", List.of(Map.of(
+                        "baseline", Map.of("temp", 20.0, "humidity", 80.0, "precipitation", 0.0, "windSpeed", 1.0),
+                        "predicted", Map.of("temp", 25.0, "humidity", 70.0, "precipitation", 0.0, "windSpeed", 1.2)))));
+        String conv = createConversation(researcherToken);
+
+        send(researcherToken, conv, "Mô phỏng Hà Nội nhiệt độ tăng 5 độ trong 24 giờ")
+                .andExpect(jsonPath("$.data.assistantMessage.pendingAction.status").value("PENDING"));
+        // Không nói nơi, không nói ngày, hỏi về mức thay đổi: phải đọc kết quả mô phỏng, không trả dự báo thời tiết.
+        send(researcherToken, conv, "gió và độ ẩm thay đổi như nào")
+                .andExpect(jsonPath("$.data.assistantMessage.intent").value("SIMULATION_EXPLAIN"))
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("Hà Nội")));
+    }
+
+    @Test
+    void so_voi_hom_qua_dung_so_lieu_so_sanh_cua_service2() throws Exception {
+        when(platformClient.getCompareYesterday(eq("01"), anyString())).thenReturn(Map.of(
+                "available", true, "yesterdayDate", "2026-11-29", "todayDate", "2026-11-30",
+                "metrics", List.of(Map.of("metric", "TEMP_AVG", "yesterday", 21.0, "today", 23.5, "delta", 2.5, "trend", "UP"))));
+
+        send(userToken, createConversation(userToken), "hôm nay hà nội so với hôm qua nhiệt độ như nào")
+                .andExpect(jsonPath("$.data.assistantMessage.intent").value("WEATHER_COMPARE_YESTERDAY"))
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("21.0")))
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("23.5")));
+    }
+
+    // ---------- chế độ agent (LLM tự chọn công cụ); LLM được giả lập, số liệu lấy từ platformClient giả lập ----------
+
+    private static LlmClient.Turn toolCall(String name, String arguments) {
+        return new LlmClient.Turn("", List.of(new LlmClient.ToolCall("call-1", name, arguments)));
+    }
+
+    private static LlmClient.Turn say(String text) {
+        return new LlmClient.Turn(text, List.of());
+    }
+
+    @Test
+    void agent_goi_cong_cu_lay_so_lieu_that_roi_viet_cau_tra_loi() throws Exception {
+        when(platformClient.getHourlyForecast(eq("01"), anyInt(), anyString())).thenReturn(Map.of("items", List.of(
+                Map.of("temperature", 23.6, "humidity", 64, "isCurrent", true))));
+        when(llmClient.available()).thenReturn(true);
+        when(llmClient.chat(anyList(), anyList())).thenReturn(
+                Optional.of(toolCall("get_weather", "{\"place\":\"Hà Nội\",\"when\":\"today\"}")),
+                Optional.of(say("Hà Nội đang 23,6 độ, độ ẩm 64%.")));
+
+        send(userToken, createConversation(userToken), "hà nội bây giờ bao nhiêu độ")
+                .andExpect(jsonPath("$.data.assistantMessage.content").value("Hà Nội đang 23,6 độ, độ ẩm 64%."))
+                .andExpect(jsonPath("$.data.assistantMessage.intent").value("WEATHER_FORECAST_HOURLY"))
+                .andExpect(jsonPath("$.data.assistantMessage.metadata.understoodBy").value("AGENT"))
+                .andExpect(jsonPath("$.data.assistantMessage.metadata.tools[0]").value("get_weather"));
+    }
+
+    @Test
+    void agent_chon_cong_cu_con_model_viet_van_viet_cau_tra_loi_tu_so_lieu() throws Exception {
+        when(platformClient.getHourlyForecast(eq("01"), anyInt(), anyString())).thenReturn(Map.of("items", List.of(
+                Map.of("temperature", 23.6, "humidity", 64, "isCurrent", true))));
+        when(llmClient.available()).thenReturn(true);
+        when(llmClient.chat(anyList(), anyList())).thenReturn(
+                Optional.of(toolCall("get_weather", "{\"place\":\"Hà Nội\",\"when\":\"today\"}")));
+        // Model viết văn chỉ nhận số liệu của công cụ; model điều phối không phải gọi lần hai.
+        when(llmClient.complete(anyString(), contains("23.6"))).thenReturn(Optional.of("Hà Nội đang 23,6 độ nhé."));
+
+        send(userToken, createConversation(userToken), "hà nội bây giờ bao nhiêu độ")
+                .andExpect(jsonPath("$.data.assistantMessage.content").value("Hà Nội đang 23,6 độ nhé."))
+                .andExpect(jsonPath("$.data.assistantMessage.metadata.understoodBy").value("AGENT"));
+        verify(llmClient, times(1)).chat(anyList(), anyList());
+    }
+
+    @Test
+    void agent_tra_loi_co_so_khong_den_tu_cong_cu_thi_bi_bo_va_lui_ve_luong_cu() throws Exception {
+        when(platformClient.getHourlyForecast(eq("01"), anyInt(), anyString())).thenReturn(Map.of("items", List.of(
+                Map.of("temperature", 23.6, "humidity", 64, "isCurrent", true))));
+        when(llmClient.available()).thenReturn(true);
+        // Model tự bịa 41 độ, không gọi công cụ nào: phải bị loại, chatbot dùng luồng luật + số liệu thật.
+        when(llmClient.chat(anyList(), anyList())).thenReturn(Optional.of(say("Hà Nội đang 41 độ.")));
+
+        send(userToken, createConversation(userToken), "Thời tiết Hà Nội hôm nay thế nào?")
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("23.6")))
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(not(containsString("41"))))
+                .andExpect(jsonPath("$.data.assistantMessage.metadata.understoodBy").value(not("AGENT")));
+    }
+
+    @Test
+    void agent_de_xuat_mo_phong_chi_tao_the_cho_nguoi_dung_xac_nhan() throws Exception {
+        when(platformClient.getSimulationParams(anyString())).thenReturn(List.of(
+                Map.of("key", "precipitation", "min", -100.0, "max", 200.0, "unit", "%")));
+        when(platformClient.getSimulationLimits(anyString())).thenReturn(Map.of("maxHours", 72));
+        when(llmClient.available()).thenReturn(true);
+        when(llmClient.chat(anyList(), anyList())).thenReturn(
+                Optional.of(toolCall("propose_simulation", "{\"place\":\"Đà Nẵng\",\"precipitation\":100,\"hours\":48}")),
+                Optional.of(say("Mình đã chuẩn bị kịch bản, bạn bấm xác nhận để chạy nhé.")));
+
+        send(researcherToken, createConversation(researcherToken), "mô phỏng đà nẵng mưa gấp đôi trong 2 ngày")
+                .andExpect(jsonPath("$.data.assistantMessage.pendingAction.status").value("PENDING"))
+                .andExpect(jsonPath("$.data.assistantMessage.pendingAction.regionCode").value("48"))
+                .andExpect(jsonPath("$.data.assistantMessage.pendingAction.horizonHours").value(48))
+                .andExpect(jsonPath("$.data.assistantMessage.pendingAction.modifications.precipitation").value(100.0));
+    }
+
+    @Test
+    void agent_khong_cho_nguoi_dung_thuong_de_xuat_mo_phong() throws Exception {
+        when(llmClient.available()).thenReturn(true);
+        when(llmClient.chat(anyList(), anyList())).thenReturn(
+                Optional.of(toolCall("propose_simulation", "{\"place\":\"Hà Nội\",\"temperature\":2}")),
+                Optional.of(say("Tài khoản của bạn chưa được chạy mô phỏng nhé.")));
+
+        send(userToken, createConversation(userToken), "mô phỏng hà nội tăng 2 độ")
+                .andExpect(jsonPath("$.data.assistantMessage.pendingAction").isEmpty());
+    }
+
+    @Test
+    void agent_nhan_lich_su_hoi_thoai_de_hieu_cau_hoi_tiep() throws Exception {
+        when(platformClient.getHourlyForecast(eq("01"), anyInt(), anyString())).thenReturn(Map.of("items", List.of(
+                Map.of("temperature", 23.6, "isCurrent", true))));
+        when(platformClient.getDailyForecast(eq("01"), anyInt(), anyString())).thenReturn(Map.of("items", List.of(
+                Map.of("date", "2026-12-01", "tempMax", 25.0), Map.of("date", "2026-12-02", "tempMax", 27.5),
+                Map.of("date", "2026-12-03", "tempMax", 28.0))));
+        when(llmClient.available()).thenReturn(true);
+        when(llmClient.chat(anyList(), anyList())).thenReturn(
+                Optional.of(toolCall("get_weather", "{\"place\":\"Hà Nội\",\"when\":\"today\"}")),
+                Optional.of(say("Hà Nội hôm nay khoảng 23,6 độ.")),
+                Optional.of(toolCall("get_weather", "{\"place\":\"Hà Nội\",\"when\":\"day_after_tomorrow\"}")),
+                Optional.of(say("Ngày kia Hà Nội cao nhất khoảng 28 độ.")));
+        String conv = createConversation(userToken);
+
+        send(userToken, conv, "thời tiết hôm nay ở hà nội")
+                .andExpect(jsonPath("$.data.assistantMessage.content").value("Hà Nội hôm nay khoảng 23,6 độ."));
+        send(userToken, conv, "ngày kia thì sao")
+                .andExpect(jsonPath("$.data.assistantMessage.content").value("Ngày kia Hà Nội cao nhất khoảng 28 độ."));
+
+        // Lượt hai (lần gọi thứ ba) phải gửi kèm câu hỏi và câu trả lời của lượt một.
+        ArgumentCaptor<List<Map<String, Object>>> captor = ArgumentCaptor.forClass(List.class);
+        verify(llmClient, atLeastOnce()).chat(captor.capture(), anyList());
+        String sent = captor.getAllValues().get(2).toString();
+        assertThat(sent).contains("thời tiết hôm nay ở hà nội").contains("Hà Nội hôm nay khoảng 23,6 độ.");
+    }
+
+    @Test
+    void agent_loi_hoac_het_han_muc_thi_lui_ve_luong_cu() throws Exception {
+        when(platformClient.getHourlyForecast(eq("01"), anyInt(), anyString())).thenReturn(Map.of("items", List.of(
+                Map.of("temperature", 23.6, "isCurrent", true))));
+        when(llmClient.available()).thenReturn(true);
+        when(llmClient.chat(anyList(), anyList())).thenReturn(Optional.empty());
+
+        send(userToken, createConversation(userToken), "Thời tiết Hà Nội hôm nay thế nào?")
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("23.6")));
+    }
+
+    @Test
+    void chi_neu_phan_loai_co_nguon_nang_nong_ret_hai_mua_to() throws Exception {
+        when(platformClient.getDailyForecast(eq("01"), anyInt(), anyString())).thenReturn(Map.of("items", List.of(
+                Map.of("date", "2026-12-01"), Map.of("date", "2026-12-02"),
+                Map.of("date", "2026-12-03", "tempMin", 27.0, "tempMax", 36.2, "tempMean", 31.0, "precipitationSum", 120.0))));
+        when(ollamaClient.chatJson(anyString(), anyList(), anyString(), anyMap()))
+                .thenReturn(Optional.of("{\"intent\":\"WEATHER\",\"location\":\"Hà Nội\"}"));
+
+        send(userToken, createConversation(userToken), "ngày kia Hà Nội thế nào")
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("nắng nóng theo Quyết định 18/2021/QĐ-TTg")))
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("mưa rất to")))
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(not(containsString("rét hại"))));
     }
 
     @Test

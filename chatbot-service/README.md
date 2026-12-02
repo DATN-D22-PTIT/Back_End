@@ -73,25 +73,44 @@ Chỉ tài khoản `RESEARCHER` / `ADMIN` được chạy mô phỏng.
 - Lịch sử giữ **7 ngày**: tin nhắn tính từ lúc gửi, hội thoại tính từ tin nhắn cuối. Đừng lưu cache lâu hơn.
 - Tiêu đề mặc định, nội dung sau khi xác nhận / hủy mô phỏng hiện chỉ có tiếng Việt.
 
-## Hai model, hai việc
+## Cách chatbot trả lời (agent)
 
-| Việc | Model | Ghi chú |
+Mỗi câu hỏi đi qua **agent**: LLM tự hiểu ý và chọn công cụ, thay vì code đoán ý bằng từ khóa.
+
+1. `gpt-oss-120b` (Groq) nhận câu hỏi, vài lượt hội thoại gần nhất và danh sách công cụ, rồi chọn công cụ + tham số. Có thể gọi
+   nhiều công cụ trong một lượt. Thiếu thông tin (vd. chưa có địa điểm) thì hỏi lại; ngoài phạm vi thì từ chối.
+2. Code chạy công cụ bằng **token của chính người dùng** (giữ phân quyền): `get_weather`, `compare_yesterday`,
+   `get_air_quality`, `get_hazards` (cảnh báo / bão / lũ), `propose_simulation`, `explain_simulation`. Kết quả là số liệu thật.
+3. `qwen3.8-27b` (Groq) viết câu trả lời từ số liệu đó (không có số liệu thì chỉ trả lời / hỏi lại).
+4. **Kiểm tra:** mọi con số trong câu trả lời phải có trong số liệu công cụ, câu hỏi hoặc hội thoại; sai thì bỏ.
+5. Mô phỏng chỉ **tạo thẻ chờ xác nhận**; người dùng bấm mới chạy. Kiểm tra khoảng giá trị, giới hạn giờ và quyền (RESEARCHER /
+   ADMIN) vẫn do code làm (`SimulationProposer`).
+
+**Dự phòng:** chưa có khóa, tắt `CHAT_AGENT_ENABLED`, hết hạn mức (HTTP 429), lỗi, hoặc câu trả lời bị loại thì chatbot lùi về
+luồng luật (từ khóa + Ollama `qwen2.5:3b` + câu mẫu của code), nên không bao giờ chết hẳn. `metadata.understoodBy` = `AGENT` khi
+agent trả lời, `metadata.tools` là danh sách công cụ đã gọi.
+
+**Chỉnh hành vi bằng chữ, không sửa code:** toàn bộ luật nằm trong [`prompts/agent-system.md`](src/main/resources/prompts/agent-system.md)
+(giọng văn, phạm vi, khi nào hỏi lại). Đặt `CHAT_AGENT_PROMPT_FILE` trỏ tới một bản sao để sửa mà không cần build (đọc lại mỗi
+lượt). Giọng văn của bước viết ở `constant/AnswerPrompt.java`. Thêm khả năng mới = thêm một công cụ trong `AgentTools` và một
+nhánh trong `AgentToolExecutor`.
+
+**Hạn mức Groq (gói miễn phí, đo qua header):** 1.000 lượt gọi / ngày, 8.000 token / phút. Mỗi câu hỏi có công cụ tốn khoảng
+2 lượt gọi, ~2.500 token, nên khoảng 3 câu / phút và ~500 câu / ngày. Vượt thì tự dùng luồng dự phòng.
+
+## Đo chất lượng
+
+| Bộ câu | Đo gì | Lệnh |
 |---|---|---|
-| Hiểu câu hỏi (ý định, địa điểm) và **trích thông số mô phỏng** ("mưa gấp đôi", "lạnh đi 4 độ") | Ollama `qwen2.5:3b` (local) | Đầu ra JSON theo schema; mọi giá trị phải có căn cứ trong câu (số đó xuất hiện, hoặc "gấp đôi / một nửa" tương ứng), và người dùng còn thấy thẻ xác nhận trước khi chạy. Ollama tắt thì chỉ còn luật |
-| **Viết câu trả lời** (thời tiết, không khí, bão, lũ, cảnh báo, đọc kết quả mô phỏng) | LLM ngoài chuẩn OpenAI-compatible (mặc định Groq `qwen/qwen3.8-27b`) | Chỉ gửi câu hỏi và bảng số liệu, không gửi thông tin tài khoản. Số trong câu trả lời phải có trong bảng; sai / API lỗi / hết hạn mức thì dùng câu mẫu của code. `metadata.writtenBy` = `LLM` hoặc `TEMPLATE` |
+| `agent-cases.tsv` (dev, ~70 câu), `agent-holdout.tsv` (câu chưa dùng để chỉnh prompt) | Agent chọn đúng công cụ và tham số (gọi Groq thật, ~15 phút) | `mvn test -pl chatbot-service -am -Dtest=AgentEvalTest "-DargLine=-Dchatbot.eval=agent -Dchatbot.eval.cases=agent-holdout.tsv"` (cần `GROQ_API_KEY`) |
+| `understanding-cases.tsv` | Luồng dự phòng hiểu câu hỏi (luật + Ollama) | `mvn test -pl chatbot-service -am -Dtest=UnderstandingEvalTest "-DargLine=-Dchatbot.eval=ollama"` |
 
-Giọng văn và quy tắc ở `constant/AnswerPrompt.java`; bảng số liệu dựng ở `WeatherReplyBuilder` / `FactSheetBuilder`.
+Sửa prompt theo **nguyên tắc chung**, không thêm riêng từng câu; thấy sai thì thêm câu vào bộ holdout rồi đo lại.
 
-## Hiểu câu hỏi
+## Hiểu câu hỏi (luồng dự phòng)
 
 Từ khóa rõ ràng được xử lý bằng luật; câu khác hỏi Qwen2.5-3B qua Ollama (JSON theo schema). Con số và thông số mô phỏng do
 code tách, địa danh đối chiếu `administrative_boundaries` / service2. Thiếu thông tin thì hỏi lại. Ollama tắt thì chỉ còn luật.
-
-Đo độ đúng trên `src/test/resources/understanding-cases.tsv` (không chỉnh luật / lời dẫn theo tập `holdout`):
-
-```bash
-mvn clean test -pl chatbot-service -am "-DargLine=-Dfile.encoding=UTF-8 -Dchatbot.eval=ollama"
-```
 
 ## Chạy
 
@@ -109,4 +128,7 @@ java -Djava.net.preferIPv4Stack=true -jar chatbot-service/target/chatbot-service
 | `GROQ_API_KEY` hoặc `LLM_API_KEY` | (trống) | Khóa LLM ngoài. **Chỉ đặt bằng biến môi trường, không ghi vào file.** Trống thì chatbot dùng câu mẫu |
 | `LLM_BASE_URL` / `LLM_MODEL` | `https://api.groq.com/openai/v1` / `qwen/qwen3.8-27b` | Đổi nhà cung cấp chỉ cần đổi hai biến này |
 | `LLM_ENABLED` / `LLM_REASONING_EFFORT` | `true` / `none` | Công tắc; mức suy luận (để trống nếu nhà cung cấp không hỗ trợ) |
+| `LLM_AGENT_MODEL` / `LLM_AGENT_REASONING_EFFORT` | `openai/gpt-oss-120b` / `low` | Model chọn công cụ (cần gọi công cụ tốt) |
+| `CHAT_AGENT_ENABLED` / `CHAT_AGENT_WRITER_ENABLED` | `true` / `true` | Bật agent; để model `LLM_MODEL` viết văn |
+| `CHAT_AGENT_PROMPT_FILE` | (trống) | File prompt ngoài, sửa không cần build |
 | `CHAT_RETENTION` | `7d` | Thời gian giữ lịch sử trò chuyện |

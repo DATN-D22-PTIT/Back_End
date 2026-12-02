@@ -64,6 +64,13 @@
 10. **Windows**: Python in tiếng Việt ra console cần `PYTHONIOENCODING=utf-8`. Heredoc bash có dấu nháy dễ lỗi → viết script ra
     file rồi chạy.
 
+11. **KHÔNG BỊA (người dùng nhấn mạnh 2/12, đây là đồ án)**: mọi ngưỡng, nhãn phân loại, định nghĩa khoa học trong hệ thống phải
+    trích đúng một văn bản / tiêu chuẩn chính thức, ghi trong `docs/tieu-chuan-khi-tuong.md` (nguyên văn + URL + mức kiểm chứng).
+    Chưa có nguồn thì **không dùng**: không tự đặt ngưỡng "nóng / lạnh / oi / dễ chịu", không khuyên trang phục / mang ô, không
+    gán tên mức cho US AQI như VN_AQI. Chatbot chỉ nêu số liệu và phân loại có nguồn (`MeteoStandards`); LLM bị cấm nhận xét chủ
+    quan trong prompt. Không chắc thì nói "chưa xác minh", đừng viết con số từ trí nhớ. Kết quả đo (độ chính xác...) phải nêu rõ
+    đo trên bộ nào, bao nhiêu mẫu, ai gán nhãn.
+
 ## 2. Kiến trúc
 
 Spring Boot 3.2.4 / Spring Cloud (Java 17, chạy được trên JDK 22), MongoDB 8, Hazelcast, React 18 + Vite 5 + PrimeReact (FE),
@@ -117,7 +124,7 @@ Module dùng chung: `commons` (ApiResponse, AppException, i18n), `security-commo
 | M6 Tài khoản | ✅ | Hồ sơ, đổi mật khẩu, vai trò (admin), tùy chọn lưu theo tài khoản, thông báo, lịch sử hoạt động (của mình + toàn hệ thống cho admin) |
 | SSO Google | ✅ | Web: chuyển hướng OAuth2. Mobile: `POST /api/v1/auth/oauth2/google/token {idToken}` (authen-service/README.md) |
 
-Kiểm thử: backend **396 test** (gateway 12, authen 33, hazelcast 10, service1 192, service2 112, simulation 25, chatbot 20), pytest
+Kiểm thử: backend **410 test** (gateway 12, authen 33, hazelcast 10, service1 192, service2 112, simulation 25, chatbot 34), pytest
 ai-engine 36 + ai-training 19 (chạy `..\ai-engine\.venv\Scripts\python -m pytest` trong `ai-training/`), FE build OK (FE không
 có unit test). Commit mới nhất đã push (2026-11-11): BE `a9c9882`, FE `c26505a`.
 
@@ -187,11 +194,17 @@ gom code trùng.
   `mvn clean test -pl chatbot-service -am` thêm `-DargLine="-Dchatbot.eval=ollama"` để đo cùng model. 30/11: dev 47/47,
   holdout 42/45 (chỉ luật: 94% / 73%). Nên bổ sung câu thật của người dùng.
 - Lịch sử chat giữ **7 ngày** (người dùng chốt; `app.chat.retention` + TTL). API cho web / mobile: `chatbot-service/README.md`.
-- **LLM ngoài viết câu trả lời (30/11)**: Groq `qwen/qwen3.8-27b` qua `LlmClient` (OpenAI-compatible; khóa chỉ ở biến môi trường
-  `GROQ_API_KEY` / `LLM_API_KEY`). Số liệu do code dựng thành bảng (`WeatherReplyBuilder`, `FactSheetBuilder`), `AnswerWriter` kiểm
-  tra mọi con số rồi mới dùng; lỗi / hết hạn mức / sai số thì lùi về câu mẫu. Ollama chỉ còn hiểu câu hỏi + **trích thông số mô
-  phỏng** (có kiểm tra căn cứ). Gói miễn phí Groq: 1.000 lượt/ngày, 8.000 token/phút (đo qua header). Điểm yếu đã biết: "1 cộng
-  1 bằng mấy" bị hiểu thành mô phỏng; địa danh cấp xã gõ không dấu chưa nhận ra; chưa chạy thử xác nhận mô phỏng qua chat.
+- **Chatbot dạng agent (2/12) – ĐỪNG quay lại kiểu if/else theo từng câu hỏi** (người dùng đã phản đối cách vá từng trường hợp):
+  `ChatAgent` cho Groq `openai/gpt-oss-120b` tự chọn công cụ (`AgentTools`: thời tiết, so với hôm qua, không khí, cảnh báo / bão /
+  lũ, đề xuất mô phỏng, đọc kết quả mô phỏng), `AgentToolExecutor` chạy bằng token người dùng, `qwen/qwen3.8-27b` viết câu trả lời.
+  **Luật hành vi nằm trong `prompts/agent-system.md`** (sửa chữ, không sửa code; `CHAT_AGENT_PROMPT_FILE` để sửa không cần build).
+  Code chỉ giữ phần không được sai: `AnswerWriter.supported` loại câu có số không đến từ công cụ, `SimulationProposer` kiểm quyền /
+  khoảng giá trị / giới hạn giờ, mô phỏng chỉ tạo thẻ chờ bấm xác nhận. Lỗi / hết hạn mức / thiếu khóa → lùi về luồng luật cũ
+  (`QueryUnderstanding` + Ollama + câu mẫu). Khóa chỉ ở biến môi trường `GROQ_API_KEY` / `LLM_API_KEY`. Gói miễn phí Groq: 1.000
+  lượt/ngày, 8.000 token/phút (~3 câu/phút). Đo: `agent-cases.tsv` (dev) và `agent-holdout.tsv` (chưa dùng để chỉnh), xem README
+  chatbot. Lần đo đầu 2/12: dev 64/70 (91%), holdout 17/19; sau đó sửa prompt chung và lỗi `null` ở tham số tùy chọn (Groq từ chối
+  lệnh gọi nếu schema không cho phép null). Còn lại: chưa chạy thử xác nhận mô phỏng qua chat với model mới; nên bổ sung câu hỏi
+  thật vào bộ holdout.
 
 Phương án ban đầu (11/11):
 
