@@ -51,3 +51,7 @@ logs/
 # Script tạo database của dự án thì cần commit
 !database/**/*.sql
 *.sqlite
+
+# Fine-tune agent chatbot: dữ liệu sinh lại bằng python -m chatbot.prepare_data, model GGUF tải từ Colab
+ai-training/chatbot/data/*.jsonl
+ai-training/chatbot/*.gguf

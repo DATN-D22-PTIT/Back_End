@@ -1,0 +1,53 @@
+{
+  "source": "bo-cau-hoi-fine-tune-tro-ly-thoi-tiet-2000-mau.md",
+  "seed": 20261203,
+  "valFraction": 0.1,
+  "rows": 2000,
+  "test": 200,
+  "val": 100,
+  "train": 863,
+  "droppedSameFamilyAsTest": 837,
+  "families": 655,
+  "byGroup": {
+    "train": {
+      "thoi_tiet": 212,
+      "so_hom_qua": 35,
+      "khong_khi": 43,
+      "uv_gio": 33,
+      "canh_bao": 51,
+      "hoi_tiep": 64,
+      "thieu_thong_tin": 97,
+      "loi_khuyen": 84,
+      "ngoai_pham_vi": 81,
+      "ep_bia": 80,
+      "mo_phong": 83
+    },
+    "val": {
+      "thoi_tiet": 15,
+      "so_hom_qua": 6,
+      "khong_khi": 2,
+      "uv_gio": 8,
+      "canh_bao": 17,
+      "hoi_tiep": 4,
+      "thieu_thong_tin": 11,
+      "loi_khuyen": 5,
+      "ngoai_pham_vi": 9,
+      "ep_bia": 9,
+      "mo_phong": 14
+    },
+    "test": {
+      "thoi_tiet": 60,
+      "so_hom_qua": 16,
+      "khong_khi": 12,
+      "uv_gio": 12,
+      "canh_bao": 18,
+      "hoi_tiep": 18,
+      "thieu_thong_tin": 12,
+      "loi_khuyen": 14,
+      "ngoai_pham_vi": 10,
+      "ep_bia": 12,
+      "mo_phong": 16
+    }
+  },
+  "note": "Dữ liệu tổng hợp do AI sinh, nhãn dự kiến chưa có người độc lập duyệt."
+}
