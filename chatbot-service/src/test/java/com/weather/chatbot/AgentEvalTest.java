@@ -15,24 +15,48 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Đo bước chọn công cụ của agent trên agent-cases.tsv với LLM thật. Chỉ chạy khi có -Dchatbot.eval=agent và biến môi trường
- * GROQ_API_KEY (hoặc LLM_API_KEY). Chỉ gọi LLM một lượt cho mỗi câu (công cụ + tham số), không chạy công cụ. Do hạn mức token
- * của gói miễn phí nên chạy chậm (khoảng 15 phút); kết quả ghi thêm vào target/agent-eval.txt.
+ * Đo bước chọn công cụ của agent trên một bộ câu (-Dchatbot.eval.cases, mặc định agent-cases.tsv) với LLM thật. Chỉ chạy khi có
+ * -Dchatbot.eval=agent và biến môi trường GROQ_API_KEY (hoặc LLM_API_KEY). Mỗi câu gọi LLM một lượt (công cụ + tham số), không
+ * chạy công cụ.
+ * <p>Chạy được nhiều lần: kết quả từng câu ghi ngay vào eval-results/agent-eval-&lt;bộ câu&gt;.progress.tsv (ngoài target/ nên
+ * mvn clean không xóa); lần sau bỏ qua câu đã có kết quả OK / FAIL, chỉ đo câu còn thiếu. Câu không gọi được LLM (HTTP 429, mạng)
+ * ghi ERROR, không tính vào độ chính xác và được đo lại lần sau. Lỗi liên tiếp {@value #MAX_CONSECUTIVE_ERRORS} câu (thường do hết
+ * hạn mức ngày) thì dừng. -Dchatbot.eval.restart=true xóa tiến độ để đo lại từ đầu. Báo cáo (kể cả khi chưa xong) ghi vào
+ * eval-results/agent-eval-&lt;bộ câu&gt;.txt; ngưỡng 80% chỉ kiểm khi đã đo đủ mọi câu.
  */
 class AgentEvalTest {
 
     private static final long PAUSE_MS = 9_000;
+    private static final int MAX_ATTEMPTS = 4;
+    private static final int MAX_CONSECUTIVE_ERRORS = 3;
+    private static final Path RESULTS_DIR = Path.of("eval-results");
 
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    /** Kết quả một câu: status OK | FAIL | ERROR. */
+    private record Outcome(String key, String status, String group, long latencyMs, String question, String detail) {
+
+        String toLine() {
+            return String.join("\t", clean(key), status, clean(group), String.valueOf(latencyMs), clean(question), clean(detail));
+        }
+
+        static Outcome parse(String line) {
+            String[] f = line.split("\t", -1);
+            return f.length < 6 ? null : new Outcome(f[0], f[1], f[2], Long.parseLong(f[3]), f[4], f[5]);
+        }
+    }
 
     @Test
     void do_chinh_xac_chon_cong_cu() throws Exception {
@@ -45,16 +69,36 @@ class AgentEvalTest {
         LlmClient llm = new LlmClientImpl(new HttpClientConfig().llmRestClient(props), props);
         String system = new AgentPrompt(props).system("vi");
 
-        List<String> failures = new ArrayList<>();
-        int total = 0;
-        int ok = 0;
-        Map<String, int[]> groups = new java.util.TreeMap<>();
-        List<Long> latencies = new ArrayList<>();
-        for (String line : Files.readAllLines(path(System.getProperty("chatbot.eval.cases", "agent-cases.tsv")), StandardCharsets.UTF_8)) {
-            if (line.isBlank() || line.startsWith("#")) {
+        String casesName = System.getProperty("chatbot.eval.cases", "agent-cases.tsv");
+        Files.createDirectories(RESULTS_DIR);
+        Path progress = RESULTS_DIR.resolve("agent-eval-" + casesName + ".progress.tsv");
+        if (Boolean.getBoolean("chatbot.eval.restart")) {
+            Files.deleteIfExists(progress);
+        }
+        Map<String, Outcome> done = new LinkedHashMap<>();
+        if (Files.exists(progress)) {
+            for (String line : Files.readAllLines(progress, StandardCharsets.UTF_8)) {
+                Outcome o = Outcome.parse(line);
+                if (o != null && !"ERROR".equals(o.status())) {
+                    done.put(o.key(), o);
+                }
+            }
+        }
+
+        List<String[]> cases = new ArrayList<>();
+        for (String line : Files.readAllLines(path(casesName), StandardCharsets.UTF_8)) {
+            if (!line.isBlank() && !line.startsWith("#")) {
+                cases.add(line.split("\\|", -1));
+            }
+        }
+
+        int consecutiveErrors = 0;
+        boolean stopped = false;
+        for (String[] c : cases) {
+            String caseKey = caseKey(c);
+            if (done.containsKey(caseKey)) {
                 continue;
             }
-            String[] c = line.split("\\|", -1);
             List<Map<String, Object>> messages = new ArrayList<>();
             messages.add(Map.of("role", "system", "content", system));
             if (!"-".equals(c[0])) {
@@ -66,39 +110,90 @@ class AgentEvalTest {
 
             long started = System.currentTimeMillis();
             Optional<LlmClient.Turn> turn = ask(llm, messages);
-            latencies.add(System.currentTimeMillis() - started);
-            total++;
-            int[] group = groups.computeIfAbsent(c.length > 4 ? c[4].trim() : "chung", k -> new int[2]);
-            group[1]++;
-            String verdict = turn.isEmpty() ? "KHÔNG CÓ PHẢN HỒI" : judge(turn.get(), c[2], c[3]);
-            if (verdict == null) {
-                ok++;
-                group[0]++;
+            long latency = System.currentTimeMillis() - started;
+            String group = c.length > 4 ? c[4].trim() : "chung";
+            Outcome outcome;
+            if (turn.isEmpty()) {
+                consecutiveErrors++;
+                outcome = new Outcome(caseKey, "ERROR", group, latency, c[1], "không gọi được LLM (hạn mức / mạng)");
             } else {
-                failures.add(String.format("%s => %s | mong đợi %s %s | nhận %s", c[1], verdict, c[2], c[3],
-                        turn.map(t -> t.toolCalls().isEmpty() ? "không gọi công cụ: " + shorten(t.content())
-                                : t.toolCalls().get(0).name() + " " + t.toolCalls().get(0).arguments()).orElse("-")));
+                consecutiveErrors = 0;
+                String verdict = judge(turn.get(), c[2], c[3]);
+                outcome = new Outcome(caseKey, verdict == null ? "OK" : "FAIL", group, latency, c[1], verdict == null ? ""
+                        : String.format("%s | mong đợi %s %s | nhận %s", verdict, c[2], c[3], received(turn.get())));
+                done.put(caseKey, outcome);
+            }
+            Files.writeString(progress, outcome.toLine() + "\n", StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+            if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS) {
+                stopped = true;
+                break;
             }
             Thread.sleep(PAUSE_MS);
         }
 
+        List<Outcome> measured = cases.stream().map(c -> done.get(caseKey(c))).filter(java.util.Objects::nonNull).toList();
+        int remaining = cases.size() - measured.size();
+        String report = report(casesName, measured, remaining, stopped);
+        System.out.println(report);
+        Files.writeString(RESULTS_DIR.resolve("agent-eval-" + casesName + ".txt"), report, StandardCharsets.UTF_8);
+        if (remaining == 0) {
+            long ok = measured.stream().filter(o -> "OK".equals(o.status())).count();
+            assertThat(100.0 * ok / measured.size()).isGreaterThanOrEqualTo(80.0);
+        }
+    }
+
+    private static String report(String casesName, List<Outcome> measured, int remaining, boolean stopped) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Bộ câu: ").append(casesName).append('\n');
+        if (remaining > 0) {
+            sb.append(String.format("CHƯA XONG: còn %d câu chưa đo%s. Chạy lại cùng lệnh để đo tiếp.%n", remaining,
+                    stopped ? " (dừng vì lỗi API liên tiếp, có thể hết hạn mức ngày)" : ""));
+        }
+        if (measured.isEmpty()) {
+            return sb.toString();
+        }
+        int ok = (int) measured.stream().filter(o -> "OK".equals(o.status())).count();
+        int total = measured.size();
         double[] ci = wilson(ok, total);
-        StringBuilder byGroup = new StringBuilder();
+        sb.append(String.format("Agent chọn công cụ đúng %d/%d (%.0f%%), khoảng tin cậy 95%% (Wilson) %.0f-%.0f%%%n", ok, total,
+                100.0 * ok / total, 100 * ci[0], 100 * ci[1]));
+        List<Long> latencies = measured.stream().map(Outcome::latencyMs).sorted().toList();
+        long p95 = latencies.get(Math.min(latencies.size() - 1, (int) Math.ceil(latencies.size() * 0.95) - 1));
+        sb.append(String.format("Độ trễ một lượt chọn công cụ (gồm thời gian chờ khi bị giới hạn tốc độ): trung vị %d ms, p95 %d ms%n",
+                latencies.get(latencies.size() / 2), p95));
+        sb.append("Theo nhóm:\n");
+        Map<String, int[]> groups = new TreeMap<>();
+        for (Outcome o : measured) {
+            int[] g = groups.computeIfAbsent(o.group(), k -> new int[2]);
+            g[1]++;
+            if ("OK".equals(o.status())) {
+                g[0]++;
+            }
+        }
         groups.forEach((name, v) -> {
             double[] gci = wilson(v[0], v[1]);
-            byGroup.append(String.format("  %-16s %d/%d (%.0f%%, KTC 95%% %.0f-%.0f%%)%n", name, v[0], v[1],
-                    100.0 * v[0] / v[1], 100 * gci[0], 100 * gci[1]));
+            sb.append(String.format("  %-16s %d/%d (%.0f%%, KTC 95%% %.0f-%.0f%%)%n", name, v[0], v[1], 100.0 * v[0] / v[1],
+                    100 * gci[0], 100 * gci[1]));
         });
-        latencies.sort(Long::compare);
-        long p95 = latencies.get(Math.min(latencies.size() - 1, (int) Math.ceil(latencies.size() * 0.95) - 1));
-        String report = String.format("Agent chọn công cụ đúng %d/%d (%.0f%%), khoảng tin cậy 95%% (Wilson) %.0f-%.0f%%%n"
-                        + "Độ trễ một lượt chọn công cụ: trung vị %d ms, p95 %d ms%nTheo nhóm:%n%s%n%s", ok, total,
-                100.0 * ok / total, 100 * ci[0], 100 * ci[1], latencies.get(latencies.size() / 2), p95, byGroup,
-                String.join("\n", failures));
-        System.out.println(report);
-        Files.writeString(Path.of("target", "agent-eval-" + System.getProperty("chatbot.eval.cases", "agent-cases.tsv") + ".txt"),
-                report, StandardCharsets.UTF_8);
-        assertThat(100.0 * ok / total).isGreaterThanOrEqualTo(80.0);
+        sb.append('\n');
+        measured.stream().filter(o -> "FAIL".equals(o.status()))
+                .forEach(o -> sb.append(o.key()).append(" | ").append(o.question()).append(" => ").append(o.detail()).append('\n'));
+        return sb.toString();
+    }
+
+    /** Khóa của một câu: cột id (cột 6) nếu có, ngược lại lịch sử + câu hỏi. */
+    private static String caseKey(String[] c) {
+        return c.length > 5 && !c[5].isBlank() ? c[5].trim() : c[0] + " / " + c[1];
+    }
+
+    private static String received(LlmClient.Turn t) {
+        return t.toolCalls().isEmpty() ? "không gọi công cụ: " + shorten(t.content())
+                : t.toolCalls().get(0).name() + " " + t.toolCalls().get(0).arguments();
+    }
+
+    private static String clean(String s) {
+        return s == null ? "" : s.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ');
     }
 
     /** Khoảng tin cậy Wilson 95% cho tỉ lệ ok/total. */
@@ -114,8 +209,9 @@ class AgentEvalTest {
         return new double[]{Math.max(0, center - margin), Math.min(1, center + margin)};
     }
 
+    /** Gọi LLM; khi đang bị giới hạn tốc độ (LlmClient tạm dừng theo retry-after) thì chờ rồi thử lại, tối đa MAX_ATTEMPTS lần. */
     private Optional<LlmClient.Turn> ask(LlmClient llm, List<Map<String, Object>> messages) throws InterruptedException {
-        for (int attempt = 0; attempt < 4; attempt++) {
+        for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
             while (!llm.available()) {
                 Thread.sleep(2_000);
             }

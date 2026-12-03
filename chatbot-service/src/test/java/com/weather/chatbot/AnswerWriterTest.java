@@ -48,7 +48,8 @@ class AnswerWriterTest {
     @Test
     void bo_cau_co_so_la_hoac_sai_dinh_dang_va_dung_cau_mau() {
         assertThat(ask("Hà Nội đang 31 độ.")).isEqualTo(new AnswerWriter.Written(FALLBACK, false));
-        assertThat(ask("Độ ẩm 64% và gió cấp 3.").byLlm()).isFalse();
+        // Số lạ phải không trùng được với ngày / tháng / năm hôm nay (bảng luôn có "ngày hôm nay").
+        assertThat(ask("Độ ẩm 64% và gió cấp 97.").byLlm()).isFalse();
         assertThat(ask("   ").byLlm()).isFalse();
         assertThat(ask("```json {} ```").byLlm()).isFalse();
         assertThat(ask("{\"a\":1}").byLlm()).isFalse();
