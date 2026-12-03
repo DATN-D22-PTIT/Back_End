@@ -188,6 +188,13 @@ gom code trùng.
 
 **Cấu trúc code chatbot (2/12)**: `ChatServiceImpl` chỉ quản lý hội thoại và điều phối; `ChatAgent` (agent) → nếu không dùng được thì `RuleBasedResponder` (luật + Ollama + câu mẫu); `SimulationActionRunner` chạy mô phỏng sau khi người dùng xác nhận; `PlatformData` là phần lấy dữ liệu dùng chung của hai luồng; `util/ValueUtils` đọc số liệu. Đo chất lượng cho báo cáo: **không dùng** `agent-cases.tsv` / `agent-holdout.tsv` (do AI viết, chỉ để chỉnh prompt); dùng bộ câu thật điền theo `agent-real-template.tsv` (người viết không xem prompt, hai người gán nhãn độc lập, khóa trước khi đo, đo một lần), báo cáo có khoảng tin cậy Wilson. Còn chờ người dùng quyết các mục service1 trong `docs/tieu-chuan-khi-tuong.md` (tên mức US AQI, ngưỡng / tên cảnh báo, ngưỡng gió).
 
+**Fine-tune agent dự phòng (3/12, người dùng chọn)**: `ai-training/chatbot/` (README ở đó): Qwen2.5-3B-Instruct QLoRA trên Colab →
+GGUF → Ollama, chỉ chọn công cụ, dùng khi Groq hết hạn mức. Đã có: `agent-spec.json` (xuất từ code bằng `AgentSpecExportTest`),
+`prepare_data.py` (chia theo họ mẫu câu: train 863 / val 100 / test = 200 câu mẫu đang đo Groq), notebook Colab (chưa chạy thử),
+`Modelfile`. **Chờ người dùng chạy Colab**; sau đó nối vào chatbot-service làm agent dự phòng + đo bằng `AgentEvalTest` (so với Groq,
+Qwen gốc, luồng luật). Luồng luật đã có `UnsupportedTerms` (`app.chat.unsupported-terms`): hỏi khái niệm chưa có tiêu chuẩn (nồm,
+oi, dễ chịu...) thì nói rõ không kết luận, chỉ nêu số liệu.
+
 **Hiện trạng (30/11) – đã hết đóng băng, người dùng phụ trách `chatbot-service`:**
 - Hiểu câu hỏi: từ khóa trước, câu không có từ khóa thì hỏi Qwen2.5-3B (Ollama, JSON theo schema); số liệu / thông số do code
   tách; địa danh lấy từ `administrative_boundaries` (kể cả tỉnh cũ) hoặc service2; thiếu thông tin thì hỏi lại; nhớ ngữ cảnh
@@ -203,7 +210,9 @@ gom code trùng.
   Code chỉ giữ phần không được sai: `AnswerWriter.supported` loại câu có số không đến từ công cụ, `SimulationProposer` kiểm quyền /
   khoảng giá trị / giới hạn giờ, mô phỏng chỉ tạo thẻ chờ bấm xác nhận. Lỗi / hết hạn mức / thiếu khóa → lùi về luồng luật cũ
   (`QueryUnderstanding` + Ollama + câu mẫu). Khóa chỉ ở biến môi trường `GROQ_API_KEY` / `LLM_API_KEY`. Gói miễn phí Groq: 1.000
-  lượt/ngày, 8.000 token/phút (~3 câu/phút). Đo: `agent-cases.tsv` (dev) và `agent-holdout.tsv` (chưa dùng để chỉnh), xem README
+  lượt/ngày, 8.000 token/phút (~3 câu/phút) và **200.000 token/ngày cho `openai/gpt-oss-120b`** (cửa sổ trượt 24 giờ; thông báo
+  429 của Groq ngày 3/12: "tokens per day (TPD): Limit 200000"). Mỗi lượt agent ~1.500 token → cả hệ thống chỉ ~130 lượt agent/ngày
+  (chat + đo dùng chung); hết thì chatbot lùi về luồng luật. Bộ đo chạy tiếp được qua nhiều ngày (`eval-results/*.progress.tsv`). Đo: `agent-cases.tsv` (dev) và `agent-holdout.tsv` (chưa dùng để chỉnh), xem README
   chatbot. Lần đo đầu 2/12: dev 64/70 (91%), holdout 17/19; sau đó sửa prompt chung và lỗi `null` ở tham số tùy chọn (Groq từ chối
   lệnh gọi nếu schema không cho phép null). Còn lại: chưa chạy thử xác nhận mô phỏng qua chat với model mới; nên bổ sung câu hỏi
   thật vào bộ holdout.
