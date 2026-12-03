@@ -78,6 +78,9 @@ app:
     simulation-poll-interval: 1s
     # Lịch sử trò chuyện được giữ 1 tuần (tin nhắn: từ lúc gửi; hội thoại: từ tin nhắn cuối).
     retention: ${CHAT_RETENTION:7d}
+    # Khái niệm chưa có văn bản / tiêu chuẩn chính thức (docs/tieu-chuan-khi-tuong.md): luồng dự phòng trả "chưa có tiêu chí chính
+    # thức để kết luận" rồi chỉ nêu số liệu. Tìm được văn bản gốc thì bỏ khỏi đây và thêm vào MeteoStandards.
+    unsupported-terms: [nồm ẩm, nồm, oi bức, oi nồng, oi, ngột ngạt, nóng nực, dễ chịu, mát mẻ, se lạnh, hanh khô]
     # Chế độ agent: LLM tự chọn công cụ theo câu hỏi. prompt-file trống = dùng prompts/agent-system.md trong jar.
     agent:
       enabled: ${CHAT_AGENT_ENABLED:true}

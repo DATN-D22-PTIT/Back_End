@@ -5,6 +5,8 @@ import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Cấu hình app.* của chatbot-service (Ollama local, các service nội bộ và giới hạn hội thoại). */
 @Getter
@@ -89,5 +91,10 @@ public class AppProperties {
         /** Thời gian giữ lịch sử trò chuyện (TTL index, xem MongoIndexInitializer). */
         private Duration retention = Duration.ofDays(7);
         private Agent agent = new Agent();
+        /**
+         * Khái niệm chưa có tiêu chuẩn chính thức (docs/tieu-chuan-khi-tuong.md): luồng dự phòng nói rõ không kết luận, chỉ nêu
+         * số liệu. Xem UnsupportedTerms.
+         */
+        private List<String> unsupportedTerms = new ArrayList<>();
     }
 }

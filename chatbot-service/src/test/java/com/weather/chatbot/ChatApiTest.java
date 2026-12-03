@@ -34,6 +34,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -135,6 +136,20 @@ class ChatApiTest {
                 .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("29.5°C")))
                 .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("0.4 mm")))
                 .andExpect(jsonPath("$.data.assistantMessage.pendingAction").isEmpty());
+    }
+
+    @Test
+    void hoi_khai_niem_chua_co_tieu_chuan_thi_noi_ro_khong_ket_luan() throws Exception {
+        when(platformClient.getHourlyForecast(eq("01"), anyInt(), anyString())).thenReturn(Map.of("items", List.of(
+                Map.of("temperature", 25.6, "humidity", 84, "precipitationMm", 0.3, "windSpeed", 0.9, "isCurrent", true))));
+
+        send(userToken, createConversation(userToken), "Hà Nội hôm nay có nồm không")
+                .andExpect(jsonPath("$.data.assistantMessage.content")
+                        .value(startsWith("Hệ thống chưa có tiêu chí chính thức để kết luận về \"nồm\"")))
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("84%")));
+        // "ơi" có dấu khác "oi": không bị nhận nhầm là khái niệm "oi".
+        send(userToken, createConversation(userToken), "Bạn ơi thời tiết Hà Nội hôm nay")
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(not(containsString("tiêu chí chính thức"))));
     }
 
     @Test

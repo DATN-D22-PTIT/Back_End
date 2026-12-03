@@ -38,6 +38,7 @@ public class RuleBasedResponder {
     private final PlaceResolver placeResolver;
     private final SimulationProposer proposer;
     private final PlatformData platformData;
+    private final UnsupportedTerms unsupportedTerms;
 
     /** Câu trả lời, metadata, thẻ mô phỏng chờ xác nhận (nếu có) và ý định đã hiểu. */
     public record Outcome(String content, Map<String, Object> metadata, PendingSimulationAction pendingAction, String intent) {
@@ -107,8 +108,10 @@ public class RuleBasedResponder {
                     handleSimulationProposal(user, parsed, place, bearerToken, locale);
             case IntentTypes.SIMULATION_EXPLAIN ->
                     handleSimulationExplain(parsed, said, message, bearerToken, locale);
-            default ->
-                    reply(composer.text(parser.isSmallTalk(message) ? "chat.reply.help" : "chat.reply.offTopic", locale),
+            // Khái niệm thời tiết chưa có tiêu chuẩn ("có nồm không") vẫn là câu hỏi thời tiết: trả số liệu kèm câu nói rõ không kết luận.
+            default -> unsupportedTerms.find(message).isPresent()
+                    ? (place == null ? askPlace(parsed, locale) : handleWeather(parsed, place, message, bearerToken, locale))
+                    : reply(composer.text(parser.isSmallTalk(message) ? "chat.reply.help" : "chat.reply.offTopic", locale),
                             parsed, null);
         };
     }
@@ -136,7 +139,14 @@ public class RuleBasedResponder {
                                         QueryUnderstanding.ParsedQuery parsed, ProvinceGazetteer.Place place,
                                         String locale, String hint) {
         AnswerWriter.Written written = answerWriter.write(question, facts, fallback, locale, hint);
-        AssistantBuildResult result = reply(written.text(), parsed, place);
+        String text = written.text();
+        // Câu mẫu không tự trả lời được câu hỏi về khái niệm chưa có tiêu chuẩn: nói rõ là không kết luận, chỉ nêu số liệu.
+        if (!written.byLlm()) {
+            text = unsupportedTerms.find(question)
+                    .map(term -> composer.text("chat.reply.noStandard", locale, term) + "\n" + fallback)
+                    .orElse(text);
+        }
+        AssistantBuildResult result = reply(text, parsed, place);
         result.metadata().put("writtenBy", written.byLlm() ? "LLM" : "TEMPLATE");
         return result;
     }
