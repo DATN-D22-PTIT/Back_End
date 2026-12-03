@@ -80,6 +80,12 @@ public abstract class AbstractIntegrationTest {
         registry.add("app.map.basemap.light-style-url", () -> STUB.baseUrl() + "/ofm/styles/positron");
         registry.add("app.map.basemap.dark-style-url", () -> STUB.baseUrl() + "/ofm/styles/dark");
         registry.add("spring.cloud.discovery.client.simple.instances.service2[0].uri", STUB::baseUrl);
+        registry.add("app.news.feeds[0].source", () -> "VOH");
+        registry.add("app.news.feeds[0].url", () -> STUB.baseUrl() + "/news/voh");
+        registry.add("app.news.feeds[0].filter-by-keyword", () -> "false");
+        registry.add("app.news.feeds[1].source", () -> "Báo Nhân Dân");
+        registry.add("app.news.feeds[1].url", () -> STUB.baseUrl() + "/news/nhandan");
+        registry.add("app.news.feeds[1].filter-by-keyword", () -> "true");
     }
 
     /** Drop DB tạm khi context test đóng (cuối JVM), kể cả khi test lỗi. */

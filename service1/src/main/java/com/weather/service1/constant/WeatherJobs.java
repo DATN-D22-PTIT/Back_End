@@ -18,6 +18,8 @@ public final class WeatherJobs {
     public static final String ADVISORY_REFRESH = "ADVISORY_REFRESH";
     /** Bản tin sáng (thông báo DAILY_SUMMARY) cho người dùng bật loại này. */
     public static final String NOTIFICATION_DAILY_SUMMARY = "NOTIFICATION_DAILY_SUMMARY";
+    /** Đọc RSS tin thời tiết của báo điện tử. */
+    public static final String WEATHER_NEWS = "WEATHER_NEWS";
 
     private WeatherJobs() {
     }

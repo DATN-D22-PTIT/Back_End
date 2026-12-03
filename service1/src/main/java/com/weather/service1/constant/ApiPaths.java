@@ -48,6 +48,11 @@ public final class ApiPaths {
     public static final String NOTIFICATIONS_BROADCAST = "/broadcast";
     public static final String NOTIFICATIONS_BROADCASTS = "/broadcasts";
 
+    /** Tin thời tiết từ báo điện tử (public). */
+    public static final String NEWS = "/api/v1/news";
+    /** Bài báo thời tiết mới nhất, tương đối với {@link #NEWS}. */
+    public static final String NEWS_WEATHER = "/weather";
+
     /** Tùy chọn cá nhân của người dùng đăng nhập (UC6.4: vị trí mặc định, đơn vị đo, ngôn ngữ, giao diện). */
     public static final String PREFERENCES = "/api/v1/preferences";
 

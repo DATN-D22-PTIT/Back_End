@@ -26,6 +26,8 @@ public final class MongoCollections {
     public static final String MARINE_FORECASTS = "marine_forecasts";
     /** Bão / áp thấp nhiệt đới (GDACS), _id = eventid của GDACS. */
     public static final String TROPICAL_CYCLONES = "tropical_cyclones";
+    /** Bài báo điện tử về thời tiết đọc từ RSS (tiêu đề, mô tả, ảnh, đường dẫn), TTL theo publishedAt. */
+    public static final String NEWS_ARTICLES = "news_articles";
     /** Trạm sông (GloFAS) và ngưỡng lưu lượng P50 / P90 / P98, _id = mã trạm. */
     public static final String RIVER_STATIONS = "river_stations";
     /** Lưu lượng sông theo ngày (7 ngày qua + 30 ngày tới) của từng trạm, _id = mã trạm. */

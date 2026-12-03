@@ -85,6 +85,8 @@ public class MongoIndexInitializer {
                 ttl("ttl_marine_issued", retention.getMarineForecasts()));
         ensureIndex(MongoCollections.TROPICAL_CYCLONES, new Document("updatedAt", 1),
                 ttl("ttl_storm_updated", retention.getTropicalCyclones()));
+        ensureIndex(MongoCollections.NEWS_ARTICLES, new Document("publishedAt", 1),
+                ttl("ttl_news_published", props.getNews().getRetention()));
         ensureIndex(MongoCollections.RIVER_STATIONS, new Document("location", "2dsphere"), new IndexOptions().name("geo_river_station_location"));
         ensureIndex(MongoCollections.RIVER_STATIONS, new Document("provinceCode", 1), new IndexOptions().name("ix_river_station_province"));
         ensureIndex(MongoCollections.RIVER_DISCHARGE, new Document("provinceCode", 1), new IndexOptions().name("ix_river_discharge_province"));

@@ -47,6 +47,12 @@ public class HttpClientConfig {
     }
 
     @Bean
+    public RestClient newsRestClient(AppProperties props) {
+        AppProperties.NewsProps news = props.getNews();
+        return build(news.getConnectTimeout(), news.getTimeout(), props.getGeo().getUserAgent());
+    }
+
+    @Bean
     public RestClient photonRestClient(AppProperties props) {
         AppProperties.Upstream photon = props.getGeo().getPhoton();
         return build(photon.getConnectTimeout(), photon.getTimeout(), props.getGeo().getUserAgent());

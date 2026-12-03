@@ -76,6 +76,9 @@ public final class StubServer {
         this.server = server;
     }
 
+    /** RSS tin thời tiết theo đường dẫn con của /news/ (vd. "voh"), do test đặt. Không có -> 404. */
+    public final Map<String, String> newsFeeds = new ConcurrentHashMap<>();
+
     public static StubServer start() {
         try {
             HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -94,6 +97,7 @@ public final class StubServer {
             server.createContext("/ofm/styles/dark", ex -> send(ex, 503, "{\"error\":\"down\"}"));
             server.createContext("/oauth2/token", stub::oauthToken);
             server.createContext("/fcm/", stub::fcmSend);
+            server.createContext("/news/", stub::newsFeed);
             server.start();
             return stub;
         } catch (IOException e) {
@@ -443,6 +447,15 @@ public final class StubServer {
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
+        }
+    }
+
+    private void newsFeed(HttpExchange ex) throws IOException {
+        String body = newsFeeds.get(ex.getRequestURI().getPath().substring("/news/".length()));
+        if (body == null) {
+            send(ex, 404, "not found");
+        } else {
+            send(ex, 200, body);
         }
     }
 

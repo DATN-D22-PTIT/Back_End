@@ -33,6 +33,11 @@ spring:
           uri: lb://SERVICE1
           predicates:
             - Path=/api/v1/geo/**
+        # service1: tin thời tiết từ báo điện tử (public).
+        - id: service1-news
+          uri: lb://SERVICE1
+          predicates:
+            - Path=/api/v1/news/**
         # service1: thông báo của người dùng + thông báo hệ thống (ADMIN). KHÔNG nằm trong public-paths: bắt buộc access token,
         # gateway gắn X-User-Id / X-User-Roles.
         - id: service1-notifications
@@ -95,6 +100,7 @@ gateway:
       - /api/v1/auth/**
       - /api/v1/map/**
       - /api/v1/geo/**
+      - /api/v1/news/**
       # service2: public (tùy chọn token) - /locations/recent bắt buộc đăng nhập, service2 tự kiểm tra.
       - /api/v1/locations/**
       - /api/v1/forecast/**

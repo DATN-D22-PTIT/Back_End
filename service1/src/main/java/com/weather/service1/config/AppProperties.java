@@ -11,6 +11,7 @@ import lombok.NoArgsConstructor;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,7 @@ public class AppProperties {
     private MarineProps marine = new MarineProps();
     private StormProps storm = new StormProps();
     private FloodProps flood = new FloodProps();
+    private NewsProps news = new NewsProps();
     private NotificationProps notification = new NotificationProps();
     private JobsProps jobs = new JobsProps();
     private RetentionProps retention = new RetentionProps();
@@ -932,5 +934,37 @@ public class AppProperties {
         private int coreSize = 1;
         private int maxSize = 2;
         private int queueCapacity = 10;
+    }
+
+    /**
+     * Tin thời tiết từ báo điện tử (GET /api/v1/news/weather): job đọc RSS theo cron, chỉ lưu tiêu đề / mô tả / ảnh do RSS cung
+     * cấp và đường dẫn bài gốc (không lưu toàn văn), giữ retention (TTL theo publishedAt). Điều khoản RSS của từng báo: README.
+     */
+    @Data
+    public static class NewsProps {
+        private boolean enabled = true;
+        private String cron = "0 */15 * * * *";
+        /** Khung khóa job_locks: mỗi khung chỉ một instance đọc RSS. */
+        private Duration slot = Duration.ofMinutes(15);
+        private Duration connectTimeout = Duration.ofSeconds(5);
+        private Duration timeout = Duration.ofSeconds(20);
+        private Duration retention = Duration.ofDays(7);
+        /** Số bài tối đa API trả. */
+        private int maxItems = 100;
+        /** Trả link ảnh thu nhỏ do RSS cung cấp (false: không trả ảnh). */
+        private boolean showImages = true;
+        /** Từ khóa (so khớp có dấu trong tiêu đề) cho kênh filter-by-keyword; là lựa chọn của nhóm, có thể sót / thừa bài. */
+        private List<String> keywords = new ArrayList<>();
+        private List<NewsFeed> feeds = new ArrayList<>();
+    }
+
+    /** Một kênh RSS: source = tên báo hiển thị; filterByKeyword = true khi kênh không riêng về thời tiết. */
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class NewsFeed {
+        private String source;
+        private String url;
+        private boolean filterByKeyword;
     }
 }

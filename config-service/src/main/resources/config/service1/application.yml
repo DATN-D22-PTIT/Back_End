@@ -312,6 +312,27 @@ app:
       very-severe-storm: 118
       super-typhoon: 150
 
+  # Tin thời tiết từ báo điện tử (GET /api/v1/news/weather): đọc RSS mỗi 15 phút, chỉ lưu tiêu đề / mô tả / ảnh do RSS cung cấp
+  # và đường dẫn bài gốc, giữ 7 ngày. RSS của VOH và Nhân Dân: miễn phí cho cá nhân / tổ chức phi lợi nhuận, phải ghi nguồn
+  # (README service1, mục "Tin thời tiết"). Từ khóa lọc (so khớp có dấu) là lựa chọn của nhóm, có thể sót / thừa bài.
+  news:
+    enabled: ${NEWS_ENABLED:true}
+    cron: "0 */15 * * * *"
+    slot: 15m
+    connect-timeout: 5s
+    timeout: 20s
+    retention: 7d
+    max-items: 100
+    show-images: true
+    keywords: [thời tiết, dự báo, nắng nóng, rét đậm, rét hại, không khí lạnh, mưa lớn, mưa to, bão, áp thấp nhiệt đới, sương mù, lũ, lũ quét, sạt lở]
+    feeds:
+      - source: VOH
+        url: https://www.voh.com.vn/rss/687
+        filter-by-keyword: false
+      - source: Báo Nhân Dân
+        url: https://nhandan.vn/rss/moi-truong-1296.rss
+        filter-by-keyword: true
+
   # Lũ sông (GET /api/v1/map/floods): Open-Meteo Flood API (GloFAS). Mức NORMAL / HIGH (>= P90) / VERY_HIGH (>= P98) là mức
   # TƯƠNG ĐỐI theo khí hậu 3 năm của trạm, không phải báo động chính thức BĐ1-BĐ3. Mặc định đầy đủ: AppProperties.FloodProps.
   flood:

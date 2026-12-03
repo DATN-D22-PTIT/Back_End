@@ -424,6 +424,21 @@ define('tropical_cyclones', schema(['name', 'active', 'updatedAt', 'fetchedAt', 
   [{ updatedAt: 1 }, { name: 'ttl_storm_updated', expireAfterSeconds: 5184000 }]
 ]);
 
+// Tin thời tiết từ báo điện tử (service1, job đọc RSS), _id = UUID theo đường dẫn bài. Chỉ tiêu đề / mô tả / ảnh do RSS cung cấp
+// và đường dẫn bài gốc, không có toàn văn. TTL 7 ngày theo publishedAt (app.news.retention).
+define('news_articles', schema(['source', 'title', 'link', 'publishedAt', 'fetchedAt'], {
+  _id: { bsonType: 'string', minLength: 1 },
+  source: { bsonType: 'string', minLength: 1 },
+  title: { bsonType: 'string', minLength: 1 },
+  summary: STR_N,
+  link: { bsonType: 'string', pattern: '^https?://' },
+  imageUrl: { bsonType: ['string', 'null'], pattern: '^https?://' },
+  publishedAt: DATE,
+  fetchedAt: DATE
+}), [
+  [{ publishedAt: 1 }, { name: 'ttl_news_published', expireAfterSeconds: 604800 }]
+]);
+
 // Trạm sông (GloFAS qua Open-Meteo Flood API), _id = mã trạm của app.flood.stations. location = ô GloFAS đã dò (lưu lượng
 // trung bình lớn nhất trong ±0,15° quanh điểm gốc). thresholds = phân vị 50 / 90 / 98 lưu lượng ngày của 3 năm gần nhất (m³/s),
 // tính một lần, tính lại sau 365 ngày. Mức HIGH (>= P90) / VERY_HIGH (>= P98) là mức TƯƠNG ĐỐI, không phải báo động BĐ1-BĐ3.

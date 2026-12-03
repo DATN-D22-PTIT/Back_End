@@ -36,6 +36,27 @@ auto \| light \| dark, `defaultRegionCode` mã một trong 34 tỉnh. Lỗi 400:
 `preferences.windUnit.invalid`, `preferences.language.invalid`, `preferences.themeMode.invalid`,
 `preferences.defaultRegion.invalid`, `preferences.empty`. `PUT /api/v1/notifications/settings` ghi cùng trường `defaultRegionCode`.
 
+## Tin thời tiết – `GET /api/v1/news/weather` (public)
+
+Bài dự báo / cảnh báo thời tiết của báo điện tử, mới nhất trước: `{ fetchedAt, sources[], items[{ id, source, title, summary,
+link, imageUrl, publishedAt }] }` (`limit` tùy chọn, tối đa `app.news.max-items`). `NewsScheduler` đọc RSS mỗi 15 phút
+(`app.news.cron`, khóa `job_locks` `WEATHER_NEWS`) và một lần sau khi khởi động; lưu vào `news_articles` (`_id` = UUID theo đường
+dẫn bài, chạy lại không nhân đôi), TTL 7 ngày theo `publishedAt` (`app.news.retention`).
+
+- **Chỉ lưu những gì RSS cung cấp**: tiêu đề, mô tả ngắn, ảnh thu nhỏ, đường dẫn. Không lưu toàn văn; người đọc mở bài gốc.
+  `app.news.show-images=false` thì API không trả ảnh.
+- **Nguồn** (`app.news.feeds`, đã đọc điều khoản ngày 02/12/2026):
+  - VOH `https://www.voh.com.vn/rss/687` (kênh riêng "Thời tiết", lấy hết). Trang RSS: "Các nguồn kênh tin được cung cấp miễn phí
+    cho các cá nhân và các tổ chức phi lợi nhuận." Trang điều khoản chung của VOH ghi sao chép nội dung cần đồng ý bằng văn bản:
+    hệ thống chỉ hiển thị tiêu đề / mô tả / ảnh của RSS kèm liên kết, không chép bài.
+  - Báo Nhân Dân `https://nhandan.vn/rss/moi-truong-1296.rss` (kênh Môi trường, `filter-by-keyword: true`). Trang RSS: miễn phí
+    cho mục đích cá nhân và phi lợi nhuận, phải ghi nguồn "Báo Nhân Dân" (API trả `source`, FE hiển thị trên từng bài).
+  - robots.txt của hai trang không chặn đường dẫn RSS. Không dùng Google News RSS (robots.txt chặn `/rss`), VnExpress (không có
+    kênh thời tiết), VietNamNet (không có RSS, cấm đăng lại khi chưa có văn bản đồng ý), VietnamPlus (cấm sao chép / crawler).
+- **Lọc từ khóa** (`app.news.keywords`, chỉ cho kênh `filter-by-keyword`): so khớp CÓ dấu theo ranh giới từ trong tiêu đề (bỏ dấu
+  thì "bão" trùng "bảo"). Danh sách từ khóa là lựa chọn của nhóm, không theo tiêu chuẩn nào, có thể sót / thừa bài.
+- Một kênh lỗi không làm hỏng kênh khác; bộ phân tích XML tắt DOCTYPE / thực thể ngoài; chỉ nhận đường dẫn http(s).
+
 ## Job đồng bộ nội bộ – `/internal/jobs` (ADMIN)
 
 simulation-service gọi qua Eureka (`lb://SERVICE1`, chuyển tiếp header `Authorization`) khi quản trị viên bấm "Đồng bộ ngay".
