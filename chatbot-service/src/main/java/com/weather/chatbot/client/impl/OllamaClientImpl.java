@@ -1,5 +1,7 @@
 package com.weather.chatbot.client.impl;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.weather.chatbot.client.LlmClient;
 import com.weather.chatbot.client.OllamaClient;
 import com.weather.chatbot.config.AppProperties;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +29,7 @@ public class OllamaClientImpl implements OllamaClient {
 
     private final RestClient ollamaRestClient;
     private final AppProperties props;
+    private final ObjectMapper objectMapper;
 
     @Override
     public boolean isAvailable() {
@@ -75,6 +78,45 @@ public class OllamaClientImpl implements OllamaClient {
             return Optional.empty();
         } catch (Exception ex) {
             log.warn("Không gọi được Ollama (/api/chat), chỉ dùng từ khóa: {}", ex.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public Optional<LlmClient.Turn> chatTools(String model, List<Map<String, Object>> messages,
+                                              List<Map<String, Object>> tools) {
+        try {
+            Map<String, Object> response = ollamaRestClient.post()
+                    .uri("/api/chat")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of(
+                            "model", model,
+                            "messages", messages,
+                            "tools", tools,
+                            "stream", false,
+                            "keep_alive", props.getOllama().getKeepAlive(),
+                            "options", Map.of("temperature", 0)))
+                    .retrieve()
+                    .body(MAP_TYPE);
+            if (response == null || !(response.get("message") instanceof Map<?, ?> message)) {
+                return Optional.empty();
+            }
+            String content = message.get("content") instanceof String s ? s.trim() : "";
+            List<LlmClient.ToolCall> calls = new ArrayList<>();
+            if (message.get("tool_calls") instanceof List<?> raw) {
+                for (Object o : raw) {
+                    if (o instanceof Map<?, ?> call && call.get("function") instanceof Map<?, ?> fn
+                            && fn.get("name") instanceof String name) {
+                        // Ollama trả arguments dạng object; đổi sang chuỗi JSON như LLM ngoài.
+                        Object args = fn.get("arguments");
+                        String json = args == null ? "{}" : objectMapper.writeValueAsString(args);
+                        calls.add(new LlmClient.ToolCall("local-" + calls.size(), name, json));
+                    }
+                }
+            }
+            return Optional.of(new LlmClient.Turn(content, calls));
+        } catch (Exception ex) {
+            log.warn("Không gọi được model agent cục bộ '{}' trên Ollama: {}", model, ex.getMessage());
             return Optional.empty();
         }
     }

@@ -153,6 +153,46 @@ class ChatApiTest {
     }
 
     @Test
+    void agent_cuc_bo_chon_cong_cu_con_so_lieu_va_cau_tra_loi_do_luong_luat() throws Exception {
+        when(platformClient.getDailyForecast(eq("48"), anyInt(), anyString())).thenReturn(Map.of("items", List.of(
+                Map.of("date", "2026-11-28", "tempMin", 21.0, "tempMax", 26.0),
+                Map.of("date", "2026-11-29", "tempMin", 22.5, "tempMax", 27.5, "precipitationProbability", 0.35))));
+        when(ollamaClient.chatTools(anyString(), anyList(), anyList())).thenReturn(Optional.of(new LlmClient.Turn("",
+                List.of(new LlmClient.ToolCall("1", "get_weather", "{\"place\":\"Đà Nẵng\",\"when\":\"tomorrow\"}")))));
+
+        // Câu không có từ khóa nào: luồng luật cũ không hiểu, agent cục bộ chọn get_weather ngày mai.
+        send(userToken, createConversation(userToken), "Đà Nẵng mai sao")
+                .andExpect(jsonPath("$.data.assistantMessage.intent").value("WEATHER_FORECAST_HOURLY"))
+                .andExpect(jsonPath("$.data.assistantMessage.metadata.understoodBy").value("LOCAL_AGENT"))
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("22.5°C")));
+    }
+
+    @Test
+    void agent_cuc_bo_chi_duoc_tra_cau_mau_va_dia_danh_co_trong_hoi_thoai() throws Exception {
+        String conversation = createConversation(userToken);
+        when(ollamaClient.chatTools(anyString(), anyList(), anyList()))
+                .thenReturn(Optional.of(new LlmClient.Turn("Mình là trợ lý thời tiết nên chỉ trả lời được các câu hỏi về thời "
+                        + "tiết, chất lượng không khí, cảnh báo, bão, lũ và mô phỏng. Bạn thử hỏi, ví dụ: \"Ngày mai Đà Nẵng có "
+                        + "mưa không?\"", List.of())));
+        send(userToken, conversation, "1 cộng 1 bằng mấy")
+                .andExpect(jsonPath("$.data.assistantMessage.metadata.understoodBy").value("LOCAL_AGENT"))
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(startsWith("Mình là trợ lý thời tiết")));
+
+        // Văn bản tự do (có số không có nguồn) bị bỏ, lùi về luồng luật.
+        when(ollamaClient.chatTools(anyString(), anyList(), anyList()))
+                .thenReturn(Optional.of(new LlmClient.Turn("Hà Nội hôm nay 25 độ.", List.of())));
+        send(userToken, conversation, "1 cộng 1 bằng mấy")
+                .andExpect(jsonPath("$.data.assistantMessage.metadata.understoodBy").value(not("LOCAL_AGENT")))
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(not(containsString("25 độ"))));
+
+        // Địa danh không có trong hội thoại (model tự điền) bị bỏ.
+        when(ollamaClient.chatTools(anyString(), anyList(), anyList())).thenReturn(Optional.of(new LlmClient.Turn("",
+                List.of(new LlmClient.ToolCall("1", "get_weather", "{\"place\":\"Huế\",\"when\":\"today\"}")))));
+        send(userToken, conversation, "nhiệt độ hôm nay bao nhiêu")
+                .andExpect(jsonPath("$.data.assistantMessage.metadata.understoodBy").value(not("LOCAL_AGENT")));
+    }
+
+    @Test
     void hoi_thoi_tiet_ngay_mai_chi_tra_ve_ngay_mai() throws Exception {
         when(platformClient.getDailyForecast(eq("31"), anyInt(), anyString())).thenReturn(Map.of("items", List.of(
                 Map.of("date", "2026-11-28", "tempMin", 16.0, "tempMax", 25.0),

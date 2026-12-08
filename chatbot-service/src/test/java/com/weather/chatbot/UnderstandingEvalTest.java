@@ -126,7 +126,7 @@ class UnderstandingEvalTest {
         AppProperties props = new AppProperties();
         props.getOllama().setModel(ollamaModel());
         props.getOllama().setReadTimeout(Duration.ofMinutes(2));
-        return new OllamaClientImpl(new HttpClientConfig().ollamaRestClient(props), props);
+        return new OllamaClientImpl(new HttpClientConfig().ollamaRestClient(props), props, new ObjectMapper());
     }
 
     private static List<String> resource(String name) throws IOException {

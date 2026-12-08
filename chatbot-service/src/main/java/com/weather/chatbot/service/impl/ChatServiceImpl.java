@@ -136,7 +136,7 @@ public class ChatServiceImpl implements ChatService {
                 .filter(m -> !m.getId().equals(userMessage.getId())).toList();
         Optional<ChatAgent.Result> agent = chatAgent.run(user, bearerToken, history, rawMessage, locale);
         if (agent.isEmpty()) {
-            return ruleBasedResponder.respond(user, bearerToken, conversation, rawMessage, locale);
+            return ruleBasedResponder.respond(user, bearerToken, conversation, history, rawMessage, locale);
         }
         ChatAgent.Result result = agent.get();
         if (!IntentTypes.GENERAL_HELP.equals(result.intent())) {

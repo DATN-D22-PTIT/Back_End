@@ -4,6 +4,7 @@ import com.weather.chatbot.client.WeatherPlatformClient;
 import com.weather.chatbot.constant.ExplainTexts;
 import com.weather.chatbot.constant.IntentTypes;
 import com.weather.chatbot.model.ChatConversation;
+import com.weather.chatbot.model.ChatMessage;
 import com.weather.chatbot.model.PendingSimulationAction;
 import com.weather.security.jwt.JwtUserPrincipal;
 import lombok.RequiredArgsConstructor;
@@ -12,12 +13,13 @@ import org.springframework.stereotype.Component;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static com.weather.chatbot.util.ValueUtils.stringOr;
 
 /**
- * Luồng dự phòng của chatbot khi agent không dùng được: hiểu câu hỏi bằng từ khóa (+ Ollama), lấy số liệu thật rồi trả câu
- * mẫu hoặc câu LLM viết lại từ bảng số liệu.
+ * Luồng dự phòng của chatbot khi agent không dùng được: hiểu câu hỏi bằng agent cục bộ ({@link LocalAgent}) hoặc từ khóa
+ * (+ Ollama), lấy số liệu thật rồi trả câu mẫu hoặc câu LLM viết lại từ bảng số liệu.
  */
 @Component
 @RequiredArgsConstructor
@@ -39,15 +41,27 @@ public class RuleBasedResponder {
     private final SimulationProposer proposer;
     private final PlatformData platformData;
     private final UnsupportedTerms unsupportedTerms;
+    private final LocalAgent localAgent;
 
     /** Câu trả lời, metadata, thẻ mô phỏng chờ xác nhận (nếu có) và ý định đã hiểu. */
     public record Outcome(String content, Map<String, Object> metadata, PendingSimulationAction pendingAction, String intent) {
     }
 
-    /** Hiểu câu hỏi, trả lời và cập nhật ngữ cảnh hội thoại (địa điểm, ý định, thông số) trong {@code conversation}. */
-    public Outcome respond(JwtUserPrincipal user, String bearerToken, ChatConversation conversation, String message,
-                           String locale) {
-        QueryUnderstanding.ParsedQuery parsed = understanding.understand(message, contextOf(conversation));
+    /**
+     * Hiểu câu hỏi (agent cục bộ trên Ollama nếu có, không thì từ khóa + Ollama), trả lời và cập nhật ngữ cảnh hội thoại (địa
+     * điểm, ý định, thông số) trong {@code conversation}. {@code history}: các tin nhắn trước câu này.
+     */
+    public Outcome respond(JwtUserPrincipal user, String bearerToken, ChatConversation conversation,
+                           List<ChatMessage> history, String message, String locale) {
+        Optional<LocalAgent.Reading> local = localAgent.read(history, message, locale);
+        if (local.isPresent() && local.get().replyKey() != null) {
+            Map<String, Object> metadata = new LinkedHashMap<>();
+            metadata.put("understoodBy", LocalAgent.UNDERSTOOD_BY);
+            metadata.put("writtenBy", "TEMPLATE");
+            return new Outcome(composer.text(local.get().replyKey(), locale), metadata, null, IntentTypes.GENERAL_HELP);
+        }
+        QueryUnderstanding.ParsedQuery parsed = local.map(LocalAgent.Reading::parsed)
+                .orElseGet(() -> understanding.understand(message, contextOf(conversation)));
         ProvinceGazetteer.Place said = resolvePlace(parsed, bearerToken);
         AssistantBuildResult built = buildAssistantReply(user, bearerToken, parsed, said, conversation, message, locale);
         remember(conversation, parsed, said);

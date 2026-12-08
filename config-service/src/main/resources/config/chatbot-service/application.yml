@@ -85,3 +85,7 @@ app:
       writer-enabled: ${CHAT_AGENT_WRITER_ENABLED:true}
       history-messages: 8
       prompt-file: ${CHAT_AGENT_PROMPT_FILE:}
+      # Agent dự phòng trên Ollama (model fine-tune, ai-training/chatbot) khi LLM ngoài lỗi / hết hạn mức: chỉ chọn công cụ
+      # hoặc câu mẫu, số liệu và câu trả lời vẫn do luồng luật. Chưa có model trong Ollama thì tự lùi về luồng luật.
+      local-enabled: ${CHAT_LOCAL_AGENT_ENABLED:true}
+      local-model: ${CHAT_LOCAL_AGENT_MODEL:weathertwin-agent}

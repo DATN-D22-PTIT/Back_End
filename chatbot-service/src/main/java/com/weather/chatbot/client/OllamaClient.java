@@ -18,4 +18,10 @@ public interface OllamaClient {
      * Gọi /api/chat với các ví dụ mẫu, buộc đầu ra theo JSON schema; empty nếu Ollama chưa bật hoặc lỗi.
      */
     Optional<String> chatJson(String systemPrompt, List<String[]> examples, String userPrompt, Map<String, Object> schema);
+
+    /**
+     * Gọi /api/chat kèm danh sách công cụ (model agent đã fine-tune, xem ai-training/chatbot): trả lệnh gọi công cụ hoặc văn
+     * bản model trả; empty nếu Ollama chưa bật, chưa có model hoặc lỗi.
+     */
+    Optional<LlmClient.Turn> chatTools(String model, List<Map<String, Object>> messages, List<Map<String, Object>> tools);
 }

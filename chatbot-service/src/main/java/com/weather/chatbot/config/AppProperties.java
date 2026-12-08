@@ -79,6 +79,12 @@ public class AppProperties {
         private int historyMessages = 8;
         /** Đường dẫn file prompt hệ thống ngoài (đọc lại mỗi lần, sửa không cần build); trống thì dùng prompts/agent-system.md. */
         private String promptFile = "";
+        /**
+         * Agent dự phòng chạy trên Ollama (model fine-tune ở ai-training/chatbot) khi LLM ngoài không dùng được: chỉ chọn
+         * công cụ + tham số hoặc một câu mẫu; số liệu và câu trả lời vẫn do luồng luật lấy / viết. Xem LocalAgent.
+         */
+        private boolean localEnabled = true;
+        private String localModel = "weathertwin-agent";
     }
 
     @Getter
