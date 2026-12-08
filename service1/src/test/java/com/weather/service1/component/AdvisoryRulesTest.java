@@ -12,7 +12,6 @@ import com.weather.service1.model.ForecastPoint;
 import com.weather.service1.model.MarineForecast;
 import com.weather.service1.model.RiverDischarge;
 import com.weather.service1.model.RiverStation;
-import com.weather.service1.model.ThunderRisk;
 import com.weather.service1.model.TropicalCyclone;
 import com.weather.service1.util.CommuteWindowUtils;
 import org.junit.jupiter.api.Test;
@@ -277,7 +276,7 @@ class AdvisoryRulesTest {
         assertThat(AdvisoryType.HEAT.titleKey(AdvisoryLevel.WARNING)).isEqualTo("advisory.heat.title");
     }
 
-    // ---------------------------------------------------------------- biển động, bão, lũ
+    // ---------------------------------------------------------------- sóng lớn, bão, lũ
 
     @Test
     void roughSeaFromOffshoreWaves() {
@@ -295,7 +294,7 @@ class AdvisoryRulesTest {
         }
         assertThat(rules.roughSea(hours, NOW)).containsExactly(new Advisory(AdvisoryType.ROUGH_SEA, AdvisoryLevel.DANGER,
                 at(TOMORROW, 3), at(TOMORROW, 6), 4.2, "m"));
-        assertThat(rules.roughSea(hours.stream().map(h -> new MarineForecast.Hour(h.time(), Math.min(2.5, h.waveHeight()),
+        assertThat(rules.roughSea(hours.stream().map(h -> new MarineForecast.Hour(h.time(), Math.min(1.99, h.waveHeight()),
                 null, null, null, null, null, null, null, null, null, null)).toList(), NOW)).isEmpty();
     }
 
@@ -411,12 +410,11 @@ class AdvisoryRulesTest {
         double vis = 20_000.0;
         Double cape = null;
         Double snowfall = null;
-        ThunderRisk risk = null;
         Boolean isDay = null;
         int code = 1;
 
         ForecastMetrics build() {
-            return new ForecastMetrics(temp, temp + 2, humidity, dew, wind, gust, precip, prob, vis, code, cape, snowfall, risk, isDay);
+            return new ForecastMetrics(temp, temp + 2, humidity, dew, wind, gust, precip, prob, vis, code, cape, snowfall, isDay);
         }
     }
 }

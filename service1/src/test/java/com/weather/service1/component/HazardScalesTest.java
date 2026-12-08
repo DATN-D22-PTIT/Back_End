@@ -32,8 +32,8 @@ class HazardScalesTest {
     void seaWarningAtRoughAndDangerousWaves() {
         assertThat(scales.seaState(null)).isNull();
         assertThat(scales.seaWarning(null)).isNull();
-        assertThat(scales.seaWarning(2.5)).isNull();
-        assertThat(scales.seaWarning(2.51)).isEqualTo(AdvisoryLevel.WARNING);
+        assertThat(scales.seaWarning(1.99)).isNull();
+        assertThat(scales.seaWarning(2.0)).isEqualTo(AdvisoryLevel.WARNING);
         assertThat(scales.seaWarning(4.0)).isEqualTo(AdvisoryLevel.WARNING);
         assertThat(scales.seaWarning(4.01)).isEqualTo(AdvisoryLevel.DANGER);
     }

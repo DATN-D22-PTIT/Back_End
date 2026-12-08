@@ -288,7 +288,7 @@ class HazardApiTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.code").value("flood.station.notFound"));
     }
 
-    // ---------------------------------------------------------------- cảnh báo biển động / bão / lũ
+    // ---------------------------------------------------------------- cảnh báo sóng lớn / bão / lũ
 
     @Test
     @Order(4)
@@ -299,7 +299,7 @@ class HazardApiTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.items[?(@.type == 'ROUGH_SEA')].level").value(hasItem("DANGER")))
                 .andExpect(jsonPath("$.data.items[?(@.type == 'ROUGH_SEA')].peakValue").value(hasItem(4.5)))
                 .andExpect(jsonPath("$.data.items[?(@.type == 'ROUGH_SEA')].unit").value(hasItem("m")))
-                .andExpect(jsonPath("$.data.items[?(@.type == 'ROUGH_SEA')].title").value(hasItem("Biển động mạnh (sóng trên 4 m, thang WMO), sóng cao 4,5 m")))
+                .andExpect(jsonPath("$.data.items[?(@.type == 'ROUGH_SEA')].title").value(hasItem("Sóng lớn trên 4 m (mã WMO 6 trở lên), sóng cao 4,5 m")))
                 .andExpect(jsonPath("$.data.items[?(@.type == 'STORM')].level").value(hasItem("DANGER")));
         mvc.perform(get("/api/v1/map/advisories/48").header("Accept-Language", "en"))
                 .andExpect(jsonPath("$.data.items[?(@.type == 'STORM')].peakValue").value(hasItem(140.0)))

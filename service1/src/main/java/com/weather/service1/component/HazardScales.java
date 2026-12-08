@@ -56,7 +56,7 @@ public class HazardScales {
         return h <= s.getVeryHigh() ? SeaState.VERY_HIGH : SeaState.PHENOMENAL;
     }
 
-    /** Cảnh báo sóng: DANGER (&gt; danger-height), WARNING (&gt; warning-height, "biển động"), không thì null. */
+    /** Cảnh báo sóng: DANGER (&gt; danger-height, WMO mã 6+), WARNING (&ge; warning-height, "sóng lớn" QĐ 18/2021), không thì null. */
     public AdvisoryLevel seaWarning(Double waveHeight) {
         if (waveHeight == null) {
             return null;
@@ -64,7 +64,7 @@ public class HazardScales {
         if (waveHeight > marine.getDangerHeight()) {
             return AdvisoryLevel.DANGER;
         }
-        return waveHeight > marine.getWarningHeight() ? AdvisoryLevel.WARNING : null;
+        return waveHeight >= marine.getWarningHeight() ? AdvisoryLevel.WARNING : null;
     }
 
     /** Cấp xoáy thuận nhiệt đới theo cấp Beaufort của gió duy trì (km/h); null -> null. */

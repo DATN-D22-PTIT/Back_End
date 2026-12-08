@@ -12,7 +12,7 @@ import java.util.Optional;
 /** Truy cập marine_forecasts (_id = mã điểm). */
 public interface MarineForecastRepository extends MongoRepository<MarineForecast, String>, MarineForecastRepositoryCustom {
 
-    /** Mọi điểm, hourly chỉ giữ các giờ trong [from, to), không đọc daily (danh sách điểm, cảnh báo biển động). */
+    /** Mọi điểm, hourly chỉ giữ các giờ trong [from, to), không đọc daily (danh sách điểm, cảnh báo sóng lớn). */
     @Aggregation(pipeline = {
             "{ '$project': { 'provinceCode': 1, 'kind': 1, 'lat': 1, 'lon': 1, 'gridLat': 1, 'gridLon': 1, 'issuedAt': 1, "
                     + "'hourly': { '$filter': { 'input': '$hourly', 'as': 'h', "

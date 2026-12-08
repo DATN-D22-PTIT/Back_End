@@ -14,7 +14,7 @@ public record MarineListResponse(String generatedAt, String source, List<Point> 
 
     /**
      * Một điểm: kind COAST (ngoài khơi tỉnh ven biển, name = tên tỉnh) | SEA (vùng biển / đảo, name dịch theo ngôn ngữ);
-     * seaState theo thang WMO / Douglas, warning null | WARNING (sóng &ge; 2,5 m, biển động) | DANGER (&ge; 4 m).
+     * seaState theo thang WMO / Douglas, warning null | WARNING (sóng &ge; 2 m, "sóng lớn" QĐ 18/2021) | DANGER (&gt; 4 m, WMO mã 6+).
      */
     public record Point(String id, String name, String provinceCode, String kind, double lat, double lon, String time,
                         Double waveHeight, Double waveDirection, Double wavePeriod, Double windWaveHeight,

@@ -8,9 +8,9 @@ import java.util.Optional;
  * NOTIFY_TYPES của database/mongodb/02_init_weather_db.js).
  */
 public enum NotificationType {
-    /** Thời tiết nguy hiểm: dông, mưa lớn, gió mạnh, bão, lũ, biển động, băng giá, sương mù (INFO, chỉ khi minLevel = INFO). */
+    /** Thời tiết nguy hiểm: mưa to, gió mạnh, bão, lũ, sóng lớn, sương mù (INFO, chỉ khi minLevel = INFO). */
     SEVERE_WEATHER,
-    /** Nắng nóng, rét đậm / rét hại. */
+    /** Nắng nóng, rét hại. */
     TEMPERATURE_ALERT,
     /** Mưa trong khung giờ đi làm sắp tới. */
     RAIN_ALERT,

@@ -39,6 +39,6 @@ public interface MarineService {
      */
     Optional<MarinePointResponse> nearest(String provinceCode, Integer hours);
 
-    /** Các giờ trong [from, to) của điểm ngoài khơi theo mã tỉnh ven biển (cho cảnh báo biển động). */
+    /** Các giờ trong [from, to) của điểm ngoài khơi theo mã tỉnh ven biển (cho cảnh báo sóng lớn). */
     Map<String, List<MarineForecast.Hour>> coastalHours(Instant from, Instant to);
 }

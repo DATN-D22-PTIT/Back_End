@@ -163,7 +163,7 @@ app:
     fog:
       visibility: 1000
       min-hours: 1
-    # Biển động: ngưỡng sóng lấy từ app.marine.warning-height / danger-height.
+    # Sóng lớn: ngưỡng sóng lấy từ app.marine.warning-height / danger-height.
     rough-sea:
       min-hours: 1
     commute:
@@ -212,8 +212,9 @@ app:
     forecast-days: 7
     default-hours: 72
     max-hours: 168
-    # Sóng (m) lớn hơn warning = WARNING ("rough") / lớn hơn danger = DANGER ("very rough"), cũng là ngưỡng ROUGH_SEA.
-    warning-height: 2.5
+    # Sóng (m) từ warning trở lên = WARNING ("sóng lớn" từ 2 m, QĐ 18/2021/QĐ-TTg Điều 5 khoản 13) / lớn hơn danger =
+    # DANGER (WMO mã 3700: trên 4 m = mã 6 trở lên); cũng là ngưỡng ROUGH_SEA.
+    warning-height: 2.0
     danger-height: 4.0
     # Cận trên (m, tính cả cận) của từng trạng thái biển: bảng WMO mã 3700 (giá trị đúng cận thuộc mã thấp hơn).
     sea-state:

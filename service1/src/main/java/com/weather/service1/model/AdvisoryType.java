@@ -16,7 +16,7 @@ public enum AdvisoryType {
     STRONG_WIND("strongWind", true),
     /** Sương mù: tầm nhìn dưới 1 km (WMO). */
     FOG("fog", false),
-    /** Biển động (tỉnh ven biển, theo điểm ngoài khơi COAST): sóng &gt; app.marine.warning-height (WARNING) / danger-height (DANGER), bảng trạng thái biển WMO. */
+    /** Sóng lớn (tỉnh ven biển, theo điểm ngoài khơi COAST): sóng &ge; app.marine.warning-height (WARNING) / danger-height (DANGER), bảng trạng thái biển WMO. */
     ROUGH_SEA("roughSea", true),
     /** Bão / áp thấp nhiệt đới ảnh hưởng (WARNING trong 72 giờ; DANGER khi dự báo cách đất liền / Hoàng Sa / Trường Sa &le; 200 km trong 48 giờ). */
     STORM("storm", true),

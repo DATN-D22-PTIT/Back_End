@@ -55,7 +55,7 @@ import java.util.function.ToDoubleFunction;
  *   <li>sương mù (FOG, INFO): tầm nhìn dưới 1000 m trong &ge; 1 giờ (WMO International Cloud Atlas).</li>
  * </ul>
  * Không cảnh báo nồm ẩm, dông sét, sương muối (chưa có ngưỡng chính thức).
- * <p>Ngoài chuỗi dự báo của tỉnh: biển động ({@link #roughSea}, điểm ngoài khơi của tỉnh ven biển), bão ({@link #storms}, theo
+ * <p>Ngoài chuỗi dự báo của tỉnh: sóng lớn ({@link #roughSea}, điểm ngoài khơi của tỉnh ven biển), bão ({@link #storms}, theo
  * đường đi GDACS đã tính khoảng cách), lũ sông ({@link #floods}, lưu lượng GloFAS so với ngưỡng P90 / P98 của trạm).
  * <p>Khung đánh giá: các giờ từ giờ hiện tại tới app.advisory.horizon-hours giờ sau. Luật theo ngày (nắng nóng, rét) dùng mọi
  * giờ của ngày địa phương có giờ nằm trong khung (lượt dự báo gồm cả các giờ đã qua của hôm nay). Lượng mưa của Open-Meteo
@@ -118,9 +118,10 @@ public class AdvisoryRules {
     }
 
     /**
-     * Biển động (ROUGH_SEA) của một tỉnh ven biển theo các giờ dự báo của điểm ngoài khơi (COAST): các giờ trong khung
-     * horizon-hours có sóng &gt; app.marine.warning-height (WMO "rough") liên tiếp &ge; app.advisory.rough-sea.min-hours giờ;
-     * DANGER khi có giờ &gt; danger-height (WMO "very rough"). peakValue = sóng lớn nhất (m).
+     * Sóng lớn (ROUGH_SEA) của một tỉnh ven biển theo các giờ dự báo của điểm ngoài khơi (COAST): các giờ trong khung
+     * horizon-hours có sóng &ge; app.marine.warning-height ("sóng lớn": từ 2 m, QĐ 18/2021/QĐ-TTg Điều 5 khoản 13) liên
+     * tiếp &ge; app.advisory.rough-sea.min-hours giờ; DANGER khi có giờ &gt; danger-height (WMO mã 3700: từ mã 6 trở lên).
+     * peakValue = sóng lớn nhất (m).
      */
     public List<Advisory> roughSea(List<MarineForecast.Hour> hours, Instant now) {
         Instant hourStart = now.truncatedTo(ChronoUnit.HOURS);
@@ -130,7 +131,7 @@ public class AdvisoryRules {
                 .sorted(Comparator.comparing(MarineForecast.Hour::time)).toList();
         List<Advisory> out = new ArrayList<>();
         for (List<MarineForecast.Hour> run : runs(upcoming, MarineForecast.Hour::time,
-                h -> h.waveHeight() != null && h.waveHeight() > marine.getWarningHeight(), props.getRoughSea().getMinHours())) {
+                h -> h.waveHeight() != null && h.waveHeight() >= marine.getWarningHeight(), props.getRoughSea().getMinHours())) {
             double peak = run.stream().mapToDouble(MarineForecast.Hour::waveHeight).max().orElseThrow();
             AdvisoryLevel level = peak > marine.getDangerHeight() ? AdvisoryLevel.DANGER : AdvisoryLevel.WARNING;
             out.add(new Advisory(AdvisoryType.ROUGH_SEA, level, run.get(0).time(), run.get(run.size() - 1).time().plus(HOUR),

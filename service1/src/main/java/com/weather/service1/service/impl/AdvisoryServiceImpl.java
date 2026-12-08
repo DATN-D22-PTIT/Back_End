@@ -50,7 +50,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * theo {@link AdvisoryRules}. Job ({@link #runRefreshJob()}) gọi service2 lần lượt cho 34 tỉnh, giữ chuỗi dự báo của từng tỉnh
  * ở Hazelcast advisories ("series:&lt;mã&gt;", app.advisory.forecast-service.series-ttl; tỉnh lỗi giữ chuỗi trước), rồi đánh giá
  * lại danh sách 34 tỉnh ("snapshot:all", chưa dịch, app.advisory.cache-ttl). Một tỉnh (kèm mưa giờ đi làm) dùng chuỗi đã cache,
- * thiếu thì gọi service2 ngay cho tỉnh đó. Ngoài dự báo theo giờ, mỗi lần đánh giá còn đọc MongoDB: biển động (điểm ngoài khơi
+ * thiếu thì gọi service2 ngay cho tỉnh đó. Ngoài dự báo theo giờ, mỗi lần đánh giá còn đọc MongoDB: sóng lớn (điểm ngoài khơi
  * của {@link MarineService}), bão ({@link StormService}), lũ sông ({@link FloodService}); nguồn nào lỗi thì bỏ qua nguồn đó.
  */
 @Slf4j
@@ -295,7 +295,7 @@ public class AdvisoryServiceImpl implements AdvisoryService {
         return cache.getJson(CacheNames.ADVISORIES, KEY_ALL, AdvisorySnapshot.class).orElseGet(this::rebuild);
     }
 
-    /** Đánh giá 34 tỉnh từ chuỗi đã cache + biển động / bão / lũ (chỉ giữ tỉnh có cảnh báo) rồi ghi cache, kể cả khi chưa có dữ liệu. */
+    /** Đánh giá 34 tỉnh từ chuỗi đã cache + sóng lớn / bão / lũ (chỉ giữ tỉnh có cảnh báo) rồi ghi cache, kể cả khi chưa có dữ liệu. */
     private AdvisorySnapshot rebuild() {
         Instant now = Instant.now();
         List<String> codes = catalog.provinces().stream().map(UnitCatalog.ProvinceInfo::code).toList();
@@ -322,7 +322,7 @@ public class AdvisoryServiceImpl implements AdvisoryService {
     }
 
     /**
-     * Cảnh báo không lấy từ dự báo theo giờ của service2, theo mã tỉnh: biển động (giờ trong khung horizon-hours của điểm ngoài
+     * Cảnh báo không lấy từ dự báo theo giờ của service2, theo mã tỉnh: sóng lớn (giờ trong khung horizon-hours của điểm ngoài
      * khơi), bão, lũ sông. Nguồn lỗi -> ghi log, bỏ qua.
      */
     private Map<String, List<Advisory>> hazards(Instant now) {
@@ -332,7 +332,7 @@ public class AdvisoryServiceImpl implements AdvisoryService {
             marineService.coastalHours(hourStart, hourStart.plus(Math.max(1, props.getAdvisory().getHorizonHours()), ChronoUnit.HOURS))
                     .forEach((code, hours) -> add(out, code, rules.roughSea(hours, now)));
         } catch (RuntimeException e) {
-            log.warn("Không đánh giá được cảnh báo biển động: {}", e.toString());
+            log.warn("Không đánh giá được cảnh báo sóng lớn: {}", e.toString());
         }
         try {
             rules.storms(stormService.activeStorms(), now).forEach((code, list) -> add(out, code, list));

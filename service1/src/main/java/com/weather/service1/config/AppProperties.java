@@ -381,7 +381,7 @@ public class AppProperties {
         private int minHours = 1;
     }
 
-    /** Biển động (ROUGH_SEA): ngưỡng sóng lấy từ app.marine.warning-height / danger-height. */
+    /** Sóng lớn (ROUGH_SEA): ngưỡng sóng lấy từ app.marine.warning-height / danger-height. */
     @Data
     public static class RoughSea {
         /** Số giờ liên tiếp tối thiểu. */
@@ -476,11 +476,11 @@ public class AppProperties {
         /** hours tối đa (lớn hơn -> bằng mức này, nhỏ hơn 1 -> 1). */
         private int maxHours = 168;
         /**
-         * Sóng lớn hơn mức này (m): warning = WARNING; cũng là ngưỡng ROUGH_SEA (WARNING). Mặc định = cận dưới "rough" của bảng
-         * trạng thái biển WMO (mã 3700, giá trị đúng cận thuộc mã thấp hơn).
+         * Sóng từ mức này trở lên (m): warning = WARNING; cũng là ngưỡng ROUGH_SEA (WARNING). Mặc định 2 m = "sóng lớn" của
+         * QĐ 18/2021/QĐ-TTg (Điều 5 khoản 13: "sóng trên biển có độ cao từ 2 m trở lên").
          */
-        private double warningHeight = 2.5;
-        /** Sóng lớn hơn mức này (m): warning = DANGER; ROUGH_SEA mức DANGER (cận dưới "very rough" của WMO). */
+        private double warningHeight = 2.0;
+        /** Sóng lớn hơn mức này (m): warning = DANGER; ROUGH_SEA mức DANGER (WMO mã 3700: trên 4 m là mã 6 trở lên). */
         private double dangerHeight = 4.0;
         private SeaStateScale seaState = new SeaStateScale();
         private List<MarinePoint> points = List.of(

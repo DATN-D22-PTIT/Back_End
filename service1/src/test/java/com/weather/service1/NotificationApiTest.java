@@ -372,7 +372,7 @@ class NotificationApiTest extends AbstractIntegrationTest {
         assertThat(heat.getString("severity")).isEqualTo("DANGER");
         assertThat(heat.getString("title")).isEqualTo(name(A) + ": Nắng nóng (trên 35°C), cao nhất 39,5°C");
         assertThat(heat.getString("content")).isEqualTo("Nắng nóng (trên 35°C), cao nhất 39,5°C tại " + name(A) + ", từ "
-                + label(a.from()) + " đến " + label(a.to()) + ". Theo dõi dự báo và chủ động phòng tránh.");
+                + label(a.from()) + " đến " + label(a.to()) + ".");
         assertThat(heat.getString("messageKey")).isEqualTo("notification.advisory");
         assertThat(heat.getList("params", Object.class)).hasSize(4);
         assertThat(heat.getString("regionCode")).isEqualTo(A);
@@ -496,7 +496,7 @@ class NotificationApiTest extends AbstractIntegrationTest {
                 .isEqualTo(name(A) + ": Heat (above 35°C), high of 39.5°C");
         assertThat(find(en.path("items"), "TEMPERATURE_ALERT").path("content").asText())
                 .isEqualTo("Heat (above 35°C), high of 39.5°C in " + name(A) + ", from " + label(a.from()) + " to " + label(a.to())
-                        + ". Follow the forecast and take precautions.");
+                        + ".");
         assertThat(find(en.path("items"), "RAIN_ALERT").path("title").asText())
                 .isEqualTo("Chance of rain during your commute in " + name(H) + " (" + windowStart + "–" + windowEnd + ")");
 
