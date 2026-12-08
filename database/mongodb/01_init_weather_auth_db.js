@@ -148,7 +148,7 @@ define('otp_codes', schema(['phone', 'codeHash', 'expiresAt'], {
   [{ expiresAt: 1 }, { name: 'ttl_otp_expires', expireAfterSeconds: 3600 }]
 ]);
 
-// ---------- audit_logs: nhật ký thao tác (cùng cấu trúc audit_logs của weather_db) ----------
+// ---------- audit_logs: nhật ký thao tác (nhật ký duy nhất của hệ thống) ----------
 // action: LOGIN, LOGOUT, REGISTER, PASSWORD_CHANGE, ROLE_CHANGE, USER_LOCK, USER_UNLOCK, USER_CREATE, PROFILE_UPDATE
 // (để chuỗi tự do như 02 để thêm hành động mới không cần đổi validator). userId null = đăng nhập thất bại mà không xác
 // định được tài khoản (userName = email / SĐT đã nhập). before / after: chi tiết (vd. { roles: [...] }, { method: "OTP" }).

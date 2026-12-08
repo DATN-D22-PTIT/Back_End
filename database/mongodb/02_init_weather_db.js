@@ -161,18 +161,6 @@ define('administrative_boundaries', schema(['name', 'searchName', 'level', 'unit
   [{ level: 1 }, { name: 'ix_boundaries_level' }]
 ]);
 
-// Đơn vị trước sáp nhập 2025. Mã cũ bị dùng lại nên _id có tiền tố "OLD-".
-define('legacy_boundaries', schema(['code', 'name', 'level'], {
-  _id: { bsonType: 'string', pattern: '^OLD-' },
-  code: STR,
-  name: STR,
-  level: enumOf(['PROVINCE', 'DISTRICT', 'COMMUNE']),
-  mergedIntoCode: STR_N,
-  effectiveTo: DATE_N
-}), [
-  [{ mergedIntoCode: 1 }, { name: 'ix_legacy_merged' }]
-]);
-
 // Vùng khí hậu (UC3.2): _id = mã vùng KTTV (B1..B4, N1..N3), regionCodes = mã các tỉnh thành viên (theo tỉnh lỵ, mỗi tỉnh đúng
 // một vùng). simulation-service seed khi khởi động nếu collection rỗng (classpath:seed/climate-zones.json, giống
 // 03_seed_weather_db.js). geometry để null (FE tô màu các tỉnh thành viên).
@@ -385,9 +373,8 @@ define('marine_forecasts', schema(['kind', 'lat', 'lon', 'issuedAt', 'hourly'], 
 
 // Bão / áp thấp nhiệt đới từ GDACS (EC-JRC/UN), _id = eventid của GDACS. Job 30 phút ghi đè cả bản ghi các cơn có đường đi qua
 // 95-140°E, 0-30°N, còn hoạt động hoặc tan chưa quá 7 ngày. Gió km/h (gió duy trì), khoảng cách km, thời gian UTC.
-// category theo thang Việt Nam (gió duy trì lớn nhất đã đạt). Điểm đường đi có thêm distanceKm (tới đất liền VN / Hoàng Sa /
+// Cấp (áp thấp nhiệt đới / bão theo cấp Beaufort) không lưu, service1 tính khi trả API. Điểm đường đi có thêm distanceKm (tới đất liền VN / Hoàng Sa /
 // Trường Sa), inEastSea, regionCodes (tỉnh ven biển gần) cho cảnh báo STORM. Tự xóa khi updatedAt quá 60 ngày.
-const STORM_CATEGORY = enumOf(['LOW', 'TROPICAL_DEPRESSION', 'STORM', 'SEVERE_STORM', 'VERY_SEVERE_STORM', 'SUPER_TYPHOON'], true);
 const TRACK_POINT = {
   bsonType: 'object',
   required: ['time', 'lat', 'lon'],
@@ -396,7 +383,6 @@ const TRACK_POINT = {
     lat: { bsonType: NUM },
     lon: { bsonType: NUM },
     windKmh: { bsonType: NUM_N },
-    category: STORM_CATEGORY,
     forecast: BOOL,
     distanceKm: { bsonType: NUM_N },
     inEastSea: BOOL,
@@ -409,7 +395,6 @@ define('tropical_cyclones', schema(['name', 'active', 'updatedAt', 'fetchedAt', 
   name: { bsonType: 'string', minLength: 1 },
   alertLevel: enumOf(['GREEN', 'ORANGE', 'RED'], true),
   active: BOOL,
-  category: STORM_CATEGORY,
   maxWindKmh: { bsonType: NUM_N },
   affectsVietnam: BOOL,
   nearestDistanceKm: { bsonType: NUM_N },
@@ -585,6 +570,8 @@ define('simulation_scenarios', schema(['name', 'createdBy', 'status'], {
     properties: { start: DATE, end: DATE, hours: { bsonType: ['int', 'long', 'null'], minimum: 1 } }
   },
   adjustedParams: OBJ_N,
+  // Cách áp điều chỉnh: SHOCK = một lần vào trạng thái ban đầu; SUSTAINED = duy trì suốt khoảng mô phỏng (null = SHOCK).
+  mode: enumOf(['SHOCK', 'SUSTAINED'], true),
   baseline: OBJ_N,
   // Vùng người dùng tự vẽ, nhúng trong kịch bản (luôn đọc/ghi cùng kịch bản).
   customAreas: {
@@ -609,7 +596,7 @@ define('simulation_scenarios', schema(['name', 'createdBy', 'status'], {
 ]);
 
 // Một lần chạy (UC3.4). Ảnh chụp kịch bản lúc chạy (scenarioName, regionCodes, periodStart / periodEnd, adjustedParams,
-// areaAdjustments) và model (modelName, modelVersion) để kết quả ổn định khi kịch bản / model đổi sau đó. progress 0-100.
+// mode, areaAdjustments) và model (modelName, modelVersion) để kết quả ổn định khi kịch bản / model đổi sau đó. progress 0-100.
 // FAILED: errorCode = khóa i18n, errorMessage = chi tiết kỹ thuật. evaluation = tóm tắt lần đánh giá gần nhất (UC3.5):
 // { evaluatedAt, hoursEvaluated, hoursTotal, regions, metrics: [{metricType, mae, rmse, bias, n}], byRegion: [...] }.
 define('simulation_sessions', schema(['scenarioId', 'runBy', 'status'], {
@@ -627,6 +614,7 @@ define('simulation_sessions', schema(['scenarioId', 'runBy', 'status'], {
   periodStart: DATE_N,
   periodEnd: DATE_N,
   adjustedParams: OBJ_N,
+  mode: enumOf(['SHOCK', 'SUSTAINED'], true),
   areaAdjustments: {
     bsonType: 'array',
     items: { bsonType: 'object', properties: { name: STR_N, regionCodes: STR_ARR, params: OBJ_N } }
@@ -933,24 +921,6 @@ define('job_locks', schema(['job', 'slotStart', 'createdAt'], {
   createdAt: DATE
 }), [
   [{ createdAt: 1 }, { name: 'ttl_job_locks', expireAfterSeconds: 172800 }]
-]);
-
-define('audit_logs', schema(['action', 'result', 'createdAt'], {
-  userId: STR_N,
-  userName: STR_N,
-  action: { bsonType: 'string', minLength: 1 },
-  targetEntity: STR_N,
-  targetId: { bsonType: ['string', 'objectId', 'null'] },
-  result: enumOf(['SUCCESS', 'FAILURE']),
-  before: OBJ_N,
-  after: OBJ_N,
-  ipAddress: STR_N,
-  userAgent: STR_N,
-  createdAt: DATE
-}), [
-  [{ userId: 1, createdAt: -1 }, { name: 'ix_audit_user_time' }],
-  [{ targetEntity: 1, targetId: 1, createdAt: -1 }, { name: 'ix_audit_target' }],
-  [{ createdAt: -1 }, { name: 'ix_audit_time' }]
 ]);
 
 // ---------- Tóm tắt ----------

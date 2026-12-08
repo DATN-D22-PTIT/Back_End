@@ -3,7 +3,7 @@
 Sơ đồ thực thể – quan hệ (ERD **logic**) của toàn bộ dữ liệu hệ thống, vẽ theo đúng schema hiện tại trong
 `database/mongodb/01_init_weather_auth_db.js` và `02_init_weather_db.js`.
 
-- **2 database, 42 collection**: `weather_auth_db` (6 collection, authen-service) và `weather_db` (36 collection, các
+- **2 database, 41 collection**: `weather_auth_db` (6 collection, authen-service) và `weather_db` (35 collection, các
   service còn lại). Mỗi collection là một **thực thể**.
 - **PK** = `_id`. **FK** = trường lưu id / mã của thực thể khác (tham chiếu logic: MongoDB **không có khóa ngoại**, service
   ghi dữ liệu tự đảm bảo toàn vẹn). **UK** = có unique index.
@@ -37,14 +37,14 @@ File trong thư mục này:
 
 | Hình | Nhóm | Thực thể |
 |---|---|---|
-| 0 | Tổng thể | 42 collection |
+| 0 | Tổng thể | 41 collection |
 | 1 | Người dùng & xác thực (`weather_auth_db`) | users, user_credentials, social_accounts, refresh_tokens, otp_codes, audit_logs |
-| 2 | Hành chính & địa lý | administrative_boundaries, legacy_boundaries, meteorological_zones, landmarks, grid_points |
+| 2 | Hành chính & địa lý | administrative_boundaries, meteorological_zones, landmarks, grid_points |
 | 3 | Bản đồ thời tiết & thiên tai (M1) | weather_layer_configs, region_weather_current, weather_grid_data, weather_grid_forecast, marine_forecasts, tropical_cyclones, river_stations, river_discharge |
 | 4 | Dự báo & dữ liệu (M2, M5) | weather_data_sources, raw_weather_ingestions, hourly_forecasts, daily_forecasts, forecast_archive, observed_weather_history, export_jobs |
 | 5 | Mô phỏng & model AI (M3, M5) | simulation_scenarios, simulation_sessions, simulation_results, simulation_evaluations, ai_model_versions |
 | 6 | Tùy chọn cá nhân & thông báo (M6) | user_preferences, user_location_contexts, user_search_histories, notification_settings, notification_events, user_notifications, user_devices |
-| 7 | Hệ thống | job_locks, audit_logs (`weather_db`) |
+| 7 | Hệ thống & tin tức | job_locks, news_articles |
 | 8 | Chatbot (M4) | chat_conversations, chat_messages |
 
 ## Hình 0 – Tổng thể
@@ -71,11 +71,9 @@ erDiagram
     users ||--o{ simulation_sessions : "runBy"
     users ||--o{ export_jobs : "requestedBy"
     users |o--o{ ai_model_versions : "createdBy"
-    users |o--o{ audit_logs : "userId"
 
     %% ---------- hành chính & địa lý ----------
     administrative_boundaries |o--o{ administrative_boundaries : "parentCode"
-    administrative_boundaries |o--o{ legacy_boundaries : "mergedIntoCode"
     meteorological_zones |o--|{ administrative_boundaries : "regionCodes[]"
     administrative_boundaries |o--o{ landmarks : "provinceCode, communeCode"
     administrative_boundaries |o--o{ grid_points : "regionCode"
@@ -90,6 +88,7 @@ erDiagram
     administrative_boundaries ||--o{ river_stations : "provinceCode"
     river_stations ||--o| river_discharge : "_id"
     weather_layer_configs
+    news_articles
 
     %% ---------- dự báo & dữ liệu ----------
     weather_data_sources |o--o{ region_weather_current : "sourceCode"
@@ -214,7 +213,6 @@ erDiagram
 ```mermaid
 erDiagram
     administrative_boundaries |o--o{ administrative_boundaries : "parentCode (xã thuộc tỉnh)"
-    administrative_boundaries |o--o{ legacy_boundaries : "mergedIntoCode"
     meteorological_zones |o--|{ administrative_boundaries : "regionCodes[]"
     administrative_boundaries |o--o{ landmarks : "provinceCode, communeCode"
     administrative_boundaries |o--o{ grid_points : "regionCode"
@@ -235,14 +233,6 @@ erDiagram
         string[] mergedFrom "tên tỉnh cũ đã gộp"
         date effectiveFrom
         string source
-    }
-    legacy_boundaries {
-        string _id PK "OLD-mã cũ"
-        string code
-        string name
-        string level "PROVINCE | DISTRICT | COMMUNE"
-        string mergedIntoCode FK "đơn vị mới sau sáp nhập 2025"
-        date effectiveTo
     }
     meteorological_zones {
         string _id PK "B1..B4, N1..N3"
@@ -335,7 +325,6 @@ erDiagram
         string name
         string alertLevel "GREEN | ORANGE | RED"
         bool active
-        string category "thang Việt Nam"
         double maxWindKmh
         bool affectsVietnam
         double nearestDistanceKm
@@ -545,6 +534,8 @@ erDiagram
         double predictedValue
         double actualValue "lấy từ observed_weather_history"
         double error "predicted - actual"
+        double baselineValue "dự báo gốc của giờ đó"
+        double baselineError "baseline - actual (chỉ khi baseline là dự báo)"
         date createdAt
     }
     ai_model_versions {
@@ -670,25 +661,19 @@ erDiagram
     }
 ```
 
-## Hình 7 – Hệ thống
+## Hình 7 – Hệ thống & tin tức
 
 ```mermaid
 erDiagram
-    users |o--o{ audit_logs : "userId"
-
-    audit_logs["audit_logs (weather_db)"] {
-        objectId _id PK
-        string userId FK
-        string userName
-        string action
-        string targetEntity
-        string targetId
-        string result "SUCCESS | FAILURE"
-        object before
-        object after
-        string ipAddress
-        string userAgent
-        date createdAt
+    news_articles {
+        string _id PK "UUID theo đường dẫn bài"
+        string source
+        string title
+        string summary
+        string link "bài gốc"
+        string imageUrl
+        date publishedAt "TTL 7 ngày"
+        date fetchedAt
     }
     job_locks {
         string _id PK "tên job : mốc bắt đầu lượt"

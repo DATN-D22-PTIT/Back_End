@@ -16,7 +16,7 @@ mongosh "mongodb://localhost:27017" --file database/mongodb/03_seed_weather_db.j
 | # | File | Nội dung |
 |---|---|---|
 | 1 | `01_init_weather_auth_db.js` | DB `weather_auth_db` (authen-service): 6 collection (gồm nhật ký `audit_logs`), validator, index |
-| 2 | `02_init_weather_db.js` | DB `weather_db`: 36 collection nghiệp vụ (2 time-series), validator, index |
+| 2 | `02_init_weather_db.js` | DB `weather_db`: 35 collection nghiệp vụ (2 time-series), validator, index |
 | 3 | `03_seed_weather_db.js` | Nguồn dữ liệu (Open-Meteo, Open-Meteo Archive, Open-Meteo Marine, Open-Meteo Flood, GDACS, RainViewer), 12 lớp bản đồ, 34 tỉnh/thành kèm ranh giới (tỉnh đã có chỉ `$set` trường thuộc tính, hình học chỉ ghi khi thêm mới; giữ trường do service1 ghi) |
 
 - **Chạy lại bao nhiêu lần cũng được**: collection đã có thì chỉ cập nhật validator (`collMod`), index trùng tên
@@ -69,14 +69,13 @@ db.administrative_boundaries.find({ geometry: { $geoIntersects: { $geometry: { t
 | `social_accounts` | Liên kết Google/Microsoft | `ux_social_provider_uid` (unique), `ix_social_user` |
 | `refresh_tokens` | SHA-256 của refresh token | `ux_refresh_token_hash` (unique), `ix_refresh_user`, `ttl_refresh_expires` (xóa khi hết hạn) |
 | `otp_codes` | OTP qua SMS (lưu hash) | `ix_otp_phone_created`, `ttl_otp_expires` (xóa 1 giờ sau khi hết hạn) |
-| `audit_logs` | Nhật ký thao tác (cùng cấu trúc `audit_logs` của `weather_db`, thêm `targetName`, `errorCode`): `userId`, `userName`, `action` (`LOGIN`, `LOGOUT`, `REGISTER`, `PASSWORD_CHANGE`, `ROLE_CHANGE`, `USER_LOCK`, `USER_UNLOCK`, `USER_CREATE`, `PROFILE_UPDATE`), `targetEntity` / `targetId` / `targetName`, `result` `SUCCESS` / `FAILURE`, `errorCode`, `before` / `after`, `ipAddress`, `userAgent`, `createdAt`. Chỉ authen-service ghi (chèn mới, không sửa) | `ix_audit_user_time`, `ix_audit_action_time`, `ix_audit_target`, `ttl_audit_created` (`createdAt`, mặc định 180 ngày = `app.audit.retention`; script đọc `WF_AUDIT_RETENTION_DAYS`, authen-service khi khởi động chỉnh TTL theo cấu hình của nó bằng `collMod`) |
+| `audit_logs` | Nhật ký thao tác (nhật ký duy nhất của hệ thống): `userId`, `userName`, `action` (`LOGIN`, `LOGOUT`, `REGISTER`, `PASSWORD_CHANGE`, `ROLE_CHANGE`, `USER_LOCK`, `USER_UNLOCK`, `USER_CREATE`, `PROFILE_UPDATE`), `targetEntity` / `targetId` / `targetName`, `result` `SUCCESS` / `FAILURE`, `errorCode`, `before` / `after`, `ipAddress`, `userAgent`, `createdAt`. Chỉ authen-service ghi (chèn mới, không sửa) | `ix_audit_user_time`, `ix_audit_action_time`, `ix_audit_target`, `ttl_audit_created` (`createdAt`, mặc định 180 ngày = `app.audit.retention`; script đọc `WF_AUDIT_RETENTION_DAYS`, authen-service khi khởi động chỉnh TTL theo cấu hình của nó bằng `collMod`) |
 
 ### weather_db
 
 | Nhóm | Collection | Ghi chú |
 |---|---|---|
 | Ranh giới | `administrative_boundaries` | Chỉ đơn vị **hiện hành** (sau 01/07/2025). `_id` = mã chính thức (`"01"`, mã xã 5 số). `searchName` không dấu. Index 2dsphere `geo_boundaries_geometry` |
-| | `legacy_boundaries` | Đơn vị trước 2025, `_id` = `"OLD-<mã>"`, `mergedIntoCode` trỏ đơn vị mới |
 | | `meteorological_zones` | Vùng khí tượng, `regionCodes` = danh sách tỉnh thuộc vùng |
 | Địa danh | `landmarks` | Địa danh cho tìm kiếm trên bản đồ, service1 seed từ `geo/landmarks.json` (ghi đè mỗi lần khởi động). `_id` = slug (`"ho-hoan-kiem"`), `searchName` không dấu. Index 2dsphere `geo_landmarks_location`, `ix_landmarks_search` |
 | Nguồn | `weather_data_sources` | `_id` = mã nguồn (`OPEN_METEO`...). Job của service1 / service2 cập nhật `status` (`ACTIVE` / `ERROR`) + `lastSyncAt` sau mỗi lượt; nguồn quản trị viên đặt `INACTIVE` thì job định kỳ bỏ lượt và job không bao giờ đổi trạng thái đó |
@@ -88,7 +87,7 @@ db.administrative_boundaries.find({ geometry: { $geoIntersects: { $geometry: { t
 | | `weather_grid_data` | **Time-series** (`observedAt`, `meta.gridId`), tự xóa sau 365 ngày (service1 `app.retention.weather-grid-data`); service1 ghi giá trị giờ hiện tại của dự báo lưới mỗi 3 giờ |
 | | `weather_grid_forecast` | Dự báo 48 giờ theo giờ của điểm lưới (`pointId` = `"<lat>,<lon>"`, `kind` `GRID`) và 34 điểm tỉnh (`pointId` = mã tỉnh, `kind` `PROVINCE`), 16 biến (gió km/h, khí áp hPa MSL, tầm nhìn km); service1 upsert theo `ux_grid_forecast_point_time` (`pointId`, `time`) mỗi 3 giờ; `ttl_grid_forecast_time` xóa khi giờ dự báo đã qua 1 ngày; `ix_grid_forecast_issued` |
 | Biển, bão, lũ | `marine_forecasts` | Dự báo biển (Open-Meteo Marine) của một điểm, `_id` = mã điểm (`coast-<mã tỉnh>`, `hoang-sa`, `truong-sa`...), `kind` `COAST` / `SEA`, `hourly[]` (sóng, sóng gió, sóng lừng, nhiệt độ nước, dòng chảy m/s, mực nước) + `daily[]`; ghi đè mỗi 3 giờ; `ix_marine_province`, `ttl_marine_issued` (2 ngày) |
-| | `tropical_cyclones` | Bão / áp thấp nhiệt đới từ GDACS, `_id` = eventid; `category` thang Việt Nam, `position`, `track[]` (kèm `distanceKm`, `inEastSea`, `regionCodes` cho cảnh báo), `cone` (GeoJSON); ghi đè mỗi 30 phút; `ttl_storm_updated` (60 ngày) |
+| | `tropical_cyclones` | Bão / áp thấp nhiệt đới từ GDACS, `_id` = eventid; cấp bão không lưu (service1 tính theo cấp Beaufort khi trả API), `position`, `track[]` (kèm `distanceKm`, `inEastSea`, `regionCodes` cho cảnh báo), `cone` (GeoJSON); ghi đè mỗi 30 phút; `ttl_storm_updated` (60 ngày) |
 | | `river_stations` | Trạm sông, `_id` = mã trạm, `location` = ô GloFAS đã dò (2dsphere `geo_river_station_location`), `thresholds` { `p50`, `p90`, `p98` (m³/s), `from`, `to`, `days`, `computedAt` } tính một lần từ 3 năm lưu lượng; `ix_river_station_province` |
 | | `river_discharge` | Lưu lượng theo ngày của một trạm (7 ngày qua + 30 ngày tới; `discharge`, `dischargeMax`, `dischargeMin` của tổ hợp), `_id` = mã trạm, ghi đè hằng ngày; `ix_river_discharge_province`, `ttl_river_discharge_issued` (7 ngày) |
 | Tin thời tiết | `news_articles` | Bài báo điện tử về thời tiết đọc từ RSS (service1), `_id` = UUID theo đường dẫn bài; chỉ `source`, `title`, `summary`, `link`, `imageUrl`, `publishedAt`, `fetchedAt` (không có toàn văn); `ttl_news_published` (7 ngày) |
@@ -106,8 +105,7 @@ db.administrative_boundaries.find({ geometry: { $geoIntersects: { $geometry: { t
 | | `user_devices` | Thiết bị nhận thông báo đẩy (app mobile, FCM): `token` unique `ux_devices_token`, `userId`, `platform` `ANDROID` \| `IOS` \| `WEB`, `locale`, `appVersion`, `createdAt`, `lastSeenAt` (TTL `ttl_devices_last_seen`: 60 ngày không mở app thì xóa); index `ix_devices_user` |
 | Chatbot | `chat_conversations` | Hội thoại của người dùng (`userId`, `title`) và ngữ cảnh lượt trước (`lastIntent`, `lastTimeScope`, `lastRegionCode`...); tự xóa sau 7 ngày kể từ tin nhắn cuối (`ttl_chat_conv_updated`) |
 | | `chat_messages` | Tin nhắn (`conversationId`, `role` `USER` \| `ASSISTANT`, `content`, `intent`, `pendingAction` = thẻ mô phỏng chờ xác nhận); tự xóa sau 7 ngày (`ttl_chat_msg_created`) |
-| Hệ thống | `audit_logs` | Nhật ký thao tác |
-| | `job_locks` | Khóa lượt chạy job của service1 (thời tiết tỉnh, dự báo lưới, cảnh báo, biển, bão, lũ, ngưỡng lũ) và service2 (quan trắc), kể cả lượt chạy tay qua `/internal/jobs` (`<nguồn>:MANUAL`) (`_id` = `"<job>:<mốc bắt đầu lượt>"`, chỉ instance chèn được mới chạy lượt đó), tự xóa sau 2 ngày (`ttl_job_locks`) |
+| Hệ thống | `job_locks` | Khóa lượt chạy job của service1 (thời tiết tỉnh, dự báo lưới, cảnh báo, biển, bão, lũ, ngưỡng lũ) và service2 (quan trắc), kể cả lượt chạy tay qua `/internal/jobs` (`<nguồn>:MANUAL`) (`_id` = `"<job>:<mốc bắt đầu lượt>"`, chỉ instance chèn được mới chạy lượt đó), tự xóa sau 2 ngày (`ttl_job_locks`) |
 
 Time-series của MongoDB **không hỗ trợ validator**, nên `weather_grid_data` và `observed_weather_history` không có
 `$jsonSchema`; cấu trúc ghi trong comment của `02_init_weather_db.js`. MongoDB tự tạo thêm index `meta_1_observedAt_1`.
@@ -142,7 +140,7 @@ bỏ, thay bằng `ObjectId` hoặc mã tự nhiên. Các bảng sau được g�
 | `user_watched_locations` | `user_preferences.watchedRegionCodes[]` | Danh sách ngắn, luôn đọc cùng tùy chọn |
 | `grid_points` + `weather_grid_data` | `grid_points` + time-series `weather_grid_data` | Giữ tách: điểm lưới cố định (có 2dsphere), số liệu theo thời gian lưu time-series (nén tốt, TTL 365 ngày) |
 | `observed_weather_history` | time-series | Dữ liệu theo thời gian, truy vấn theo vùng + khoảng thời gian |
-| `administrative_boundaries` (có `effective_from/to`) + `boundary_merge_mappings` | `administrative_boundaries` (chỉ hiện hành) + `legacy_boundaries` | Sáp nhập 2025 **dùng lại mã** (vd. `24`: Bắc Giang cũ, Bắc Ninh mới) nên không thể dùng mã làm `_id` cho cả cũ lẫn mới. Tách riêng: bản hiện hành có `_id` = mã, bản cũ `_id` = `OLD-<mã>` và `mergedIntoCode`. `mergedFrom` ghi tên các tỉnh cũ đã gộp |
+| `administrative_boundaries` (có `effective_from/to`) + `boundary_merge_mappings` | `administrative_boundaries` (chỉ hiện hành) | Chỉ lưu đơn vị hiện hành; `mergedFrom` ghi tên các tỉnh cũ đã gộp (tra cứu theo tên tỉnh cũ dùng trường này). Không có collection đơn vị cũ (`legacy_boundaries`, `audit_logs` của `weather_db` đã bỏ khỏi script 08/12/2026 vì không service nào dùng; DB đã tạo trước đó vẫn còn collection rỗng, có thể tự `drop`) |
 | `region_weather_current.data_source_id`, FK sang `weather_data_sources` | `sourceCode` (chuỗi) | Tham chiếu bằng mã nguồn cho dễ đọc; MongoDB không có FK |
 | Cột JSON `NVARCHAR(MAX)` + `ISJSON` | Object nhúng (`metrics`, `config`, `adjustedParams`...) | Lưu và truy vấn trực tiếp |
 | `GEOMETRY` SRID 4326 | GeoJSON + index `2dsphere` | |
