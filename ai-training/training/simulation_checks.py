@@ -29,7 +29,8 @@ import numpy as np
 from training.common import save_json, setup_logging, utf8_stdout
 
 from app.models.base import ModelMeta  # isort: skip
-from app.schemas import Adjustments, AdjustmentParams, AreaAdjustment, HourMetrics, SimulateRegion, SimulateRequest  # isort: skip
+from app.schemas import (Adjustments, AdjustmentParams, AreaAdjustment, HourMetrics, SimulateRegion,  # isort: skip
+                         SimulateRequest, SimulationMode)
 from models_impl.emulator_core import haversine_km  # isort: skip
 from models_impl.unet_emulator import UNetEmulator  # isort: skip
 
@@ -92,34 +93,14 @@ def scaled(model: UNetEmulator, analysis: float = 1.0, perturbation: float = 1.0
     return m
 
 
-def _spread_only_adjusted(original):
-    """Bọc spread_point_values: chỉ các tỉnh có điều chỉnh khác 0 tham gia trải ra lưới. Tỉnh lân cận có trong request để
-    đọc kết quả, nhưng không thuộc kịch bản (như khi người dùng chỉ chọn tỉnh mục tiêu) nên không "chặn" vùng điều chỉnh."""
-
-    def spread(grid_lat, grid_lon, lat, lon, values, radius_km, decay_km, blend_km):
-        values = np.atleast_2d(np.asarray(values, dtype=np.float64))
-        keep = np.any(values != 0, axis=0)
-        radii = np.broadcast_to(np.asarray(radius_km, dtype=np.float64), keep.shape)
-        return original(grid_lat, grid_lon, np.asarray(lat)[keep], np.asarray(lon)[keep], values[:, keep], radii[keep],
-                        decay_km, blend_km)
-
-    return spread
-
-
 def effects(model: UNetEmulator, regions: list[SimulateRegion], start: datetime, hours: int, target: str,
-            params: Optional[dict[str, float]]) -> dict[str, np.ndarray]:
+            params: Optional[dict[str, float]], mode: SimulationMode = SimulationMode.SHOCK) -> dict[str, np.ndarray]:
     """{mã tỉnh: (len(LEADS),) kết quả - baseline của nhiệt độ}; params None = không điều chỉnh. Chỉ tỉnh mục tiêu thuộc
-    kịch bản; các tỉnh khác chỉ để quan sát (xem _spread_only_adjusted)."""
-    import models_impl.unet_emulator as emulator_module
-
+    kịch bản; các tỉnh khác chỉ để quan sát (engine chỉ trải điều chỉnh từ tỉnh có tham số khác 0, như simulation-service
+    gửi mọi tỉnh)."""
     adj = Adjustments(areas=[AreaAdjustment(regionCodes=[target], params=AdjustmentParams(**params))] if params else [])
-    req = SimulateRequest(start=start, hours=hours, stepHours=1, regions=regions, adjustments=adj)
-    original = emulator_module.spread_point_values
-    emulator_module.spread_point_values = _spread_only_adjusted(original)
-    try:
-        res = model.simulate(req)
-    finally:
-        emulator_module.spread_point_values = original
+    req = SimulateRequest(start=start, hours=hours, stepHours=1, regions=regions, adjustments=adj, mode=mode)
+    res = model.simulate(req)
     out = {}
     for region, result in zip(regions, res.results):
         base = {h.time: h.temp for h in region.baseline}
@@ -150,6 +131,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     model = load_model(artifact)
     regions, start = load_regions(args.mongo_uri)
     by_code = {r.regionCode: r for r in regions}
+    mode = SimulationMode(args.mode)
     if args.region not in by_code:
         raise SystemExit(f"Không có tỉnh {args.region} trong dữ liệu")
     t = by_code[args.region]
@@ -161,11 +143,11 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
              args.region, near)
 
     result: dict[str, Any] = {"artifact": artifact.name, "start": start.isoformat(), "hours": args.hours,
-                              "target": args.region, "leads": list(LEADS),
+                              "target": args.region, "mode": mode.value, "leads": list(LEADS),
                               "watch": [{"code": c, "distanceKm": round(dist[c], 1)} for c in watch]}
     result["noAdjustmentMaxAbsDiff"] = max_abs_vs_baseline(model, regions, start, args.hours)
-    e1 = effects(model, regions, start, args.hours, args.region, {"temperature": 1.0})
-    e2 = effects(model, regions, start, args.hours, args.region, {"temperature": 2.0})
+    e1 = effects(model, regions, start, args.hours, args.region, {"temperature": 1.0}, mode)
+    e2 = effects(model, regions, start, args.hours, args.region, {"temperature": 2.0}, mode)
     result["effectPlus1"] = {c: e1[c].round(3).tolist() for c in watch}
     result["effectPlus2"] = {c: e2[c].round(3).tolist() for c in watch}
     with np.errstate(invalid="ignore", divide="ignore"):
@@ -174,7 +156,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     for kind in ("analysis", "perturbation"):
         for mult in MULTIPLIERS:
             m = scaled(model, **{kind: mult})
-            e = effects(m, regions, start, args.hours, args.region, {"temperature": 2.0})
+            e = effects(m, regions, start, args.hours, args.region, {"temperature": 2.0}, mode)
             sens[f"{kind}x{mult}"] = {c: e[c].round(3).tolist() for c in watch}
     result["sensitivity"] = sens
     return result
@@ -195,7 +177,7 @@ def write_report(result: dict[str, Any], out: Path) -> None:
     lines = [
         f"# Kiểm chứng mô phỏng what-if – {result['artifact']}", "",
         f"Baseline: hourly_forecasts mới nhất của {len(result['watch'])} tỉnh theo dõi / toàn bộ tỉnh có dữ liệu; bắt đầu "
-        f"{result['start']}, {result['hours']} giờ; tỉnh mục tiêu {result['target']}. Hiệu ứng = kết quả − baseline "
+        f"{result['start']}, {result['hours']} giờ; tỉnh mục tiêu {result['target']}; cách áp {result['mode']}. Hiệu ứng = kết quả − baseline "
         "của nhiệt độ (°C).", "",
         f"1. Không điều chỉnh: sai khác tối đa so với baseline = {result['noAdjustmentMaxAbsDiff']:.4f} (mọi chỉ số, mọi "
         "tỉnh, mọi giờ).", "",
@@ -217,6 +199,8 @@ def main(argv: Optional[list[str]] = None) -> None:
     parser.add_argument("--region", default="01", help="mã tỉnh mục tiêu (mặc định Hà Nội)")
     parser.add_argument("--neighbours", type=int, default=4)
     parser.add_argument("--hours", type=int, default=73, help="73 để có mốc +72 h")
+    parser.add_argument("--mode", default="SHOCK", choices=[m.value for m in SimulationMode],
+                        help="SHOCK = áp một lần; SUSTAINED = duy trì điều chỉnh suốt thời gian mô phỏng")
     parser.add_argument("--out", default="runs/simulation_checks")
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args(argv)

@@ -92,7 +92,8 @@ Thiếu số liệu = `null` (không thay bằng 0).
   `mode` (mặc định `SHOCK`): `SHOCK` = áp điều chỉnh một lần vào trạng thái ban đầu rồi để model tự tiến triển;
   `SUSTAINED` = sau mỗi bước cuộn 6 giờ, các biến bề mặt của bản kịch bản được kéo về (bản đối chứng + điều chỉnh) theo
   trọng số phủ (1 trong lõi vùng điều chỉnh, tắt dần ra ngoài như trường điều chỉnh) → điều chỉnh được duy trì trong vùng
-  kịch bản, ngoài vùng model tự lan truyền (`EmulatorStepper.rollout(after_step=...)`).
+  kịch bản, ngoài vùng model tự lan truyền (`EmulatorStepper.rollout(after_step=...)`). Chỉ vùng có tham số điều chỉnh khác 0 được trải ra lưới (cả trường điều chỉnh lẫn trọng số phủ);
+  vùng gửi kèm với tham số 0 chỉ để dựng điều kiện ban đầu và đọc kết quả.
 - Lỗi (thân `{"code", "message"}`): **503 `model.unavailable`** (không có model nạp cho purpose / id, hoặc model không
   hỗ trợ thao tác), **422 `request.invalid`** (sai kiểu / thiếu trường; kèm `detail` chuẩn FastAPI), **400
   `request.invalid`** (vượt giới hạn, `regionCode` lặp, vùng ngoài lưới model...), **500 `model.failed`** (model chạy

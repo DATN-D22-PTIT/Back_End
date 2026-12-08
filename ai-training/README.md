@@ -73,7 +73,9 @@ Open-Meteo, **không dùng AI**. Model AI **chỉ** phục vụ trang **Mô ph�
 Hai kiểu kịch bản (`mode`): **cú sốc ban đầu** (`SHOCK`, mặc định) — thay đổi áp tại `t0`, sau đó khí quyển tự tiến triển
 (ảnh hưởng lan ra và yếu dần); **duy trì suốt H giờ** (`SUSTAINED`, 8/12) — sau mỗi bước cuộn, biến bề mặt của bản kịch bản
 được kéo về (bản đối chứng + thay đổi) theo trọng số phủ của vùng điều chỉnh (1 trong lõi, tắt dần ra ngoài), ngoài vùng
-model tự lan truyền. simulation-service gửi đủ 34 tỉnh (chỉ tỉnh của kịch bản bị điều chỉnh) nên có kết quả cho mọi tỉnh.
+model tự lan truyền. simulation-service gửi đủ 34 tỉnh (chỉ tỉnh của kịch bản bị điều chỉnh) nên có kết quả cho mọi tỉnh;
+chỉ tỉnh có điều chỉnh khác 0 được trải ra lưới (9/12), tỉnh không điều chỉnh không "chặn" vùng điều chỉnh – đúng như lúc hiệu
+chỉnh tham số (bước 6b).
 
 Cài đặt: `ai-engine/models_impl/unet_emulator.py` (tham số bước 1–2 nằm trong mục `export` của `configs/era5_vn.yaml`, được
 ghi vào `model.json`).
@@ -267,7 +269,14 @@ python -m training.calibrate_analysis apply --calibration <calibration.json> --a
 ```
 Kiểm chứng mô phỏng (không điều chỉnh = baseline, tỉ lệ +1 / +2 °C, lan truyền, độ nhạy L × 0,5 / 1 / 2), chạy local với
 baseline thật trong Mongo (chỉ đọc): `..\ai-engine\.venv\Scripts\python -m training.simulation_checks --artifact
-../ai-engine/artifacts/weathertwin-unet-1.0.0 --region 01 --out runs/simulation_checks`.
+../ai-engine/artifacts/weathertwin-unet-1.0.0 --region 01 [--mode SHOCK|SUSTAINED] --out runs/simulation_checks`.
+Kết quả U-Net 9/12 (baseline `hourly_forecasts` bắt đầu 2026-12-07 18:00 UTC, 34 tỉnh, chỉ Hà Nội thuộc kịch bản +2 °C; một
+lần chạy, một thời điểm bắt đầu – không phải thống kê), hiệu ứng nhiệt độ tại Hà Nội ở +6 / +12 / +24 / +48 / +72 h:
+- không điều chỉnh: sai khác tối đa với baseline 0 (cả hai cách áp);
+- `SHOCK`: +1,04 / +0,10 / +0,45 / +0,31 / +0,14 °C; tỉ lệ (+2) / (+1) 1,96 / 1,67 / 2,05 / 2,07 / 2,0; 4 tỉnh lân cận
+  (42–82 km) cùng độ lớn;
+- `SUSTAINED`: +2,00 ở mọi hạn tại Hà Nội; lân cận +1,88…+1,99 (giảm theo khoảng cách); tỉ lệ (+2) / (+1) đúng 2,0.
+Báo cáo: `runs/simulation_checks_unet_{shock,sustained}/` (không commit).
 
 **Bước 7 – đưa lên server**: tải thư mục artifact về, chép vào `ai-engine/artifacts/weathertwin-1.0.0` trên máy chạy
 ai-engine; cài torch (CPU là đủ: một bước mô phỏng chỉ vài chục mili giây).
@@ -285,8 +294,8 @@ gọi `POST /v1/models/reload`, `GET http://localhost:8090/health` thấy id mod
 
 - `python -m training.data.backfill_openmeteo_archive --start-year 2015 --end-year 2025 [--regions 01,79] [--to-mongo]`:
   Open-Meteo Archive cho 34 tâm tỉnh (Mongo `administrative_boundaries` hoặc `database/mongodb/data/provinces-34.geojson`),
-  đúng 20 biến / tên trường / đơn vị như service2 (gió m/s, `pressure` = mực biển, `metricsVersion` 2, kèm `cloudBase`,
-  `thunderRisk`), ra `data/openmeteo_archive/<tỉnh>/<năm>.parquet`. Giới hạn lượt có trọng số theo giờ / ngày, thử lại khi
+  đúng 20 biến / tên trường / đơn vị như service2 (gió m/s, `pressure` = mực biển, `metricsVersion` 2, kèm `cloudBase`),
+  ra `data/openmeteo_archive/<tỉnh>/<năm>.parquet`. Giới hạn lượt có trọng số theo giờ / ngày, thử lại khi
   429/5xx. `--to-mongo` ghi `observed_weather_history` (`meta.sourceCode = OPEN_METEO_ARCHIVE`), xóa đúng khoảng trước
   khi ghi, **không bao giờ ghi 3 ngày gần nhất** (service2 quản lý). Tốn hạn mức Open-Meteo của cả hệ thống: tính trước.
 - `python -m training.data.export_mongo --what observations forecast-archive --from 2025-01-01 --out data/export`:

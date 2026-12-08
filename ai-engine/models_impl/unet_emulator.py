@@ -189,9 +189,13 @@ class UNetEmulator(WeatherModel):
         curr, anomaly = self._analysis(t0, series, sampler, lat, lon)
         prev = self.normalizer.clamp_physical(self._background(t0 - step) + anomaly)
         values = np.array([[p.get(k, 0.0) or 0.0 for p in params] for k in keys], dtype=np.float64)
-        fields = spread_point_values(self.grid_lat, self.grid_lon, lat, lon, values,
-                                     self._perturbation_radii([r.areaKm2 for r in regions]),
-                                     [self.perturbation_length_by_param.get(k, self.perturbation_length_km) for k in keys],
+        # Chỉ các tỉnh có điều chỉnh (thuộc kịch bản) tham gia trải ra lưới; tỉnh không điều chỉnh vẫn dùng để dựng điều kiện
+        # ban đầu và đọc kết quả nhưng không "chặn" vùng điều chỉnh (như khi hiệu chỉnh tham số, training.simulation_checks).
+        active = np.any(values != 0, axis=0)
+        s_lat, s_lon, s_values = lat[active], lon[active], values[:, active]
+        s_radii = np.asarray(self._perturbation_radii([r.areaKm2 for r in regions]), dtype=np.float64)[active]
+        decays = [self.perturbation_length_by_param.get(k, self.perturbation_length_km) for k in keys]
+        fields = spread_point_values(self.grid_lat, self.grid_lon, s_lat, s_lon, s_values, s_radii, decays,
                                      self.perturbation_blend_km)
         perturbation = {k: fields[i] for i, k in enumerate(keys)}
         pert_curr = self._perturb(curr, perturbation)
@@ -202,11 +206,8 @@ class UNetEmulator(WeatherModel):
             # Duy trì điều chỉnh suốt thời gian mô phỏng: sau mỗi bước, kéo các biến bề mặt của thành viên kịch bản về
             # (thành viên đối chứng + điều chỉnh) theo trọng số phủ w (1 trong lõi vùng kịch bản, tắt dần ra ngoài
             # giống trường điều chỉnh); ngoài vùng model tự lan truyền.
-            mask = (values != 0).astype(np.float64)
-            weight = spread_point_values(self.grid_lat, self.grid_lon, lat, lon, mask,
-                                         self._perturbation_radii([r.areaKm2 for r in regions]),
-                                         [self.perturbation_length_by_param.get(k, self.perturbation_length_km)
-                                          for k in keys],
+            mask = (s_values != 0).astype(np.float64)
+            weight = spread_point_values(self.grid_lat, self.grid_lon, s_lat, s_lon, mask, s_radii, decays,
                                          self.perturbation_blend_km).max(axis=0)
             after_step = self._sustain(perturbation, np.clip(weight, 0.0, 1.0))
 
