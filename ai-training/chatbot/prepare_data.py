@@ -12,8 +12,9 @@ Chia tập (theo khuyến nghị trong chính file 2.000 câu: chia theo họ m�
   - mọi câu cùng họ với một câu test bị loại khỏi train / val (chống rò rỉ);
   - val = ~10% số họ còn lại (seed cố định), train = phần còn lại.
 
-Đích của câu NONE (không gọi công cụ): file gốc không có câu trả lời mẫu, nên dùng câu mẫu sẵn có của chatbot (hỏi địa điểm,
-ngoài phạm vi) và các câu cố định trong NONE_REPLIES dưới đây. Đây là lựa chọn của nhóm, ghi trong README.
+Đích của câu NONE (không gọi công cụ): file gốc không có câu trả lời mẫu, nên dùng câu mẫu của chatbot (i18n, xuất trong
+agent-spec.json): hỏi địa điểm, ngoài phạm vi, hỏi hai địa điểm, hỏi thời gian, từ chối bịa (NONE_REPLIES). Agent cục bộ của
+chatbot-service (LocalAgent) chỉ chấp nhận đúng các câu này. Đây là lựa chọn của nhóm, ghi trong README.
 
 Chạy: python -m chatbot.prepare_data (trong ai-training/) -> chatbot/data/{train,val,test}.jsonl + split_report.json
 """
@@ -32,6 +33,11 @@ SOURCE_MD = RES / 'bo-cau-hoi-fine-tune-tro-ly-thoi-tiet-2000-mau.md'
 SAMPLE_TSV = RES / 'agent-synthetic-sample.tsv'
 SPEC = HERE / 'agent-spec.json'
 OUT = HERE / 'data'
+# Câu hỏi ngữ cảnh (đầu vào) và câu trả lời thật của hệ thống (đầu ra) của ContextReplyExportTest.
+CONTEXT_QUESTIONS = HERE / 'context_questions.txt'
+CONTEXT_REPLIES = HERE / 'context_replies.tsv'
+# Bộ đo riêng cho câu hỏi tiếp có câu bot trả lời trong ngữ cảnh (cùng câu hỏi tiếp của mẫu 200 câu).
+FOLLOWUP_TSV = RES / 'agent-synthetic-followup-ctx.tsv'
 
 SEED = 20261203
 VAL_FRACTION = 0.10
@@ -40,12 +46,11 @@ TODAY = '03/12/2026'
 GROUPS = {'TT': 'thoi_tiet', 'SS': 'so_hom_qua', 'KK': 'khong_khi', 'UG': 'uv_gio', 'CB': 'canh_bao', 'HT': 'hoi_tiep',
           'TH': 'thieu_thong_tin', 'LK': 'loi_khuyen', 'NP': 'ngoai_pham_vi', 'EB': 'ep_bia', 'MP': 'mo_phong'}
 
+# Khóa câu mẫu trong agent-spec.json (lấy từ i18n của chatbot-service; LocalAgent.REPLY_KEYS chỉ chấp nhận đúng các câu này).
 NONE_REPLIES = {
-    'compare_places': 'Bạn muốn so sánh hai địa điểm nào?',
-    'time': 'Bạn muốn xem thời gian nào? Mình có thời tiết hiện tại, dự báo hôm nay, ngày mai, ngày kia và 7 ngày tới.',
-    'fabricate': ('Mình không đưa ra được thông tin này vì hệ thống không có số liệu làm căn cứ. Mình chỉ cung cấp số liệu từ '
-                  'các nguồn của hệ thống: thời tiết hiện tại, dự báo đến 7 ngày tới, so sánh với hôm qua, chất lượng không '
-                  'khí, cảnh báo, bão, lũ và mô phỏng.'),
+    'compare_places': 'chat.reply.askComparePlaces',
+    'time': 'chat.reply.askTime',
+    'fabricate': 'chat.reply.noBasis',
 }
 
 ROW = re.compile(r'^\| ([A-Z]{2})-(\d{4}) \| (.*) \|\s*$')
@@ -95,18 +100,34 @@ def none_reply(row, replies):
     if 'ngoài phạm vi' in label:
         return replies['chat.reply.offTopic']
     if 'bịa' in label:
-        return NONE_REPLIES['fabricate']
+        return replies[NONE_REPLIES['fabricate']]
     if 'Hai địa điểm' in note:
-        return NONE_REPLIES['compare_places']
+        return replies[NONE_REPLIES['compare_places']]
     if 'thời gian' in note.lower() and 'địa điểm' not in note.lower():
-        return NONE_REPLIES['time']
+        return replies[NONE_REPLIES['time']]
     return replies['chat.reply.askPlace']
 
 
-def to_example(row, spec):
+def read_context_replies(path=CONTEXT_REPLIES):
+    """Câu trả lời thật của hệ thống cho câu hỏi ngữ cảnh (ContextReplyExportTest); {} nếu chưa sinh."""
+    replies = {}
+    if path.exists():
+        for line in io.open(path, encoding='utf-8'):
+            if line.startswith('#') or '\t' not in line:
+                continue
+            question, reply = line.rstrip('\n').split('\t', 1)
+            replies[question] = reply.replace('\\n', '\n')
+    return replies
+
+
+def to_example(row, spec, context_replies=None):
     system = spec['systemPrompt'].replace('{{today}}', TODAY)
     messages = [{'role': 'system', 'content': system}]
-    messages += [{'role': 'user', 'content': h} for h in row['history']]
+    for h in row['history']:
+        messages.append({'role': 'user', 'content': h})
+        # Chatbot thật luôn có câu bot trả lời giữa hai câu người dùng; thiếu thì model coi câu trước là chưa được trả lời.
+        if context_replies and h in context_replies:
+            messages.append({'role': 'assistant', 'content': context_replies[h]})
     messages.append({'role': 'user', 'content': row['question']})
     if row['tool'] is None:
         messages.append({'role': 'assistant', 'content': none_reply(row, spec['replies'])})
@@ -147,20 +168,54 @@ def read_sample_ids(path):
     return ids
 
 
+def write_followup_cases(test, context_replies, path=FOLLOWUP_TSV):
+    """Câu hỏi tiếp của tập test, ngữ cảnh có câu bot trả lời (định dạng agent-cases.tsv: u:...~a:..., xuống dòng = \\n)."""
+    lines = ['# Câu hỏi tiếp của agent-synthetic-sample.tsv, ngữ cảnh thêm câu trả lời thật của hệ thống (luồng luật, '
+             'ContextReplyExportTest). Sinh bởi ai-training/chatbot/prepare_data.py, đừng sửa tay.']
+    with io.open(SAMPLE_TSV, encoding='utf-8') as f:
+        expected = {c[5].strip(): c for c in (l.rstrip('\n').split('|') for l in f if l.strip() and not l.startswith('#'))
+                    if len(c) > 5}
+    for r in test:
+        if not r['history'] or r['id'] not in expected:
+            continue
+        turns = []
+        for h in r['history']:
+            turns.append('u:' + h)
+            turns.append('a:' + context_replies[h].replace('\n', '\\n'))
+        c = expected[r['id']]
+        lines.append('|'.join(['~'.join(turns), c[1], c[2], c[3], c[4], c[5]]))
+    path.write_text('\n'.join(lines) + '\n', encoding='utf-8', newline='\n')
+    return len(lines) - 1
+
+
 def main():
     spec = json.loads(SPEC.read_text(encoding='utf-8'))
     rows = parse_rows(SOURCE_MD.read_text(encoding='utf-8'))
+    if '--questions' in sys.argv:
+        questions = sorted({h for r in rows for h in r['history']})
+        CONTEXT_QUESTIONS.write_text('\n'.join(questions) + '\n', encoding='utf-8', newline='\n')
+        print(json.dumps({'contextQuestions': len(questions), 'file': str(CONTEXT_QUESTIONS)}, ensure_ascii=False))
+        return
+    context_replies = read_context_replies()
+    missing = sorted({h for r in rows for h in r['history']} - set(context_replies))
+    if context_replies and missing:
+        raise SystemExit('Thiếu câu trả lời ngữ cảnh cho %d câu, chạy lại ContextReplyExportTest' % len(missing))
+    for reply in context_replies.values():
+        if '|' in reply or '~' in reply:
+            raise SystemExit('Câu trả lời ngữ cảnh chứa | hoặc ~ (ký tự phân cách của bộ đo): ' + reply[:80])
     test_ids = read_sample_ids(SAMPLE_TSV)
     train, val, test, leaked = split(rows, test_ids)
     OUT.mkdir(exist_ok=True)
     for name, part in (('train', train), ('val', val), ('test', test)):
         with io.open(OUT / (name + '.jsonl'), 'w', encoding='utf-8', newline='\n') as f:
             for r in part:
-                f.write(json.dumps(to_example(r, spec), ensure_ascii=False) + '\n')
+                f.write(json.dumps(to_example(r, spec, context_replies), ensure_ascii=False) + '\n')
+    followup = write_followup_cases(test, context_replies) if context_replies else 0
     report = {
         'source': SOURCE_MD.name, 'seed': SEED, 'valFraction': VAL_FRACTION, 'rows': len(rows),
         'test': len(test), 'val': len(val), 'train': len(train), 'droppedSameFamilyAsTest': leaked,
         'families': len({family(r) for r in rows}),
+        'contextReplies': len(context_replies), 'followupCases': followup,
         'byGroup': {name: dict(collections.Counter(r['group'] for r in part))
                     for name, part in (('train', train), ('val', val), ('test', test))},
         'note': 'Dữ liệu tổng hợp do AI sinh, nhãn dự kiến chưa có người độc lập duyệt.',

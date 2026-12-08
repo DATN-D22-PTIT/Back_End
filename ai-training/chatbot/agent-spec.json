@@ -3,7 +3,6 @@
   "tools" : [ {
     "type" : "function",
     "function" : {
-      "name" : "get_weather",
       "parameters" : {
         "type" : "object",
         "properties" : {
@@ -18,12 +17,12 @@
         },
         "required" : [ "place", "when" ]
       },
+      "name" : "get_weather",
       "description" : "Thời tiết một địa điểm: hiện tại, hôm nay, ngày mai, ngày kia hoặc 7 ngày tới."
     }
   }, {
     "type" : "function",
     "function" : {
-      "name" : "compare_yesterday",
       "parameters" : {
         "type" : "object",
         "properties" : {
@@ -34,12 +33,12 @@
         },
         "required" : [ "place" ]
       },
+      "name" : "compare_yesterday",
       "description" : "So sánh thời tiết hôm nay với hôm qua (nhiệt độ, độ ẩm, mưa, gió, áp suất)."
     }
   }, {
     "type" : "function",
     "function" : {
-      "name" : "get_air_quality",
       "parameters" : {
         "type" : "object",
         "properties" : {
@@ -50,12 +49,12 @@
         },
         "required" : [ "place" ]
       },
+      "name" : "get_air_quality",
       "description" : "Chất lượng không khí (AQI, PM2.5, PM10...) của một địa điểm."
     }
   }, {
     "type" : "function",
     "function" : {
-      "name" : "get_hazards",
       "parameters" : {
         "type" : "object",
         "properties" : {
@@ -70,12 +69,12 @@
         },
         "required" : [ "kind" ]
       },
+      "name" : "get_hazards",
       "description" : "Cảnh báo thiên tai, bão hoặc lũ. Bão không cần địa điểm; bỏ trống place thì lấy cả nước."
     }
   }, {
     "type" : "function",
     "function" : {
-      "name" : "propose_simulation",
       "parameters" : {
         "type" : "object",
         "properties" : {
@@ -83,29 +82,29 @@
             "type" : "string",
             "description" : "Tên địa điểm"
           },
-          "cloudCover" : {
+          "precipitation" : {
             "type" : [ "number", "null" ],
-            "description" : "điểm % mây"
-          },
-          "windSpeed" : {
-            "type" : [ "number", "null" ],
-            "description" : "% thay đổi tốc độ gió"
+            "description" : "% thay đổi lượng mưa (gấp đôi = 100, giảm một nửa = -50)"
           },
           "pressure" : {
             "type" : [ "number", "null" ],
             "description" : "hPa"
           },
-          "precipitation" : {
+          "windSpeed" : {
             "type" : [ "number", "null" ],
-            "description" : "% thay đổi lượng mưa (gấp đôi = 100, giảm một nửa = -50)"
+            "description" : "% thay đổi tốc độ gió"
           },
-          "humidity" : {
+          "cloudCover" : {
             "type" : [ "number", "null" ],
-            "description" : "điểm % độ ẩm"
+            "description" : "điểm % mây"
           },
           "temperature" : {
             "type" : [ "number", "null" ],
             "description" : "độ C, âm là giảm"
+          },
+          "humidity" : {
+            "type" : [ "number", "null" ],
+            "description" : "điểm % độ ẩm"
           },
           "hours" : {
             "type" : [ "integer", "null" ],
@@ -114,12 +113,12 @@
         },
         "required" : [ "place" ]
       },
+      "name" : "propose_simulation",
       "description" : "Đề xuất kịch bản mô phỏng what-if để người dùng bấm xác nhận (không tự chạy). Chỉ điền mức người dùng đã nói rõ."
     }
   }, {
     "type" : "function",
     "function" : {
-      "name" : "explain_simulation",
       "parameters" : {
         "type" : "object",
         "properties" : {
@@ -133,12 +132,16 @@
           }
         }
       },
+      "name" : "explain_simulation",
       "description" : "Đọc kết quả phiên mô phỏng đã chạy so với dự báo gốc. Không cần tham số: mặc định phiên hoàn thành gần nhất."
     }
   } ],
   "replies" : {
     "chat.reply.askPlace" : "Bạn muốn xem ở tỉnh / thành phố nào?",
     "chat.reply.offTopic" : "Mình là trợ lý thời tiết nên chỉ trả lời được các câu hỏi về thời tiết, chất lượng không khí, cảnh báo, bão, lũ và mô phỏng. Bạn thử hỏi, ví dụ: \"Ngày mai Đà Nẵng có mưa không?\"",
-    "chat.reply.help" : "Mình hỗ trợ:\n1. Thời tiết, dự báo ngày mai / nhiều ngày, chất lượng không khí, cảnh báo, bão, lũ theo tỉnh.\n2. Đề xuất và chạy mô phỏng what-if (bạn xác nhận thông số trước khi chạy).\n3. Giải thích kết quả phiên mô phỏng.\nVí dụ: \"Ngày mai Đà Nẵng có mưa không?\""
+    "chat.reply.help" : "Mình hỗ trợ:\n1. Thời tiết, dự báo ngày mai / nhiều ngày, chất lượng không khí, cảnh báo, bão, lũ theo tỉnh.\n2. Đề xuất và chạy mô phỏng what-if (bạn xác nhận thông số trước khi chạy).\n3. Giải thích kết quả phiên mô phỏng.\nVí dụ: \"Ngày mai Đà Nẵng có mưa không?\"",
+    "chat.reply.askComparePlaces" : "Bạn muốn so sánh hai địa điểm nào?",
+    "chat.reply.askTime" : "Bạn muốn xem thời gian nào? Mình có thời tiết hiện tại, dự báo hôm nay, ngày mai, ngày kia và 7 ngày tới.",
+    "chat.reply.noBasis" : "Mình không đưa ra được thông tin này vì hệ thống không có số liệu làm căn cứ. Mình chỉ cung cấp số liệu từ các nguồn của hệ thống: thời tiết hiện tại, dự báo đến 7 ngày tới, so sánh với hôm qua, chất lượng không khí, cảnh báo, bão, lũ và mô phỏng."
   }
 }

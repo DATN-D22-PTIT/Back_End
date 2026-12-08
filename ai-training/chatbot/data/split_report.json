@@ -8,6 +8,8 @@
   "train": 863,
   "droppedSameFamilyAsTest": 837,
   "families": 655,
+  "contextReplies": 180,
+  "followupCases": 18,
   "byGroup": {
     "train": {
       "thoi_tiet": 212,

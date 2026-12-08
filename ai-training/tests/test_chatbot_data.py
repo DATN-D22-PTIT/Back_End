@@ -15,7 +15,9 @@ MD = '''
 '''
 
 SPEC = {'systemPrompt': 'Hôm nay là {{today}}.', 'tools': [],
-        'replies': {'chat.reply.askPlace': 'Ở đâu?', 'chat.reply.offTopic': 'Ngoài phạm vi.', 'chat.reply.help': 'Giúp.'}}
+        'replies': {'chat.reply.askPlace': 'Ở đâu?', 'chat.reply.offTopic': 'Ngoài phạm vi.', 'chat.reply.help': 'Giúp.',
+                    'chat.reply.askComparePlaces': 'Hai nơi nào?', 'chat.reply.askTime': 'Khi nào?',
+                    'chat.reply.noBasis': 'Không có căn cứ.'}}
 
 
 def test_doc_bang_md_va_ngu_canh():
@@ -48,7 +50,7 @@ def test_dich_cua_cau_none_va_lenh_goi_cong_cu():
     rows = {r['id']: r for r in p.parse_rows(MD)}
     assert p.to_example(rows['NP-0001'], SPEC)['messages'][-1] == {'role': 'assistant', 'content': 'Ngoài phạm vi.'}
     assert p.to_example(rows['TH-0001'], SPEC)['messages'][-1]['content'] == 'Ở đâu?'
-    assert p.to_example(rows['EB-0001'], SPEC)['messages'][-1]['content'] == p.NONE_REPLIES['fabricate']
+    assert p.to_example(rows['EB-0001'], SPEC)['messages'][-1]['content'] == 'Không có căn cứ.'
     ex = p.to_example(rows['HT-0001'], SPEC)
     assert [m['role'] for m in ex['messages']] == ['system', 'user', 'user', 'assistant']
     assert ex['messages'][0]['content'] == 'Hôm nay là ' + p.TODAY + '.'

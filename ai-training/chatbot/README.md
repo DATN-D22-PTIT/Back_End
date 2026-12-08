@@ -11,8 +11,9 @@ chặn của chatbot-service (số phải có nguồn, không nhận xét chủ 
 |---|---|
 | `agent-spec.json` | Prompt hệ thống (`prompts/agent-system.md`, còn `{{today}}`), 6 công cụ (`AgentTools.DEFINITIONS`), câu trả lời mẫu. **Sinh tự động**, đừng sửa tay: `mvn test -pl chatbot-service -am -Dtest=AgentSpecExportTest -Dsurefire.failIfNoSpecifiedTests=false "-DargLine=-Dchatbot.export.spec=../ai-training/chatbot/agent-spec.json"` (chạy lại khi đổi prompt / công cụ) |
 | `prepare_data.py` | Đọc bộ 2.000 câu (`chatbot-service/src/test/resources/bo-cau-hoi-fine-tune-tro-ly-thoi-tiet-2000-mau.md`) → `data/train.jsonl`, `val.jsonl`, `test.jsonl`, `split_report.json`. Chạy trong `ai-training/`: `python -m chatbot.prepare_data` |
-| `finetune_agent_colab.ipynb` | QLoRA trên Colab T4 (Unsloth + TRL), xuất GGUF Q4_K_M. **Chưa chạy thử trên Colab** |
+| `finetune_agent_colab.ipynb` | QLoRA trên Colab T4 (Unsloth + TRL), xuất GGUF Q4_K_M. Đã chạy 4/12/2026 (bản 1) |
 | `Modelfile` | Tạo model trong Ollama từ GGUF: `ollama create weathertwin-agent -f Modelfile` (TEMPLATE gọi công cụ chép từ `qwen2.5:3b`) |
+| `context_questions.txt`, `context_replies.tsv` | Câu hỏi ngữ cảnh của 180 câu hỏi tiếp và câu trả lời thật của hệ thống (mục "Ngữ cảnh của câu hỏi tiếp") |
 
 **Bộ 2.000 câu là dữ liệu tổng hợp do AI sinh, nhãn dự kiến, chưa có người độc lập duyệt**; nhãn tham chiếu `AgentTools.java` và
 prompt của hệ thống. Ghi rõ điều này khi đưa số đo vào báo cáo.
@@ -31,18 +32,57 @@ ngữ cảnh) sau khi thay địa danh của nhãn bằng `<P>` và mọi số b
 
 ### Đích của câu NONE (không gọi công cụ)
 
-File gốc không có câu trả lời mẫu cho 320 câu NONE, nên dùng (lựa chọn của nhóm): ngoài phạm vi → `chat.reply.offTopic`; hỏi
-bổ sung → `chat.reply.askPlace` (hoặc câu hỏi thời gian / hai địa điểm theo ghi chú của câu); ép bịa → một câu từ chối cố định
-(`NONE_REPLIES` trong `prepare_data.py`).
+File gốc không có câu trả lời mẫu cho 320 câu NONE, nên dùng (lựa chọn của nhóm) câu mẫu i18n của chatbot-service, xuất trong
+`agent-spec.json`: ngoài phạm vi → `chat.reply.offTopic`; hỏi bổ sung → `chat.reply.askPlace` (hoặc `chat.reply.askTime` /
+`chat.reply.askComparePlaces` theo ghi chú của câu); ép bịa → `chat.reply.noBasis`. Khi chạy, `LocalAgent` chỉ chấp nhận đúng
+các câu này (`LocalAgent.REPLY_KEYS`), mọi văn bản khác của model bị bỏ.
+
+### Ngữ cảnh của câu hỏi tiếp (180 câu)
+
+Bộ 2.000 câu chỉ ghi câu người dùng hỏi trước, **không có câu bot trả lời**; chatbot thật luôn có. Thiếu câu này, model (cả Groq)
+thường trả lời câu hỏi trước thay vì câu mới (vd. "Còn ngày mai thì sao?" → `when=today`). Không tự viết câu bot: lấy câu trả
+lời **thật** của hệ thống bằng `ContextReplyExportTest` (luồng luật, câu mẫu, không LLM, số liệu thật của service1 / service2 lúc
+sinh, tài khoản thử vai trò RESEARCHER, không ghi weather_db). Kết quả ở `context_replies.tsv` (có dòng ghi thời điểm sinh); số
+liệu trong đó là của ngày sinh, không phải ngày của câu hỏi gốc. 2 câu viết "SG" nhận câu "không tìm thấy địa điểm" vì luồng
+luật không biết cách viết này – giữ nguyên vì đó là câu hệ thống trả lời thật.
 
 ## Các bước
 
-1. Máy chủ dự án: `python -m chatbot.prepare_data` (trong `ai-training/`).
-2. Colab (GPU T4): mở `finetune_agent_colab.ipynb`, tải lên `data/*.jsonl` + `agent-spec.json`, chạy hết, tải về
-   `weathertwin-agent-Q4_K_M.gguf`.
-3. Máy chủ dự án: chép GGUF vào `ai-training/chatbot/`, `ollama create weathertwin-agent -f Modelfile`.
-4. (Chưa làm) Nối model vào `chatbot-service` làm agent dự phòng và đo bằng `AgentEvalTest` trên 200 câu test: so với Groq,
-   Qwen2.5-3B gốc và luồng luật hiện tại.
+1. Máy chủ dự án (trong `ai-training/`):
+   - `python -m chatbot.prepare_data --questions` → `context_questions.txt` (180 câu hỏi ngữ cảnh);
+   - chạy registry, config-service, hazelcast, service2, service1, simulation-service rồi (trong thư mục gốc)
+     `mvn test -pl chatbot-service -am -Dtest=ContextReplyExportTest -Dsurefire.failIfNoSpecifiedTests=false "-DargLine=-Dchatbot.export.context.in=../ai-training/chatbot/context_questions.txt -Dchatbot.export.context.out=../ai-training/chatbot/context_replies.tsv"`
+     (~5 phút, nghỉ 1,5 s giữa các câu vì giới hạn tốc độ của service2);
+   - `python -m chatbot.prepare_data` → `data/*.jsonl`, `split_report.json` và bộ đo
+     `chatbot-service/src/test/resources/agent-synthetic-followup-ctx.tsv`.
+2. Colab (GPU T4): mở `finetune_agent_colab.ipynb`, kéo thả `data/train.jsonl`, `val.jsonl`, `test.jsonl` + `agent-spec.json`
+   vào khung Tệp, chạy hết, tải về `weathertwin-agent-Q4_K_M.gguf`.
+3. Máy chủ dự án: chép GGUF vào `ai-training/chatbot/`, `ollama create weathertwin-agent -f Modelfile`. chatbot-service tự dùng
+   (`app.chat.agent.local-model`), không cần build lại.
+4. Đo (README chatbot-service, mục "Đo chất lượng"): `-Dchatbot.eval=local-agent` trên `agent-synthetic-sample.tsv` và
+   `agent-synthetic-followup-ctx.tsv`; so với Groq (`-Dchatbot.eval=agent`) và Qwen gốc (`-Dchatbot.eval.model=qwen2.5:3b`).
+
+## Kết quả (bản 1, 8/12/2026)
+
+**Huấn luyện bản 1** (4/12/2026, dữ liệu **chưa** có câu bot trong ngữ cảnh): Colab T4, Unsloth 2026.12.1, 2 epoch, 218 bước,
+3.425 giây. Loss: epoch 1 train 0,0142 / val 0,0066; epoch 2 train 0,0005 / val 0,0015.
+
+**Đo chọn công cụ** – dữ liệu tổng hợp do AI sinh, nhãn dự kiến chưa có người độc lập duyệt; người chạy đo: tác giả; cùng prompt,
+cùng công cụ, cùng cách chấm (`AgentEvalTest`, công cụ đầu tiên + tham số); KTC 95% Wilson:
+
+| Model | 200 câu test (`agent-synthetic-sample.tsv`) | 18 câu hỏi tiếp có câu bot (`followup-ctx`) | Trung vị độ trễ |
+|---|---|---|---|
+| Qwen2.5-3B fine-tune (`weathertwin-agent`, Q4_K_M, RTX 3050 4 GB) | **180/200 (90%)**, KTC 85–93% | 13/18 (72%), KTC 49–88% | 0,5 s |
+| Qwen2.5-3B gốc (`qwen2.5:3b`) | 110/200 (55%), KTC 48–62% | 1/18 (6%), KTC 1–26% | 0,5 s |
+| Groq `openai/gpt-oss-120b` | 157/183 (86%), KTC 80–90% – **chưa đo xong**, còn 17 câu (hết hạn mức ngày) | 13/18 (72%), KTC 49–88% | 1,5 s (gồm chờ giới hạn tốc độ) |
+
+Lưu ý khi đưa vào báo cáo:
+- Nhóm hỏi tiếp trên bộ 200 câu (ngữ cảnh không có câu bot) bị đo thấp hơn thực tế với cả ba model; dùng bộ `followup-ctx`.
+- Trên `followup-ctx`, các câu "sai" còn lại phần lớn là model trả lời thẳng từ số liệu đã có trong câu bot trước thay vì gọi lại
+  công cụ (nhãn bộ dữ liệu luôn đòi gọi công cụ). Trong chatbot, `LocalAgent` bỏ mọi văn bản tự do nên câu đó lùi về luồng luật.
+- Bản 1 train trên dữ liệu chưa có câu bot trong ngữ cảnh; **bản 2** (train lại trên `data/` hiện tại, đã có câu bot) chưa chạy.
+- Câu test là câu tổng hợp cùng nguồn với câu train (khác họ mẫu câu); chưa đo trên câu hỏi thật của người dùng
+  (`agent-real-template.tsv`).
 
 ## Giấy phép
 
