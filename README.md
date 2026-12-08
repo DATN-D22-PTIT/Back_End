@@ -140,7 +140,7 @@ service1/src/main/java/com/weather/service1/
 │                    (dự báo 48 giờ của lưới + điểm tỉnh), MarineForecast, TropicalCyclone, RiverStation, RiverDischarge,
 │                    WeatherMetrics (METRICS nhúng), ForecastMetrics / ForecastPoint / ForecastSeries (dự báo theo giờ lấy từ
 │                    service2 cho cảnh báo, không phải @Document), FloodOutlook, enum SeaState, StormCategory, FloodLevel,
-│                    ThunderRisk, CommuteWindow (khung giờ
+│                    CommuteWindow (khung giờ
 │                    đi làm, nhúng trong user_preferences), GeoJsonResource (GeoJSON nén sẵn trong classpath),
 │                    WeatherSnapshot / WeatherSnapshotEntry (ảnh chụp thời tiết lưu JSON trên Hazelcast, không phải @Document),
 │                    Advisory / AdvisorySnapshot / CommuteOutlook + enum AdvisoryType, AdvisoryLevel, CommuteVerdict (kết quả
@@ -203,7 +203,7 @@ muối; `type` / `level` là mã cố định, `title` / `message` dịch theo `
 | `HEAVY_RAIN` (mưa to / mưa rất to) | WARNING / DANGER | Tổng lượng mưa trong 24 giờ trượt trên 50 / trên 100 mm (khoản 17) |
 | `STRONG_WIND` | WARNING / DANGER | Tốc độ gió (không tính gió giật) từ cấp 6 / cấp 8 Beaufort (bảng Met Office: km/h ÷ 1,852, làm tròn hải lý/giờ, cấp 6 từ 22, cấp 8 từ 34) trong ≥ 1 giờ; `peakValue` = tốc độ gió lớn nhất. Không phải cảnh báo chính thức trên đất liền |
 | `FOG` (sương mù) | INFO | Tầm nhìn < 1000 m trong ≥ 1 giờ (WMO International Cloud Atlas) |
-| `ROUGH_SEA` (biển động, tỉnh ven biển) | WARNING / DANGER | Sóng tại điểm ngoài khơi (COAST) của tỉnh trên 2,5 m ("rough") / trên 4 m ("very rough", bảng WMO mã 3700) trong 48 giờ tới; `peakValue` = sóng lớn nhất (m) |
+| `ROUGH_SEA` (sóng lớn, tỉnh ven biển) | WARNING / DANGER | Sóng tại điểm ngoài khơi (COAST) của tỉnh từ 2 m ("sóng lớn", QĐ 18/2021/QĐ-TTg Điều 5 khoản 13) / trên 4 m (mã WMO 3700 từ 6 trở lên) trong 48 giờ tới; `peakValue` = sóng lớn nhất (m) |
 | `STORM` (bão / áp thấp nhiệt đới) | WARNING / DANGER | Bão GDACS còn hoạt động có vị trí hiện tại / dự báo trong 72 giờ cách đất liền, Hoàng Sa, Trường Sa ≤ 500 km hoặc đi vào Biển Đông; DANGER khi dự báo trong 48 giờ cách ≤ 200 km. Áp cho tỉnh ven biển (và tỉnh quản lý Hoàng Sa / Trường Sa) cách đường đi ≤ 300 km; `peakValue` = gió lớn nhất (km/h) |
 | `FLOOD` (lũ sông) | WARNING / DANGER | Lưu lượng của trạm sông trong tỉnh đạt `HIGH` (≥ P90) / `VERY_HIGH` (≥ P98) trong 7 ngày tới; mức **tương đối** theo khí hậu 3 năm của trạm, không phải báo động BĐ1-BĐ3; `peakValue` = lưu lượng (m³/s) |
 
@@ -228,8 +228,8 @@ Dữ liệu người dùng nằm ở `user_preferences` (`_id` = userId dạng c
 `commute.windows` (`07:00-09:00`, `17:00-19:00`), `commute.max-windows` (3), `commute.notify-probability` (60: ngưỡng gửi
 thông báo `RAIN_ALERT` do nhóm chọn, không phải phân loại khí tượng), `rough-sea.min-hours` (1; ngưỡng sóng `app.marine.warning-height` /
 `danger-height`); ngưỡng bão / lũ ở `app.storm.*` / `app.flood.*`. service1 đọc thêm từ service2 các trường `dewPoint` (chỉ khi
-thiếu mới tính Magnus), `windGusts`, `cape`, `snowfallCm`, `thunderRisk`, `isDay` (luật cảnh báo hiện không dùng `cape`,
-`snowfallCm`, `thunderRisk`). Job biển / bão / lũ ghi xong thì đánh giá lại
+thiếu mới tính Magnus), `windGusts`, `cape`, `snowfallCm`, `isDay` (luật cảnh báo hiện không dùng `cape`,
+`snowfallCm`). Job biển / bão / lũ ghi xong thì đánh giá lại
 cảnh báo ngay;
 `app.geo.max-favorites` (10).
 
@@ -347,7 +347,7 @@ constant `UserHeaders`.
   (`POST /api/v1/geo/my-location`) → tỉnh yêu thích đầu tiên → không có (bỏ qua người dùng). Vùng quan tâm: `FAVORITES` = các tỉnh
   yêu thích + vị trí mặc định, `DEFAULT` = chỉ vị trí mặc định.
 - Cảnh báo đang / sắp hiệu lực (bắt đầu trong `advisory-lead`, `level` ≥ `minLevel`) ở vùng quan tâm: `TEMPERATURE_ALERT` (`HEAT`,
-  `COLD_SEVERE`), `SEVERE_WEATHER` (mưa to, gió mạnh, bão, lũ, biển động, sương mù — INFO nên chỉ khi `minLevel` =
+  `COLD_SEVERE`), `SEVERE_WEATHER` (mưa to, gió mạnh, bão, lũ, sóng lớn, sương mù — INFO nên chỉ khi `minLevel` =
   `INFO`). Một sự kiện mỗi loại cảnh báo / tỉnh / ngày bắt đầu / mức: mức tăng (WARNING → DANGER) được báo, đã có
   mức cao hơn thì không báo mức thấp hơn.
 - `RAIN_ALERT` (INFO): khung giờ đi làm của người dùng (hoặc mặc định) tại vị trí mặc định, bắt đầu trong `rain-lead`, xác suất mưa lớn

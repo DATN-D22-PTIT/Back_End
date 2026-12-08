@@ -1,6 +1,6 @@
 # WeatherTwin AI – Bàn giao cho AI agent
 
-> Cập nhật: **2026-12-08** (tối). Mọi AI (Claude Code, Codex, Cursor...) **đọc hết file này trước khi làm bất cứ việc gì**. File này là
+> Cập nhật: **2026-12-09**. Mọi AI (Claude Code, Codex, Cursor...) **đọc hết file này trước khi làm bất cứ việc gì**. File này là
 > nguồn sự thật về: bối cảnh, quy tắc bắt buộc, trạng thái, việc tiếp theo. Chi tiết kỹ thuật từng phần nằm trong các README
 > (mục 8). Khi hoàn thành việc lớn, **cập nhật mục 4–6 của file này**.
 
@@ -106,7 +106,7 @@ Module dùng chung: `commons` (ApiResponse, AppException, i18n), `security-commo
 5. Frontend: trong repo FE `npm install` rồi `npm run dev -- --port 5174`, mở http://localhost:5174 (dùng `localhost`, không dùng
    `127.0.0.1`). Vite chạy nền bởi agent thường tự tắt sau ~2 giờ.
 6. Biến môi trường quan trọng (đầy đủ: README gốc mục "Cấu hình & biến môi trường", `.env.example`): `JWT_SECRET` (dev có mặc
-   định trong yml), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FRONTEND_URL` (**phải đúng cổng FE**, vd. `http://localhost:5174`),
+   định trong yml; trên máy chủ dự án đã đặt giá trị ngẫu nhiên bằng biến người dùng từ 9/12 – đổi thì mọi token cũ hết hiệu lực), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FRONTEND_URL` (**phải đúng cổng FE**, vd. `http://localhost:5174`),
    `GOOGLE_ALLOWED_AUDIENCES` (tùy chọn, app iOS), `AI_ENGINE_URL`. Trên máy chủ dự án 3 biến Google / FRONTEND_URL đã đặt bằng
    `setx` (registry `HKCU\Environment`) – IntelliJ / terminal mở trước đó phải mở lại mới thấy.
 7. Kiểm tra nhanh: `GET http://localhost:8080/api/v1/forecast/hourly?locationId=01&hours=1` → 200;
@@ -124,18 +124,18 @@ Module dùng chung: `commons` (ApiResponse, AppException, i18n), `security-commo
 | M6 Tài khoản | ✅ | Hồ sơ, đổi mật khẩu, vai trò (admin), tùy chọn lưu theo tài khoản, thông báo, lịch sử hoạt động (của mình + toàn hệ thống cho admin) |
 | SSO Google | ✅ | Web: chuyển hướng OAuth2. Mobile: `POST /api/v1/auth/oauth2/google/token {idToken}` (authen-service/README.md) |
 
-Kiểm thử: backend **417 test** (gateway 12, authen 33, hazelcast 10, service1 178, service2 112, simulation 25, chatbot 47, trong đó 3 test đo / xuất dữ liệu cần bật riêng), pytest
+Kiểm thử (9/12): backend **411 test** (gateway 12, authen 33, hazelcast 10, service1 178, service2 106, simulation 25, chatbot 47, trong đó 3 test đo / xuất dữ liệu cần bật riêng), pytest
 ai-engine 38 + ai-training 28 (chạy `..\ai-engine\.venv\Scripts\python -m pytest` trong `ai-training/`), FE build OK (FE không
 có unit test). Chatbot đã push 2/12 (agent, chuẩn khí tượng có nguồn, tách `ChatServiceImpl` thành `RuleBasedResponder` / `SimulationActionRunner` / `PlatformData`).
 
-Dữ liệu trên máy chủ dự án (27/10): 1 tài khoản, **chưa có ADMIN**; `ai_model_versions` (8/12): ConvLSTM 1.0.0 **DEPLOYED** (từ 27/11), U-Net + attention (seed3), U-Net, Swin U-Net ở DRAFT; artifact ở `ai-engine/artifacts/weathertwin-*-1.0.0` (không commit), cả 4 đã thử nạp + mô phỏng được. Cả 4 dùng cùng kho ERA5 (bắt đầu 2018 → train thực tế 2018–2021, val 2022, test 2023–2024). **Benchmark đủ 4 model (8/12)**: `ai-engine/artifacts/benchmark_all/report/results.md` (+ `results.json`, hình) – tỉ số RMSE / persistence (val, 24–72 h, lãnh thổ VN): **U-Net 0.545 (thắng)**, Swin U-Net 0.561, U-Net attention 0.570 ± 0.007 (3 seed), ConvLSTM 0.617 ± 0.002 (2 seed, kém nhất mọi chỉ số). U-Net / Swin chỉ 1 seed 42, không qua sweep → ghi rõ trong báo cáo. **Người dùng tự chuyển DEPLOYED sang U-Net** (`weathertwin-unet-1.0.0`) ở Dữ liệu & AI → Model AI; agent không tự đổi; 7 vùng khí hậu;
+Dữ liệu trên máy chủ dự án: 1 tài khoản (đã có ADMIN từ 27/11); `ai_model_versions` (8/12): **U-Net 1.0.0 DEPLOYED** (từ 8/12, người dùng yêu cầu; ConvLSTM 1.0.0 → RETIRED), U-Net + attention (seed3), Swin U-Net ở DRAFT; artifact ở `ai-engine/artifacts/weathertwin-*-1.0.0` (không commit), cả 4 đã thử nạp + mô phỏng được. Cả 4 dùng cùng kho ERA5 (bắt đầu 2018 → train thực tế 2018–2021, val 2022, test 2023–2024). **Benchmark đủ 4 model (8/12)**: `ai-engine/artifacts/benchmark_all/report/results.md` (+ `results.json`, hình) – tỉ số RMSE / persistence (val, 24–72 h, lãnh thổ VN): **U-Net 0.545 (thắng)**, Swin U-Net 0.561, U-Net attention 0.570 ± 0.007 (3 seed), ConvLSTM 0.617 ± 0.002 (2 seed, kém nhất mọi chỉ số). U-Net / Swin chỉ 1 seed 42, không qua sweep → ghi rõ trong báo cáo. Đã chuyển DEPLOYED sang U-Net (`weathertwin-unet-1.0.0`) theo yêu cầu người dùng 8/12; 7 vùng khí hậu;
 `observed_weather_history` 3/10 → 23/10 (service2 tự nạp bù tối đa 30 ngày khi chạy lại); `forecast_archive` 234 bản; ngưỡng
 lũ mới có ở 9/23 trạm (job tính 1 trạm / 4 giờ, chỉ khi service1 đang chạy).
 
 ## 5. Việc tiếp theo
 
 **A. Người dùng tự làm (agent không làm thay):**
-1. Cấp ADMIN cho tài khoản của mình (để dùng Mô phỏng, Dữ liệu & AI, Quản trị) rồi đăng xuất / đăng nhập lại:
+1. (Đã xong – tài khoản của người dùng có ADMIN.) Tài khoản mới cần ADMIN thì:
    `mongosh "mongodb://localhost:27017/weather_auth_db" --eval 'db.users.updateOne({ email: "<email>", "roles.role": { $ne: "ADMIN" } }, { $push: { roles: { role: "ADMIN", assignedAt: new Date(), assignedBy: null } } })'`
 2. Đăng ký tài khoản **Copernicus CDS** (tải ERA5) và tạo `~/.cdsapirc`. Lần đầu (11/11) bị CDS chặn "nghi là bot" → thử
    lại hôm sau bằng Gmail thật, tên không dấu. Dự phòng không cần tài khoản: `training.data.download_arco` (ARCO-ERA5 trên
@@ -171,6 +171,11 @@ dự báo, luồng mô phỏng, thuật toán, đánh giá; mục 4: các bướ
    Kiểm chứng `training.simulation_checks` (U-Net, Hà Nội +2 °C, chỉ Hà Nội thuộc kịch bản): không điều chỉnh = baseline
    tuyệt đối; +2 / +1 ≈ 2; hiệu ứng tại Hà Nội sau hiệu chỉnh ~+1,0 °C (6 h), +0,45 (24 h), +0,31 (48 h), +0,14 (72 h).
    Báo cáo: `ai-training/runs/simulation_checks_{before,after}/` (không commit). Cần khởi động lại ai-engine để nạp.
+   **9/12**: engine chỉ trải điều chỉnh từ tỉnh có tham số khác 0 (trước đó, khi simulation-service gửi đủ 34 tỉnh, tỉnh không
+   điều chỉnh "chặn" vùng điều chỉnh – khác lúc hiệu chỉnh). `training.simulation_checks --mode SHOCK|SUSTAINED` (U-Net, Hà Nội
+   +2 °C, baseline 2026-12-07 18:00 UTC, một lần chạy): SHOCK +1,04 / +0,45 / +0,31 / +0,14 °C ở 6 / 24 / 48 / 72 h (khớp số sau
+   hiệu chỉnh); SUSTAINED +2,00 mọi hạn, 4 tỉnh lân cận 42–82 km +1,88…+1,99; không điều chỉnh = baseline. Báo cáo:
+   `ai-training/runs/simulation_checks_unet_{shock,sustained}/` (không commit), số liệu ghi ở ai-training README bước 6b.
 6. Sau đó (khi được yêu cầu): ablation trên model thắng (bỏ t−6 h, bỏ tầng cao, bỏ giai đoạn 2). Dữ liệu lịch sử dài cho
    tỉnh (đánh giá): `training.data.backfill_openmeteo_archive` (tốn hạn mức Open-Meteo – hỏi trước).
 
@@ -198,7 +203,7 @@ gom code trùng.
 
 **F. M4 Chatbot (agent)**
 
-**Cấu trúc code chatbot (2/12)**: `ChatServiceImpl` chỉ quản lý hội thoại và điều phối; `ChatAgent` (agent) → nếu không dùng được thì `RuleBasedResponder` (luật + Ollama + câu mẫu); `SimulationActionRunner` chạy mô phỏng sau khi người dùng xác nhận; `PlatformData` là phần lấy dữ liệu dùng chung của hai luồng; `util/ValueUtils` đọc số liệu. Đo chất lượng cho báo cáo: **không dùng** `agent-cases.tsv` / `agent-holdout.tsv` (do AI viết, chỉ để chỉnh prompt); dùng bộ câu thật điền theo `agent-real-template.tsv` (người viết không xem prompt, hai người gán nhãn độc lập, khóa trước khi đo, đo một lần), báo cáo có khoảng tin cậy Wilson. Các mục service1 trong `docs/tieu-chuan-khi-tuong.md` đã sửa theo nguồn (8/12, mục 5 của file đó): AQI theo tên mức của US EPA, cảnh báo theo QĐ 18/2021 (nắng nóng > 35 °C, rét hại TB ngày < 13 °C, mưa to / rất to), gió theo cấp Beaufort (Met Office), sương mù theo WMO (< 1 km), sóng theo WMO 3700, bão / ATNĐ theo cấp gió; bỏ các mục không có nguồn (oi bức, dông, sương giá, kết luận "giờ đi làm"). Còn chưa có nguồn: `thunderRisk` của service2 / FE.
+**Cấu trúc code chatbot (2/12)**: `ChatServiceImpl` chỉ quản lý hội thoại và điều phối; `ChatAgent` (agent) → nếu không dùng được thì `RuleBasedResponder` (luật + Ollama + câu mẫu); `SimulationActionRunner` chạy mô phỏng sau khi người dùng xác nhận; `PlatformData` là phần lấy dữ liệu dùng chung của hai luồng; `util/ValueUtils` đọc số liệu. Đo chất lượng cho báo cáo: **không dùng** `agent-cases.tsv` / `agent-holdout.tsv` (do AI viết, chỉ để chỉnh prompt); dùng bộ câu thật điền theo `agent-real-template.tsv` (người viết không xem prompt, hai người gán nhãn độc lập, khóa trước khi đo, đo một lần), báo cáo có khoảng tin cậy Wilson. Các mục service1 trong `docs/tieu-chuan-khi-tuong.md` đã sửa theo nguồn (8/12, mục 5 của file đó): AQI theo tên mức của US EPA, cảnh báo theo QĐ 18/2021 (nắng nóng > 35 °C, rét hại TB ngày < 13 °C, mưa to / rất to), gió theo cấp Beaufort (Met Office), sương mù theo WMO (< 1 km), sóng theo WMO 3700, bão / ATNĐ theo cấp gió; bỏ các mục không có nguồn (oi bức, dông, sương giá, kết luận "giờ đi làm"). `thunderRisk` đã bỏ (9/12, không có văn bản; xem mục 6).
 
 **Fine-tune agent dự phòng (3–8/12)**: `ai-training/chatbot/` (README ở đó: bước làm + bảng kết quả). Qwen2.5-3B-Instruct QLoRA
 trên Colab → GGUF → Ollama model `weathertwin-agent` (đã tạo trên máy chủ dự án; file GGUF không commit). Đã nối vào chatbot:
@@ -258,6 +263,13 @@ mô phỏng đã train xong và DEPLOYED (mục B). Phương án đã chốt:
   mobile: bỏ `verdict` của khung giờ đi làm (chỉ còn xác suất / lượng mưa + câu trung tính), loại cảnh báo còn HEAT,
   COLD_SEVERE, HEAVY_RAIN, STRONG_WIND, FOG, ROUGH_SEA, STORM, FLOOD; cấp bão còn LOW / TROPICAL_DEPRESSION / STORM (tính lúc
   trả, không lưu trong `tropical_cyclones`).
+- **9/12 (thay đổi API cho app mobile)**: bỏ `thunderRisk` ở `/forecast/hourly|daily` (+ history) – không có tiêu chuẩn chính thức
+  cho ngưỡng CAPE / LI, chỉ còn số `cape` / `liftedIndex` / `convectiveInhibition`, dông theo mã WMO 95/96/99; lớp bản đồ
+  `thunder` đổi tên "CAPE". Cảnh báo sóng `ROUGH_SEA` / `warning` của `/map/marine`: WARNING khi sóng **từ 2 m** ("sóng lớn",
+  QĐ 18/2021 Điều 5 khoản 13), DANGER trên 4 m (WMO mã 6+). Nội dung thông báo cảnh báo chỉ còn loại / nơi / thời gian (bỏ câu
+  khuyên). Tab "Đối chiếu hôm qua" của FE chỉ nêu chênh lệch số, bỏ ngưỡng tự đặt và câu khuyên. Chatbot: thẻ xác nhận mô
+  phỏng có `mode` (SHOCK / SUSTAINED), hỏi kết quả phiên được cho mọi tỉnh. DB thật đã dọn: `category` của bão, `metrics.thunderRisk`,
+  collection rỗng `weather_db.legacy_boundaries` / `audit_logs`.
 - Trang Dự báo dùng **giao diện của datlt**, chỉ thêm chi tiết khi bấm; trang Mô phỏng (2 thẻ) và Dữ liệu & AI (5 thẻ) giữ giao
   diện hiện tại.
 - Không có model giả / baseline: chưa có model thì không chạy mô phỏng.
