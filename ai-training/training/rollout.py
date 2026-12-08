@@ -41,7 +41,8 @@ from training.common import load_config, resolve_device, resolve_path, save_json
 
 log = logging.getLogger("training.rollout")
 SUMMARY_LEADS = (24, 48, 72)
-# Ngưỡng mưa (mm/h, trung bình 6 giờ): 0,1 = có mưa, 0,5 ≈ 3 mm / 6 h (mưa vừa), 2 ≈ 12 mm / 6 h (mưa to).
+# Ngưỡng mưa để chấm CSI / POD / FAR (mm/h, trung bình 6 giờ; ≈ 0,6 / 3 / 12 mm trong 6 giờ): chỉ là ngưỡng đánh giá, không
+# gắn nhãn cường độ mưa (QĐ 18/2021 định nghĩa mưa to theo tổng 24 giờ, xem docs/tieu-chuan-khi-tuong.md).
 CSI_THRESHOLDS = (0.1, 0.5, 2.0)
 MAP_LEADS = (24, 72)
 MAP_VARIABLES = ("t2m", "msl")
