@@ -670,6 +670,9 @@ define('simulation_evaluations', schema(['sessionId', 'regionCode', 'evalTime', 
   predictedValue: { bsonType: NUM_N },
   actualValue: { bsonType: NUM_N },
   error: { bsonType: NUM_N },
+  // Dự báo gốc (baseline đã lưu khi chạy) và sai số của nó; chỉ có khi baseline của giờ đó là dự báo, không phải quan trắc.
+  baselineValue: { bsonType: NUM_N },
+  baselineError: { bsonType: NUM_N },
   createdAt: DATE_N
 }), [
   [{ sessionId: 1, regionCode: 1, evalTime: 1, metricType: 1 }, { name: 'ux_sim_eval', unique: true }]

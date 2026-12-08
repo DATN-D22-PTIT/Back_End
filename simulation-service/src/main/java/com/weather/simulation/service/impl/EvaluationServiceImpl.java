@@ -33,6 +33,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
@@ -40,6 +41,10 @@ import java.util.function.Predicate;
 @Service
 @RequiredArgsConstructor
 public class EvaluationServiceImpl implements EvaluationService {
+
+    /** Nguồn baseline được coi là dự báo gốc (quan trắc thì không). */
+    private static final Set<String> FORECAST_SOURCES = Set.of(SimulationStatuses.SOURCE_FORECAST,
+            SimulationStatuses.SOURCE_FORECAST_ARCHIVE);
 
     private final SimulationSessionRepository sessionRepository;
     private final SimulationResultRepository resultRepository;
@@ -90,10 +95,14 @@ public class EvaluationServiceImpl implements EvaluationService {
             if (observed == null || predicted == null) {
                 continue;
             }
+            // Baseline là quan trắc thì không phải "dự báo gốc" -> không tính sai số dự báo gốc cho giờ đó.
+            MetricValues forecast = r.getBaselineSource() != null && FORECAST_SOURCES.contains(r.getBaselineSource())
+                    ? r.getBaselineMetrics() : null;
             for (String metric : MetricKeys.ALL) {
                 Double p = predicted.get(metric);
                 Double a = observed.get(metric);
                 if (p != null && a != null) {
+                    Double b = forecast == null ? null : forecast.get(metric);
                     rows.add(SimulationEvaluation.builder()
                             .sessionId(session.getId())
                             .regionCode(r.getRegionCode())
@@ -102,6 +111,8 @@ public class EvaluationServiceImpl implements EvaluationService {
                             .predictedValue(p)
                             .actualValue(a)
                             .error(p - a)
+                            .baselineValue(b)
+                            .baselineError(b == null ? null : b - a)
                             .createdAt(now)
                             .build());
                 }
@@ -159,19 +170,29 @@ public class EvaluationServiceImpl implements EvaluationService {
                 .build();
     }
 
-    /** MAE / RMSE / bias theo từng chỉ số (bỏ chỉ số không có cặp nào). */
+    /**
+     * MAE / RMSE / bias theo từng chỉ số (bỏ chỉ số không có cặp nào) của mô phỏng (mọi cặp) và của dự báo gốc (các cặp có
+     * baselineError).
+     */
     private static List<EvaluationSummary.MetricStat> stats(List<SimulationEvaluation> rows) {
         List<EvaluationSummary.MetricStat> out = new ArrayList<>();
         for (String metric : MetricKeys.ALL) {
             Predicate<SimulationEvaluation> sameMetric = e -> metric.equals(e.getMetricType());
             List<Double> errors = rows.stream().filter(sameMetric).map(SimulationEvaluation::getError).toList();
             if (!errors.isEmpty()) {
+                List<Double> baselineErrors = rows.stream().filter(sameMetric).map(SimulationEvaluation::getBaselineError)
+                        .filter(Objects::nonNull).toList();
+                boolean hasBaseline = !baselineErrors.isEmpty();
                 out.add(EvaluationSummary.MetricStat.builder()
                         .metricType(metric)
                         .mae(StatsUtils.mae(errors))
                         .rmse(StatsUtils.rmse(errors))
                         .bias(StatsUtils.bias(errors))
                         .n(errors.size())
+                        .baselineMae(hasBaseline ? StatsUtils.mae(baselineErrors) : null)
+                        .baselineRmse(hasBaseline ? StatsUtils.rmse(baselineErrors) : null)
+                        .baselineBias(hasBaseline ? StatsUtils.bias(baselineErrors) : null)
+                        .baselineN(baselineErrors.size())
                         .build());
             }
         }

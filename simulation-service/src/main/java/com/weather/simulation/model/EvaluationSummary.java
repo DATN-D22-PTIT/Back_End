@@ -11,7 +11,8 @@ import java.util.List;
 
 /**
  * Tóm tắt đánh giá một phiên mô phỏng so với quan trắc (nhúng trong simulation_sessions.evaluation): độ phủ, sai số theo
- * chỉ số (MAE, RMSE, bias = trung bình dự đoán − thực tế) cho toàn phiên và theo từng tỉnh.
+ * chỉ số (MAE, RMSE, bias = trung bình dự đoán − thực tế) cho toàn phiên và theo từng tỉnh. baseline* = cùng các đại lượng
+ * của dự báo gốc, chỉ tính trên các cặp có baseline là dự báo (baselineN cặp).
  */
 @Getter
 @Setter
@@ -46,6 +47,10 @@ public class EvaluationSummary {
         private Double rmse;
         private Double bias;
         private Integer n;
+        private Double baselineMae;
+        private Double baselineRmse;
+        private Double baselineBias;
+        private Integer baselineN;
     }
 
     @Getter

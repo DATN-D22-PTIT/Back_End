@@ -61,7 +61,7 @@ Mọi response bọc trong `ApiResponse` (`{success, code, message, data}`), th�
 | GET | `/sessions/{id}/timeline` | `[time…]` các giờ có kết quả |
 | GET | `/sessions/{id}/results?time=<iso>` | `[{regionCode, regionName, baseline: {…}, predicted: {…}, baselineSource}]` |
 | GET | `/sessions/{id}/results/{regionCode}` | `{regionCode, regionName, hours: [{time, baseline, predicted, baselineSource}]}` |
-| POST | `/sessions/{id}/evaluation` | So với quan trắc: `{evaluatedAt, coverage, metrics: [{metricType, mae, rmse, bias, n}], byRegion}`; 409 `simulation.evaluation.no_observations` |
+| POST | `/sessions/{id}/evaluation` | So với quan trắc: `{evaluatedAt, coverage, metrics: [{metricType, mae, rmse, bias, n, baselineMae, baselineRmse, baselineBias, baselineN}], byRegion}`; 409 `simulation.evaluation.no_observations` |
 | GET | `/sessions/{id}/evaluation` | Tóm tắt đã lưu (404 `simulation.evaluation.notFound`) |
 
 Body kịch bản:
@@ -87,6 +87,12 @@ số `null`. Baseline đã dùng khi chạy được lưu vào từng `simulatio
 
 **Đánh giá**: chỉ các giờ ≤ hiện tại, so với `observed_weather_history` (HOURLY, `meta.regionCode`; xã / phường dùng tỉnh cha);
 mỗi cặp ghi một bản `simulation_evaluations` (error = dự đoán − thực tế); đánh giá lại thay toàn bộ bản cũ.
+Cùng các cặp đó còn tính sai số của **dự báo gốc** (baseline đã lưu khi chạy): `baselineValue`, `baselineError` = baseline −
+thực tế, chỉ khi `baselineSource` là `FORECAST` / `FORECAST_ARCHIVE` (baseline lấy từ quan trắc thì không phải dự báo, bỏ qua);
+`baselineMae` / `baselineRmse` / `baselineBias` tính trên `baselineN` cặp đó (null khi `baselineN = 0`). Dùng để trả lời
+"mô phỏng có sát thực tế hơn dự báo gốc không". Lưu ý: "thực tế" là `observed_weather_history` = Open-Meteo Archive (số liệu
+mô hình / tái phân tích), không phải số đo trạm; với các giờ gần đây, số liệu này gần trùng dự báo (job quan trắc của service2
+ghi đè từ 2 ngày trước tới hết hôm nay).
 
 ## 4. API – Module 5 (`/api/v1/data`)
 

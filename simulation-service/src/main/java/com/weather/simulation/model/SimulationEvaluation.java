@@ -13,7 +13,9 @@ import java.time.Instant;
 
 /**
  * Một cặp dự đoán / quan trắc của một chỉ số (collection simulation_evaluations, unique (sessionId, regionCode, evalTime,
- * metricType)); error = predictedValue − actualValue.
+ * metricType)); error = predictedValue − actualValue. baselineValue / baselineError = dự báo gốc (baseline đã lưu khi chạy)
+ * và baselineValue − actualValue, chỉ có khi baseline của giờ đó là dự báo (FORECAST / FORECAST_ARCHIVE), không phải quan
+ * trắc, để so sai số của mô phỏng với sai số của dự báo gốc trên cùng giờ / tỉnh.
  */
 @Document(collection = MongoCollections.SIMULATION_EVALUATIONS)
 @Getter
@@ -39,6 +41,10 @@ public class SimulationEvaluation {
     private Double actualValue;
 
     private Double error;
+
+    private Double baselineValue;
+
+    private Double baselineError;
 
     private Instant createdAt;
 }

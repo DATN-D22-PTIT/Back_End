@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -254,6 +255,27 @@ class SimulationRunTest extends AbstractIntegrationTest {
         assertThat(humidity.path("rmse").asDouble()).isEqualTo(5.0);
         assertThat(humidity.path("bias").asDouble()).isEqualTo(-5.0);
         assertThat(humidity.path("n").asInt()).isEqualTo(6);
+        // Sai số dự báo gốc chỉ trên giờ có baseline là dự báo: Hà Nội giờ 0..2 (archive 101, 102; forecast 25; thực đo 30);
+        // Hải Phòng dùng quan trắc làm baseline nên bị loại.
+        JsonNode temp = null;
+        for (JsonNode m : eval.path("metrics")) {
+            if ("temp".equals(m.path("metricType").asText())) {
+                temp = m;
+            }
+        }
+        assertThat(temp).isNotNull();
+        assertThat(temp.path("n").asInt()).isEqualTo(6);
+        assertThat(temp.path("baselineN").asInt()).isEqualTo(3);
+        assertThat(temp.path("baselineBias").asDouble()).isEqualTo(46.0);
+        assertThat(temp.path("baselineMae").asDouble()).isCloseTo(148.0 / 3, within(0.01));
+        JsonNode hpTemp = null;
+        for (JsonNode m : eval.path("byRegion").get(1).path("metrics")) {
+            if ("temp".equals(m.path("metricType").asText())) {
+                hpTemp = m;
+            }
+        }
+        assertThat(hpTemp.path("baselineN").asInt()).isZero();
+        assertThat(hpTemp.path("baselineRmse").isNull()).isTrue();
         assertThat(eval.path("byRegion")).hasSize(2);
         assertThat(eval.path("byRegion").get(1).path("regionName").asText()).isEqualTo("Hải Phòng");
         assertThat(mongo.getCollection("simulation_evaluations").countDocuments()).isEqualTo(36);

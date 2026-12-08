@@ -60,7 +60,7 @@ public class SessionMapper {
     private static List<EvaluationResponse.MetricStat> toStats(List<EvaluationSummary.MetricStat> stats) {
         return stats == null ? List.of() : stats.stream()
                 .map(m -> new EvaluationResponse.MetricStat(m.getMetricType(), m.getMae(), m.getRmse(), m.getBias(),
-                        nz(m.getN())))
+                        nz(m.getN()), m.getBaselineMae(), m.getBaselineRmse(), m.getBaselineBias(), nz(m.getBaselineN())))
                 .toList();
     }
 
