@@ -2,6 +2,7 @@ package com.weather.chatbot;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.weather.chatbot.component.LocalAgent;
 import com.weather.chatbot.constant.AgentTools;
 import org.junit.jupiter.api.Test;
 
@@ -36,7 +37,7 @@ class AgentSpecExportTest {
             prompt = new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
         Map<String, Object> replies = new LinkedHashMap<>();
-        for (String key : new String[]{"chat.reply.askPlace", "chat.reply.offTopic", "chat.reply.help"}) {
+        for (String key : LocalAgent.REPLY_KEYS) {
             replies.put(key, vi.getProperty(key));
         }
         Map<String, Object> spec = new LinkedHashMap<>();

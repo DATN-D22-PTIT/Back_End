@@ -1,0 +1,11 @@
+Bộ câu: agent-eval-agent-synthetic-followup-ctx.tsv
+Agent chọn công cụ đúng 13/18 (72%), khoảng tin cậy 95% (Wilson) 49-88%
+Độ trễ một lượt chọn công cụ (gồm thời gian chờ khi bị giới hạn tốc độ): trung vị 637 ms, p95 9884 ms
+Theo nhóm:
+  hoi_tiep         13/18 (72%, KTC 95% 49-88%)
+
+HT-0035 | Còn gió với độ ẩm thì sao? => không gọi công cụ | mong đợi get_weather place=xã Bát Tràng, Hà Nội;when=today | nhận không gọi công cụ: Xã Bát Tràng, Hà Nội hôm nay: - Độ ẩm trung bình khoảng 80 % (độ ẩm hiện tại 80 ...
+HT-0057 | Trong khoảng đó, ngày nào có xác suất mưa cao nhất? => không gọi công cụ | mong đợi get_weather place=xã Tả Van, Sa Pa;when=week | nhận không gọi công cụ: Trong 7‑ngày dự báo, ngày 13/12 có xác suất mưa cao nhất, khoảng 45 %.
+HT-0075 | Trong khoảng đó, ngày nào có xác suất mưa cao nhất? => không gọi công cụ | mong đợi get_weather place=Bắc Ninh;when=week | nhận không gọi công cụ: Trong dự báo 7‑ngày, ngày 09/12/2026 có xác suất mưa cao nhất (≈ 67 %).
+HT-0121 | Trong khoảng đó, ngày nào có xác suất mưa cao nhất? => không gọi công cụ | mong đợi get_weather place=Cao Bằng;when=week | nhận không gọi công cụ: Ngày 10/12/2026 có xác suất mưa cao nhất, đạt 100 %.
+HT-0146 | Trong khoảng đó, ngày nào có xác suất mưa cao nhất? => không gọi công cụ | mong đợi get_weather place=Hà Tĩnh;when=week | nhận không gọi công cụ: Ngày 14/12/2026 có xác suất mưa cao nhất, khoảng 91 %.

@@ -3,7 +3,9 @@ package com.weather.chatbot;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.weather.chatbot.client.LlmClient;
+import com.weather.chatbot.client.OllamaClient;
 import com.weather.chatbot.client.impl.LlmClientImpl;
+import com.weather.chatbot.client.impl.OllamaClientImpl;
 import com.weather.chatbot.component.AgentPrompt;
 import com.weather.chatbot.config.AppProperties;
 import com.weather.chatbot.config.HttpClientConfig;
@@ -27,9 +29,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
- * Đo bước chọn công cụ của agent trên một bộ câu (-Dchatbot.eval.cases, mặc định agent-cases.tsv) với LLM thật. Chỉ chạy khi có
- * -Dchatbot.eval=agent và biến môi trường GROQ_API_KEY (hoặc LLM_API_KEY). Mỗi câu gọi LLM một lượt (công cụ + tham số), không
- * chạy công cụ.
+ * Đo bước chọn công cụ của agent trên một bộ câu (-Dchatbot.eval.cases, mặc định agent-cases.tsv) với model thật:
+ * <ul>
+ *   <li>-Dchatbot.eval=agent: LLM ngoài (Groq), cần biến môi trường GROQ_API_KEY (hoặc LLM_API_KEY);</li>
+ *   <li>-Dchatbot.eval=local-agent: model trên Ollama (localhost:11434), mặc định agent fine-tune
+ *       (app.chat.agent.local-model); -Dchatbot.eval.model=qwen2.5:3b để đo model gốc. Kết quả ghi riêng theo tên model.</li>
+ * </ul>
+ * Cùng prompt hệ thống, cùng công cụ, cùng cách chấm. Mỗi câu gọi model một lượt (công cụ + tham số), không chạy công cụ.
  * <p>Chạy được nhiều lần: kết quả từng câu ghi ngay vào eval-results/agent-eval-&lt;bộ câu&gt;.progress.tsv (ngoài target/ nên
  * mvn clean không xóa); lần sau bỏ qua câu đã có kết quả OK / FAIL, chỉ đo câu còn thiếu. Câu không gọi được LLM (HTTP 429, mạng)
  * ghi ERROR, không tính vào độ chính xác và được đo lại lần sau. Lỗi liên tiếp {@value #MAX_CONSECUTIVE_ERRORS} câu (thường do hết
@@ -58,20 +64,42 @@ class AgentEvalTest {
         }
     }
 
+    /** Một lượt chọn công cụ: LLM ngoài (agent chính) hoặc model trên Ollama (agent cục bộ / model gốc để so sánh). */
+    private interface Chooser {
+        Optional<LlmClient.Turn> choose(List<Map<String, Object>> messages) throws InterruptedException;
+    }
+
     @Test
     void do_chinh_xac_chon_cong_cu() throws Exception {
-        String key = System.getenv("LLM_API_KEY") != null ? System.getenv("LLM_API_KEY") : System.getenv("GROQ_API_KEY");
-        assumeTrue("agent".equals(System.getProperty("chatbot.eval")) && key != null && !key.isBlank());
-
+        String mode = System.getProperty("chatbot.eval");
         AppProperties props = new AppProperties();
-        props.getLlm().setApiKey(key);
-        props.getLlm().setCooldown(java.time.Duration.ofSeconds(15));
-        LlmClient llm = new LlmClientImpl(new HttpClientConfig().llmRestClient(props), props);
+        Chooser chooser;
+        String prefix;
+        long pauseMs;
+        if ("local-agent".equals(mode)) {
+            // Model trên Ollama (mặc định agent fine-tune; -Dchatbot.eval.model=qwen2.5:3b để đo model gốc). Không tốn hạn mức.
+            String model = System.getProperty("chatbot.eval.model", props.getChat().getAgent().getLocalModel());
+            props.getOllama().setReadTimeout(java.time.Duration.ofSeconds(120));
+            OllamaClient ollama = new OllamaClientImpl(new HttpClientConfig().ollamaRestClient(props), props, objectMapper);
+            assumeTrue(ollama.isAvailable());
+            chooser = messages -> ollama.chatTools(model, messages, AgentTools.DEFINITIONS);
+            prefix = "agent-eval-" + model.replace(':', '_') + "-";
+            pauseMs = 0;
+        } else {
+            String key = System.getenv("LLM_API_KEY") != null ? System.getenv("LLM_API_KEY") : System.getenv("GROQ_API_KEY");
+            assumeTrue("agent".equals(mode) && key != null && !key.isBlank());
+            props.getLlm().setApiKey(key);
+            props.getLlm().setCooldown(java.time.Duration.ofSeconds(15));
+            LlmClient llm = new LlmClientImpl(new HttpClientConfig().llmRestClient(props), props);
+            chooser = messages -> ask(llm, messages);
+            prefix = "agent-eval-";
+            pauseMs = PAUSE_MS;
+        }
         String system = new AgentPrompt(props).system("vi");
 
         String casesName = System.getProperty("chatbot.eval.cases", "agent-cases.tsv");
         Files.createDirectories(RESULTS_DIR);
-        Path progress = RESULTS_DIR.resolve("agent-eval-" + casesName + ".progress.tsv");
+        Path progress = RESULTS_DIR.resolve(prefix + casesName + ".progress.tsv");
         if (Boolean.getBoolean("chatbot.eval.restart")) {
             Files.deleteIfExists(progress);
         }
@@ -103,19 +131,20 @@ class AgentEvalTest {
             messages.add(Map.of("role", "system", "content", system));
             if (!"-".equals(c[0])) {
                 for (String turn : c[0].split("~")) {
-                    messages.add(Map.of("role", turn.startsWith("a:") ? "assistant" : "user", "content", turn.substring(2)));
+                    messages.add(Map.of("role", turn.startsWith("a:") ? "assistant" : "user",
+                            "content", turn.substring(2).replace("\\n", "\n")));
                 }
             }
             messages.add(Map.of("role", "user", "content", c[1]));
 
             long started = System.currentTimeMillis();
-            Optional<LlmClient.Turn> turn = ask(llm, messages);
+            Optional<LlmClient.Turn> turn = chooser.choose(messages);
             long latency = System.currentTimeMillis() - started;
             String group = c.length > 4 ? c[4].trim() : "chung";
             Outcome outcome;
             if (turn.isEmpty()) {
                 consecutiveErrors++;
-                outcome = new Outcome(caseKey, "ERROR", group, latency, c[1], "không gọi được LLM (hạn mức / mạng)");
+                outcome = new Outcome(caseKey, "ERROR", group, latency, c[1], "không gọi được model (hạn mức / mạng / Ollama)");
             } else {
                 consecutiveErrors = 0;
                 String verdict = judge(turn.get(), c[2], c[3]);
@@ -129,14 +158,14 @@ class AgentEvalTest {
                 stopped = true;
                 break;
             }
-            Thread.sleep(PAUSE_MS);
+            Thread.sleep(pauseMs);
         }
 
         List<Outcome> measured = cases.stream().map(c -> done.get(caseKey(c))).filter(java.util.Objects::nonNull).toList();
         int remaining = cases.size() - measured.size();
-        String report = report(casesName, measured, remaining, stopped);
+        String report = report(prefix + casesName, measured, remaining, stopped);
         System.out.println(report);
-        Files.writeString(RESULTS_DIR.resolve("agent-eval-" + casesName + ".txt"), report, StandardCharsets.UTF_8);
+        Files.writeString(RESULTS_DIR.resolve(prefix + casesName + ".txt"), report, StandardCharsets.UTF_8);
         if (remaining == 0) {
             long ok = measured.stream().filter(o -> "OK".equals(o.status())).count();
             assertThat(100.0 * ok / measured.size()).isGreaterThanOrEqualTo(80.0);
