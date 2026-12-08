@@ -1,6 +1,6 @@
 # WeatherTwin AI – Bàn giao cho AI agent
 
-> Cập nhật: **2026-12-08**. Mọi AI (Claude Code, Codex, Cursor...) **đọc hết file này trước khi làm bất cứ việc gì**. File này là
+> Cập nhật: **2026-12-08** (tối). Mọi AI (Claude Code, Codex, Cursor...) **đọc hết file này trước khi làm bất cứ việc gì**. File này là
 > nguồn sự thật về: bối cảnh, quy tắc bắt buộc, trạng thái, việc tiếp theo. Chi tiết kỹ thuật từng phần nằm trong các README
 > (mục 8). Khi hoàn thành việc lớn, **cập nhật mục 4–6 của file này**.
 
@@ -118,14 +118,14 @@ Module dùng chung: `commons` (ApiResponse, AppException, i18n), `security-commo
 |---|---|---|
 | M1 Bản đồ | ✅ | 12 lớp, heatmap lưới, timeline 24h, cảnh báo KTTV, không khí, biển, bão (GDACS), lũ (GloFAS), địa điểm yêu thích |
 | M2 Dự báo | ✅ | Giờ / 7–10 ngày / đối chiếu hôm qua. FE: giao diện **của datlt**, dữ liệu thật, bấm thẻ giờ / dòng ngày / nút AQI để xem chi tiết. Không dùng AI (đã bỏ thẻ "Đánh giá từ AI Twin") |
-| M3 Mô phỏng | ✅ (8/12: "Nền" đổi thành "Dự báo gốc"; bảng "So sánh với thực tế" có thêm MAE / RMSE / sai lệch của dự báo gốc – chỉ giờ có nguồn FORECAST / FORECAST_ARCHIVE – để so với mô phỏng; "thực tế" là Open-Meteo Archive, không phải số đo trạm. Ý tưởng "chỉnh theo thực đo trạm rồi mô phỏng" chưa làm được vì không có dữ liệu trạm – để hướng phát triển) | Kịch bản (tỉnh / vùng khí hậu / vùng vẽ), phiên, bản đồ kết quả, so sánh thực đo, xuất Excel. **Nút Chạy trả 409 `simulation.model.unavailable` cho tới khi có model SIMULATION được DEPLOYED** (người dùng quyết định: không có model giả) |
+| M3 Mô phỏng | ✅ (8/12: "Nền" đổi thành "Dự báo gốc"; bảng "So sánh với thực tế" có thêm MAE / RMSE / sai lệch của dự báo gốc – chỉ giờ có nguồn FORECAST / FORECAST_ARCHIVE – để so với mô phỏng; "thực tế" là Open-Meteo Archive, không phải số đo trạm. Ý tưởng "chỉnh theo thực đo trạm rồi mô phỏng" chưa làm được vì không có dữ liệu trạm – để hướng phát triển. 8/12 tối: kịch bản có `mode` SHOCK (áp một lần, mặc định) / SUSTAINED (duy trì suốt H giờ, ai-engine kéo bản kịch bản về đối chứng + điều chỉnh sau mỗi bước 6 h); phiên gửi engine và lưu kết quả cho **đủ 34 tỉnh** (chỉ tỉnh của kịch bản bị điều chỉnh, đánh giá chỉ tính tỉnh của kịch bản)) | Kịch bản (tỉnh / vùng khí hậu / vùng vẽ), phiên, bản đồ kết quả, so sánh thực đo, xuất Excel. **Nút Chạy trả 409 `simulation.model.unavailable` cho tới khi có model SIMULATION được DEPLOYED** (người dùng quyết định: không có model giả) |
 | M4 Chatbot | ✅ mô phỏng chưa thử đầu-cuối | `chatbot-service` (8086) + khung chat FE; lịch sử giữ 7 ngày; API cho mobile ở `chatbot-service/README.md` |
 | M5 Dữ liệu & AI | ✅ | Dữ liệu đầu vào, tra cứu thực đo, xuất Excel, phiên bản model (đăng ký / triển khai / gỡ), nguồn dữ liệu (bật / tắt, đồng bộ ngay) |
 | M6 Tài khoản | ✅ | Hồ sơ, đổi mật khẩu, vai trò (admin), tùy chọn lưu theo tài khoản, thông báo, lịch sử hoạt động (của mình + toàn hệ thống cho admin) |
 | SSO Google | ✅ | Web: chuyển hướng OAuth2. Mobile: `POST /api/v1/auth/oauth2/google/token {idToken}` (authen-service/README.md) |
 
-Kiểm thử: backend **431 test** (gateway 12, authen 33, hazelcast 10, service1 192, service2 112, simulation 25, chatbot 47, trong đó 3 test đo / xuất dữ liệu cần bật riêng), pytest
-ai-engine 36 + ai-training 19 (chạy `..\ai-engine\.venv\Scripts\python -m pytest` trong `ai-training/`), FE build OK (FE không
+Kiểm thử: backend **417 test** (gateway 12, authen 33, hazelcast 10, service1 178, service2 112, simulation 25, chatbot 47, trong đó 3 test đo / xuất dữ liệu cần bật riêng), pytest
+ai-engine 38 + ai-training 28 (chạy `..\ai-engine\.venv\Scripts\python -m pytest` trong `ai-training/`), FE build OK (FE không
 có unit test). Chatbot đã push 2/12 (agent, chuẩn khí tượng có nguồn, tách `ChatServiceImpl` thành `RuleBasedResponder` / `SimulationActionRunner` / `PlatformData`).
 
 Dữ liệu trên máy chủ dự án (27/10): 1 tài khoản, **chưa có ADMIN**; `ai_model_versions` (8/12): ConvLSTM 1.0.0 **DEPLOYED** (từ 27/11), U-Net + attention (seed3), U-Net, Swin U-Net ở DRAFT; artifact ở `ai-engine/artifacts/weathertwin-*-1.0.0` (không commit), cả 4 đã thử nạp + mô phỏng được. Cả 4 dùng cùng kho ERA5 (bắt đầu 2018 → train thực tế 2018–2021, val 2022, test 2023–2024). **Benchmark đủ 4 model (8/12)**: `ai-engine/artifacts/benchmark_all/report/results.md` (+ `results.json`, hình) – tỉ số RMSE / persistence (val, 24–72 h, lãnh thổ VN): **U-Net 0.545 (thắng)**, Swin U-Net 0.561, U-Net attention 0.570 ± 0.007 (3 seed), ConvLSTM 0.617 ± 0.002 (2 seed, kém nhất mọi chỉ số). U-Net / Swin chỉ 1 seed 42, không qua sweep → ghi rõ trong báo cáo. **Người dùng tự chuyển DEPLOYED sang U-Net** (`weathertwin-unet-1.0.0`) ở Dữ liệu & AI → Model AI; agent không tự đổi; 7 vùng khí hậu;
@@ -149,8 +149,9 @@ lũ mới có ở 9/23 trạm (job tính 1 trạm / 4 giờ, chỉ khi service1 
 
 **B. Huấn luyện và ghép model AI (việc chính tiếp theo)** – mọi thứ ở `ai-training/README.md` (mục 1: bài toán mô phỏng /
 dự báo, luồng mô phỏng, thuật toán, đánh giá; mục 4: các bước; notebook `ai-training/notebooks/train_colab.ipynb`):
-1. **Chờ người dùng quyết các điểm mở** ở `ai-training/README.md` mục 1.6 (kịch bản "duy trì suốt H giờ"; bản đồ ban đầu từ
-   GFS; trả / hiển thị bản đồ thay đổi trên trang Mô phỏng; ensemble) – không tự làm.
+1. **Chờ người dùng quyết các điểm mở** ở `ai-training/README.md` mục 1.6 (bản đồ ban đầu từ GFS; trả / hiển thị bản đồ
+   lưới thay đổi trên trang Mô phỏng; ensemble) – không tự làm. Đã làm 8/12: kịch bản "duy trì suốt H giờ" (`mode`) và
+   kết quả đủ 34 tỉnh.
 2. Code đã sẵn (2026-11-11), người dùng chạy trên Colab theo notebook (`ai-training/notebooks/train_colab.ipynb`, README mục
    1.7 + 4): tải ERA5 vùng 0–35°N, 90–130°E + 850/500 hPa → tiền xử lý → `training.sweep` (Optuna, mỗi model) →
    `training.benchmark run` (U-Net, U-Net + attention, Swin U-Net, ConvLSTM × 3 seed (ConvLSTM 2) + `unet_narrow` thí nghiệm
@@ -197,7 +198,7 @@ gom code trùng.
 
 **F. M4 Chatbot (agent)**
 
-**Cấu trúc code chatbot (2/12)**: `ChatServiceImpl` chỉ quản lý hội thoại và điều phối; `ChatAgent` (agent) → nếu không dùng được thì `RuleBasedResponder` (luật + Ollama + câu mẫu); `SimulationActionRunner` chạy mô phỏng sau khi người dùng xác nhận; `PlatformData` là phần lấy dữ liệu dùng chung của hai luồng; `util/ValueUtils` đọc số liệu. Đo chất lượng cho báo cáo: **không dùng** `agent-cases.tsv` / `agent-holdout.tsv` (do AI viết, chỉ để chỉnh prompt); dùng bộ câu thật điền theo `agent-real-template.tsv` (người viết không xem prompt, hai người gán nhãn độc lập, khóa trước khi đo, đo một lần), báo cáo có khoảng tin cậy Wilson. Còn chờ người dùng quyết các mục service1 trong `docs/tieu-chuan-khi-tuong.md` (tên mức US AQI, ngưỡng / tên cảnh báo, ngưỡng gió).
+**Cấu trúc code chatbot (2/12)**: `ChatServiceImpl` chỉ quản lý hội thoại và điều phối; `ChatAgent` (agent) → nếu không dùng được thì `RuleBasedResponder` (luật + Ollama + câu mẫu); `SimulationActionRunner` chạy mô phỏng sau khi người dùng xác nhận; `PlatformData` là phần lấy dữ liệu dùng chung của hai luồng; `util/ValueUtils` đọc số liệu. Đo chất lượng cho báo cáo: **không dùng** `agent-cases.tsv` / `agent-holdout.tsv` (do AI viết, chỉ để chỉnh prompt); dùng bộ câu thật điền theo `agent-real-template.tsv` (người viết không xem prompt, hai người gán nhãn độc lập, khóa trước khi đo, đo một lần), báo cáo có khoảng tin cậy Wilson. Các mục service1 trong `docs/tieu-chuan-khi-tuong.md` đã sửa theo nguồn (8/12, mục 5 của file đó): AQI theo tên mức của US EPA, cảnh báo theo QĐ 18/2021 (nắng nóng > 35 °C, rét hại TB ngày < 13 °C, mưa to / rất to), gió theo cấp Beaufort (Met Office), sương mù theo WMO (< 1 km), sóng theo WMO 3700, bão / ATNĐ theo cấp gió; bỏ các mục không có nguồn (oi bức, dông, sương giá, kết luận "giờ đi làm"). Còn chưa có nguồn: `thunderRisk` của service2 / FE.
 
 **Fine-tune agent dự phòng (3–8/12)**: `ai-training/chatbot/` (README ở đó: bước làm + bảng kết quả). Qwen2.5-3B-Instruct QLoRA
 trên Colab → GGUF → Ollama model `weathertwin-agent` (đã tạo trên máy chủ dự án; file GGUF không commit). Đã nối vào chatbot:
@@ -253,6 +254,10 @@ mô phỏng đã train xong và DEPLOYED (mục B). Phương án đã chốt:
 
 ## 6. Quyết định đã chốt (đừng đổi lại)
 
+- **Cảnh báo / phân loại của service1 + FE chỉ theo nguồn** (8/12, `docs/tieu-chuan-khi-tuong.md` mục 4–5). Thay đổi API cho app
+  mobile: bỏ `verdict` của khung giờ đi làm (chỉ còn xác suất / lượng mưa + câu trung tính), loại cảnh báo còn HEAT,
+  COLD_SEVERE, HEAVY_RAIN, STRONG_WIND, FOG, ROUGH_SEA, STORM, FLOOD; cấp bão còn LOW / TROPICAL_DEPRESSION / STORM (tính lúc
+  trả, không lưu trong `tropical_cyclones`).
 - Trang Dự báo dùng **giao diện của datlt**, chỉ thêm chi tiết khi bấm; trang Mô phỏng (2 thẻ) và Dữ liệu & AI (5 thẻ) giữ giao
   diện hiện tại.
 - Không có model giả / baseline: chưa có model thì không chạy mô phỏng.
