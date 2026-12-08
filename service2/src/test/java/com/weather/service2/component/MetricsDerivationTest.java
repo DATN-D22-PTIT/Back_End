@@ -1,9 +1,7 @@
 package com.weather.service2.component;
 
-import com.weather.service2.config.AppProperties;
 import com.weather.service2.model.DailyMetrics;
 import com.weather.service2.model.MoonPhase;
-import com.weather.service2.model.ThunderRisk;
 import com.weather.service2.model.WeatherMetrics;
 import org.junit.jupiter.api.Test;
 
@@ -19,14 +17,13 @@ class MetricsDerivationTest {
 
     private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
 
-    private final MetricsDerivation derivation = new MetricsDerivation(new ThunderRiskRules(new AppProperties()));
+    private final MetricsDerivation derivation = new MetricsDerivation();
 
     @Test
-    void gio_tinh_chan_may_va_nguy_co_dong() {
+    void gio_tinh_chan_may() {
         WeatherMetrics m = derivation.hourly(WeatherMetrics.builder().temp(30.0).dewPoint(22.0)
                 .cape(2600.0).liftedIndex(-3.0).precipitationProbability(0.7).weatherCode(80).build());
         assertThat(m.cloudBase()).isEqualTo(1000.0);
-        assertThat(m.thunderRisk()).isEqualTo(ThunderRisk.VERY_HIGH);
         assertThat(m.temp()).isEqualTo(30.0);
     }
 
@@ -36,7 +33,6 @@ class MetricsDerivationTest {
                 .isEqualTo(0.0);
         WeatherMetrics missing = derivation.hourly(WeatherMetrics.builder().temp(20.0).build());
         assertThat(missing.cloudBase()).isNull();
-        assertThat(missing.thunderRisk()).isNull();
         assertThat(derivation.hourly(null)).isNull();
     }
 
@@ -75,7 +71,6 @@ class MetricsDerivationTest {
         assertThat(d.cloudCoverMean()).isEqualTo(50.0);
         assertThat(d.visibilityMin()).isEqualTo(7700.0);
         assertThat(d.capeMax()).isEqualTo(4600.0);
-        assertThat(d.thunderRisk()).isEqualTo(ThunderRisk.VERY_HIGH);
         assertThat(d.moonPhaseKey()).isEqualTo(MoonPhase.FULL);
         assertThat(d.moonIllumination()).isGreaterThan(0.99);
         assertThat(d.moonPhase()).isBetween(0.48, 0.52);
@@ -87,7 +82,6 @@ class MetricsDerivationTest {
         assertThat(d.humidityAvg()).isNull();
         assertThat(d.windSpeedAvg()).isNull();
         assertThat(d.pressureMin()).isNull();
-        assertThat(d.thunderRisk()).isNull();
         assertThat(d.moonPhaseKey()).isEqualTo(MoonPhase.NEW);
     }
 }

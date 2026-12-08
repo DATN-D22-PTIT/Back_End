@@ -52,8 +52,6 @@ public record HourlyForecastResponse(
             Double cape,
             Double liftedIndex,
             Double convectiveInhibition,
-            /** NONE | LOW | MODERATE | HIGH | VERY_HIGH; null khi thiếu số liệu. */
-            String thunderRisk,
             Double freezingLevelHeight,
             Double boundaryLayerHeight,
             /** Tổng hơi nước cột khí quyển, mm. */

@@ -64,8 +64,9 @@ public class DefaultLayerCatalog {
                 layer(WeatherLayers.GUSTS, "Gió giật", "km/h", "windGusts",
                         stops(0, "#d1fae5", 20, "#34d399", 39, "#0ea5e9", 62, "#6366f1", 89, "#a21caf", 118, "#be123c"),
                         List.of(0.0, 20.0, 39.0, 62.0, 89.0, 118.0), 10, updatedAt),
-                // CAPE (J/kg): thang màu theo các mốc thunderRisk của service2 (xem README service2).
-                layer(WeatherLayers.THUNDER, "Nguy cơ dông", "J/kg", "cape",
+                // CAPE (J/kg, năng lượng đối lưu khả dụng): thang màu chỉ để hiển thị, không phân mức (chưa có tiêu chuẩn chính
+                // thức cho ngưỡng dông theo CAPE, xem docs/tieu-chuan-khi-tuong.md).
+                layer(WeatherLayers.THUNDER, "CAPE (năng lượng đối lưu)", "J/kg", "cape",
                         stops(0, "#f1f5f9", 300, "#fde68a", 1000, "#fb923c", 2500, "#ef4444", 3500, "#a21caf"),
                         List.of(0.0, 1000.0, 2500.0, 3500.0), 11, updatedAt),
                 // Cảm giác nhiệt: như nhiệt độ, kéo dài phía nóng; mốc màu chỉ để hiển thị.

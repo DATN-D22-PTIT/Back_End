@@ -26,12 +26,12 @@ from training.common import resolve_path, setup_logging
 log = logging.getLogger("training.export_mongo")
 DEFAULT_MONGO_URI = "mongodb://localhost:27017/weather_db"
 BATCH_ROWS = 50_000
-STRING_COLUMNS = {"regionCode", "sourceCode", "granularity", "sourceType", "thunderRisk"}
+STRING_COLUMNS = {"regionCode", "sourceCode", "granularity", "sourceType"}
 
 # Cột chỉ số luôn có (kể cả khi toàn null) để các file xuất cùng schema.
 OBS_METRICS = ("temp", "feelsLike", "humidity", "dewPoint", "precipitation", "rain", "showers", "weatherCode", "isDay",
                "pressure", "surfacePressure", "cloudCover", "cloudCoverLow", "cloudCoverMid", "cloudCoverHigh",
-               "windSpeed", "windDirection", "windGusts", "shortwaveRadiation", "et0", "cloudBase", "thunderRisk")
+               "windSpeed", "windDirection", "windGusts", "shortwaveRadiation", "et0", "cloudBase")
 
 
 def _parse_time(value: Optional[str]) -> Optional[datetime]:

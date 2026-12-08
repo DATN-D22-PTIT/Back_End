@@ -115,15 +115,12 @@ const METRIC_NUMBERS = [
   'shortwaveRadiationSum', 'et0Sum', 'dewPointMean', 'pressureMean', 'pressureMin', 'cloudCoverMean', 'visibilityMin',
   'capeMax', 'confidence', 'moonPhase', 'moonIllumination'
 ];
-const THUNDER_RISK = enumOf(['NONE', 'LOW', 'MODERATE', 'HIGH', 'VERY_HIGH'], true);
 const METRICS = {
   bsonType: 'object',
   properties: Object.fromEntries(
     METRIC_NUMBERS.map(k => [k, { bsonType: NUM_N }])
       .concat([
         ['isDay', { bsonType: ['bool', 'int', 'null'] }],
-        // Mức nguy cơ dông của service2 (giờ; ngày = mức cao nhất trong ngày)
-        ['thunderRisk', THUNDER_RISK],
         ['moonPhaseKey', enumOf(['NEW', 'WAXING_CRESCENT', 'FIRST_QUARTER', 'WAXING_GIBBOUS', 'FULL', 'WANING_GIBBOUS',
           'LAST_QUARTER', 'WANING_CRESCENT'], true)],
         ['sunrise', DATE_N],
@@ -782,8 +779,8 @@ define('user_search_histories', schema(['userId', 'query', 'searchedAt'], {
 
 // ======================= Thông báo =======================
 
-// service1 (/api/v1/notifications) là nơi ghi duy nhất của ba collection dưới đây. Loại: SEVERE_WEATHER (dông, mưa lớn, gió mạnh,
-// bão, lũ, biển động, băng giá, sương mù), TEMPERATURE_ALERT (nắng nóng, rét), RAIN_ALERT (mưa giờ đi làm), DAILY_SUMMARY (bản tin
+// service1 (/api/v1/notifications) là nơi ghi duy nhất của ba collection dưới đây. Loại: SEVERE_WEATHER (mưa to, gió mạnh,
+// bão, lũ, sóng lớn, sương mù), TEMPERATURE_ALERT (nắng nóng, rét hại), RAIN_ALERT (mưa giờ đi làm), DAILY_SUMMARY (bản tin
 // sáng), SYSTEM (quản trị viên gửi); SIMULATION giữ chỗ. Hiện chỉ có kênh IN_APP (EMAIL / SMS / PUSH giữ chỗ).
 const NOTIFY_TYPES = ['SEVERE_WEATHER', 'RAIN_ALERT', 'TEMPERATURE_ALERT', 'DAILY_SUMMARY', 'SIMULATION', 'SYSTEM'];
 const CHANNELS = ['IN_APP', 'EMAIL', 'SMS', 'PUSH'];

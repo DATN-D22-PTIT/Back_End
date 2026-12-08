@@ -3,7 +3,6 @@ package com.weather.service1.mapper;
 import com.weather.service1.client.ForecastServiceClient;
 import com.weather.service1.model.ForecastMetrics;
 import com.weather.service1.model.ForecastPoint;
-import com.weather.service1.model.ThunderRisk;
 import com.weather.service1.util.MeteoUtils;
 import org.springframework.stereotype.Component;
 
@@ -12,7 +11,7 @@ import java.time.Instant;
 /**
  * Một mốc giờ của service2 -> {@link ForecastPoint} theo đơn vị của luật cảnh báo: gió m/s -> km/h (× 3,6), xác suất mưa
  * 0–1 -> %, điểm sương lấy từ service2 (dew_point_2m), chỉ khi thiếu mới tính từ nhiệt độ + độ ẩm (Magnus,
- * {@link MeteoUtils#dewPoint}); cape, tuyết (cm), mức nguy cơ dông, ngày / đêm giữ nguyên.
+ * {@link MeteoUtils#dewPoint}); cape, tuyết (cm), ngày / đêm giữ nguyên.
  */
 @Component
 public class ForecastPointMapper {
@@ -25,7 +24,7 @@ public class ForecastPointMapper {
                 : MeteoUtils.round1(i.precipitationProbability() * 100);
         ForecastMetrics m = new ForecastMetrics(i.temperature(), null, i.humidity(), dew, kmh(i.windSpeed()),
                 kmh(i.windGusts()), i.precipitationMm(), probability, i.visibility(), null, i.cape(), i.snowfallCm(),
-                ThunderRisk.parse(i.thunderRisk()), i.isDay());
+                i.isDay());
         return ForecastPoint.builder().regionCode(regionCode).forecastTime(i.time()).issuedAt(issuedAt).metrics(m).build();
     }
 

@@ -53,8 +53,6 @@ public record DailyForecastResponse(
             Double cloudCoverMean,
             Double visibilityMin,
             Double capeMax,
-            /** Mức nguy cơ dông cao nhất trong ngày (NONE | LOW | MODERATE | HIGH | VERY_HIGH). */
-            String thunderRisk,
             Moon moon) {
     }
 

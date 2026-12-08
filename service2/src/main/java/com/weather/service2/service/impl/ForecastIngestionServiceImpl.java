@@ -36,7 +36,7 @@ import java.util.concurrent.locks.Lock;
 
 /**
  * Nạp dự báo từ Open-Meteo: chỉ gọi khi dữ liệu cũ (cửa sổ theo cấp vùng) hoặc thuộc phiên bản bộ chỉ số cũ; tính chỉ số thêm
- * (giờ: cloudBase, thunderRisk; ngày: tổng hợp từ giờ + Mặt Trăng).
+ * (giờ: cloudBase; ngày: tổng hợp từ giờ + Mặt Trăng).
  * <p>
  * Thứ tự ghi để người đọc không bao giờ thấy cửa sổ rỗng: upsert lượt mới -> lưu forecast_archive (tỉnh) -> xóa các lượt cũ
  * cùng nguồn -> dựng lại ảnh chụp cache. Trong lúc hai lượt cùng tồn tại, người đọc (ForecastSnapshotService) lấy lượt có

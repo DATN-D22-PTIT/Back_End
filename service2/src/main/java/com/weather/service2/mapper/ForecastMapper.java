@@ -75,7 +75,6 @@ public class ForecastMapper {
                 m.cape(),
                 m.liftedIndex(),
                 m.convectiveInhibition(),
-                m.thunderRisk() == null ? null : m.thunderRisk().name(),
                 m.freezingLevelHeight(),
                 m.boundaryLayerHeight(),
                 m.precipitableWater(),
@@ -144,7 +143,6 @@ public class ForecastMapper {
                 m.cloudCoverMean(),
                 m.visibilityMin(),
                 m.capeMax(),
-                m.thunderRisk() == null ? null : m.thunderRisk().name(),
                 moon);
     }
 

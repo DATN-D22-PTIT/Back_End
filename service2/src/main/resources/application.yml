@@ -155,16 +155,6 @@ app:
       precip-epsilon: 0.1
       wind-epsilon: 0.5
       pressure-epsilon: 0.5
-    # Heuristic nguy cơ dông theo giờ (thunderRisk): mức cơ sở theo CAPE (J/kg); lifted index ≤ raise-one / raise-two nâng
-    # 1 / 2 mức; xác suất mưa (0..1) dưới low-precipitation-probability thì tối đa LOW; mã WMO 95 ≥ HIGH, 96/99 = VERY_HIGH.
-    thunder:
-      cape-low: 300
-      cape-moderate: 1000
-      cape-high: 2500
-      cape-very-high: 3500
-      raise-one-lifted-index: -2
-      raise-two-lifted-index: -6
-      low-precipitation-probability: 0.2
 
   security:
     # Rate limit endpoint public theo IP (search / resolve / forecast).

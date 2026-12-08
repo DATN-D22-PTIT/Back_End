@@ -1,7 +1,6 @@
 package com.weather.service2.component;
 
 import com.weather.service2.model.DailyMetrics;
-import com.weather.service2.model.ThunderRisk;
 import com.weather.service2.model.WeatherMetrics;
 import com.weather.service2.util.AstronomyUtils;
 import com.weather.service2.util.MeteoUtils;
@@ -15,7 +14,7 @@ import java.util.List;
 import java.util.function.Function;
 
 /**
- * Chỉ số tính thêm khi nạp dự báo / quan trắc (không gọi API): theo giờ (cloudBase, thunderRisk) và tổng hợp ngày từ số liệu
+ * Chỉ số tính thêm khi nạp dự báo / quan trắc (không gọi API): theo giờ (cloudBase) và tổng hợp ngày từ số liệu
  * giờ của ngày địa phương 00:00-24:00 + Mặt Trăng. Giá trị null (thiếu số liệu) bị bỏ qua khi tổng hợp; không có giờ nào có số
  * liệu thì kết quả null.
  */
@@ -26,30 +25,23 @@ public class MetricsDerivation {
     /** Ngưỡng tính một giờ là "có mưa" (mm), như precipitation_hours của Open-Meteo. */
     private static final double PRECIP_HOUR_MM = 0.1;
 
-    private final ThunderRiskRules thunderRules;
-
-    /** Bổ sung cloudBase (m) và thunderRisk cho một mốc giờ. */
+    /** Bổ sung cloudBase (m) cho một mốc giờ. */
     public WeatherMetrics hourly(WeatherMetrics m) {
         if (m == null) {
             return null;
         }
         return m.toBuilder()
                 .cloudBase(MeteoUtils.cloudBase(m.temp(), m.dewPoint()))
-                .thunderRisk(thunderRules.evaluate(m))
                 .build();
     }
 
     /**
      * Bổ sung vào chỉ số ngày của API: độ ẩm trung bình / thấp nhất / cao nhất, gió trung bình (trung bình giờ, không phải
      * gió lớn nhất), điểm sương trung bình, áp suất mực biển trung bình / thấp nhất, mây trung bình, tầm nhìn thấp nhất,
-     * CAPE lớn nhất, nguy cơ dông cao nhất (từ {@code hours} đã qua {@link #hourly}) và Mặt Trăng lúc 12:00 của {@code date}.
+     * CAPE lớn nhất (từ {@code hours}) và Mặt Trăng lúc 12:00 của {@code date}.
      */
     public DailyMetrics daily(DailyMetrics api, LocalDate date, ZoneId zone, List<WeatherMetrics> hours) {
         List<WeatherMetrics> h = hours == null ? List.of() : hours.stream().filter(m -> m != null).toList();
-        ThunderRisk thunder = null;
-        for (WeatherMetrics m : h) {
-            thunder = ThunderRisk.max(thunder, m.thunderRisk());
-        }
         Instant noon = AstronomyUtils.representativeInstant(date, zone);
         DailyMetrics.DailyMetricsBuilder b = api == null ? DailyMetrics.builder() : api.toBuilder();
         return b.humidityAvg(MeteoUtils.round(mean(h, WeatherMetrics::humidity), 1))
@@ -62,7 +54,6 @@ public class MetricsDerivation {
                 .cloudCoverMean(MeteoUtils.round(mean(h, WeatherMetrics::cloudCover), 1))
                 .visibilityMin(min(h, WeatherMetrics::visibility))
                 .capeMax(max(h, WeatherMetrics::cape))
-                .thunderRisk(thunder)
                 .moonPhase(MeteoUtils.round(AstronomyUtils.moonPhase(noon), 3))
                 .moonIllumination(MeteoUtils.round(AstronomyUtils.moonIllumination(noon), 3))
                 .moonPhaseKey(AstronomyUtils.moonPhaseKey(date, zone))

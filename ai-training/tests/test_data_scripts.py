@@ -131,9 +131,9 @@ def test_parse_archive_matches_service2_fields():
     assert len(df) == 5
     assert df["time"].iloc[0] == pd.Timestamp("2024-05-01T00:00:00Z")
     assert {"temp", "humidity", "precipitation", "windSpeed", "pressure", "cloudCover", "surfacePressure",
-            "windGusts", "et0", "cloudBase", "thunderRisk"} <= set(df.columns)
+            "windGusts", "et0", "cloudBase"} <= set(df.columns)
+    assert "thunderRisk" not in df.columns
     assert df["cloudBase"].iloc[0] == 500.0
-    assert list(df["thunderRisk"].iloc[:2]) == ["HIGH", "VERY_HIGH"] and df["thunderRisk"].iloc[2] is pd.NA
     doc = to_documents(df.iloc[:1])[0]
     assert doc["meta"] == {"regionCode": "01", "granularity": "HOURLY", "sourceCode": "OPEN_METEO_ARCHIVE"}
     assert doc["metricsVersion"] == 2 and doc["observedAt"] == start
@@ -195,7 +195,7 @@ def test_export_mongo_and_station_dataset(mongo_db, tmp_path):
             metrics = {"temp": 20.0 + h % 24, "humidity": 70.0, "precipitation": 0.0, "windSpeed": 2.0,
                        "pressure": 1012.0, "cloudCover": 40.0}
             if h == 5:
-                metrics["thunderRisk"] = "HIGH"
+                metrics["weatherCode"] = 95
             docs.append({"observedAt": t0 + timedelta(hours=h), "metricsVersion": 2, "metrics": metrics,
                          "meta": {"regionCode": code, "granularity": "HOURLY", "sourceCode": "OPEN_METEO_ARCHIVE"}})
     docs.append({"observedAt": t0, "meta": {"regionCode": "01", "granularity": "DAILY"}, "metrics": {"temp": 0}})
@@ -212,7 +212,7 @@ def test_export_mongo_and_station_dataset(mongo_db, tmp_path):
     assert fa["validTime"].iloc[2] == pd.Timestamp("2026-01-01T02:00:00Z") and np.isnan(fa["temp"].iloc[2])
 
     df = load_observations([tmp_path / "observations.parquet"])
-    assert set(df["regionCode"]) == {"01", "79"} and df["thunderRisk"].dropna().tolist() == ["HIGH", "HIGH"]
+    assert set(df["regionCode"]) == {"01", "79"} and df["weatherCode"].dropna().tolist() == [95, 95]
     times, regions, cube = to_hourly_cube(df)
     assert cube.shape == (72, 2, 6) and list(regions) == ["01", "79"]
     ds = ProvinceWindowDataset(times, regions, cube, history_hours=24, horizon_hours=12, stride_hours=6)

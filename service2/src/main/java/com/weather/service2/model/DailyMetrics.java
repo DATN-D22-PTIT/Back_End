@@ -14,8 +14,7 @@ import java.time.Instant;
  *     precipitationHours (h), precipitationProbability (0..1), windSpeedMax, windGustsMax (m/s), windDirectionDominant (độ),
  *     shortwaveRadiationSum (MJ/m²), et0Sum (mm), weatherCode.</li>
  *     <li>Tính từ số liệu giờ 00:00-24:00 (component/MetricsDerivation): humidityAvg/Min/Max (%), windSpeedAvg (m/s, trung
- *     bình giờ), dewPointMean (°C), pressureMean/Min (hPa, mực biển), cloudCoverMean (%), visibilityMin (m), capeMax (J/kg),
- *     thunderRisk (mức cao nhất trong ngày).</li>
+ *     bình giờ), dewPointMean (°C), pressureMean/Min (hPa, mực biển), cloudCoverMean (%), visibilityMin (m), capeMax (J/kg).</li>
  *     <li>Mặt trăng lúc 12:00 địa phương (util/AstronomyUtils): moonPhase 0..1 (0 trăng mới, 0.5 trăng tròn),
  *     moonIllumination 0..1, moonPhaseKey.</li>
  * </ul>
@@ -58,7 +57,6 @@ public record DailyMetrics(
         Double cloudCoverMean,
         Double visibilityMin,
         Double capeMax,
-        ThunderRisk thunderRisk,
         Double moonPhase,
         Double moonIllumination,
         MoonPhase moonPhaseKey) {

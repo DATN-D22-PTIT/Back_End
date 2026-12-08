@@ -12,7 +12,7 @@ import lombok.Builder;
  * tầm nhìn, độ cao m; CAPE / CIN J/kg; nước có thể giáng mm (= kg/m²); thời gian nắng s (trong giờ); bức xạ W/m²;
  * ET0 mm; VPD kPa; độ ẩm đất m³/m³.
  * <p>
- * {@code cloudBase}, {@code thunderRisk} tính thêm khi nạp (component/MetricsDerivation), không lấy từ API.
+ * {@code cloudBase} tính thêm khi nạp (component/MetricsDerivation), không lấy từ API.
  */
 @Builder(toBuilder = true)
 @JsonInclude(JsonInclude.Include.ALWAYS)
@@ -66,6 +66,5 @@ public record WeatherMetrics(
         /** Độ ẩm đất 1-3 cm. */
         Double soilMoistureDeep,
         /** Độ cao chân mây ước tính, m. */
-        Double cloudBase,
-        ThunderRisk thunderRisk) {
+        Double cloudBase) {
 }

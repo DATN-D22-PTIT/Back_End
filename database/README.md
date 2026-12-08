@@ -25,7 +25,7 @@ Thay đổi gần nhất của `02_init_weather_db.js` (chạy lại script đ�
   `marine_forecasts` (Open-Meteo Marine), `tropical_cyclones` (bão GDACS), `river_stations` (trạm sông + ngưỡng P50 / P90 / P98),
   `river_discharge` (lưu lượng GloFAS theo ngày); validator + index + TTL, index trùng tên với `config/MongoIndexInitializer`.
 - `METRICS` liệt kê đủ tên trường đang dùng (service1: `dewPoint`, `visibility` km, `cape`...; service2 giờ / ngày: `wetBulb`,
-  `snowfall`, `cloudCoverLow`..., `thunderRisk` chuỗi, `sunrise` / `sunset` kiểu date, `moonPhaseKey` chuỗi); vẫn cho phép trường
+  `snowfall`, `cloudCoverLow`..., `sunrise` / `sunset` kiểu date, `moonPhaseKey` chuỗi); vẫn cho phép trường
   khác. `hourly_forecasts` / `daily_forecasts` (và `observed_weather_history`, time-series không validator) có thêm `metricsVersion`
   (int; 2 = `pressure` là áp suất mực nước biển, thiếu = phiên bản 1, áp suất bề mặt).
 - Trước đó: `user_preferences.commuteWindows` (`[{ start: "HH:mm", end: "HH:mm" }]`). `hourly_forecasts` / `daily_forecasts` chỉ do

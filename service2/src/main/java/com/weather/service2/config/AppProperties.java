@@ -109,7 +109,6 @@ public class AppProperties {
         /** Số ngày tối đa một lần truy vấn /forecast/history/hourly (24 mốc / ngày). */
         private int historyHourlyMaxDays = 7;
         private Trend trend = new Trend();
-        private Thunder thunder = new Thunder();
         /** Rate limiter + circuit breaker cho Open-Meteo (gọi nguồn ngoài). */
         private int requestsPerSecond = 5;
         private CircuitBreakerProps circuitBreaker = new CircuitBreakerProps();
@@ -152,23 +151,6 @@ public class AppProperties {
         private float slowCallRateThreshold = 80;
         private Duration waitDurationInOpenState = Duration.ofSeconds(60);
         private int permittedNumberOfCallsInHalfOpenState = 2;
-    }
-
-    /**
-     * Ngưỡng heuristic nguy cơ dông theo giờ (thunderRisk): CAPE (J/kg) cho mức cơ sở LOW / MODERATE / HIGH / VERY_HIGH
-     * (dưới cape-low: NONE); lifted index (LI) càng âm khí quyển càng bất ổn: LI ≤ raise-one-lifted-index nâng 1 mức,
-     * ≤ raise-two-lifted-index nâng 2 mức (tối đa VERY_HIGH); xác suất mưa (0..1) dưới low-precipitation-probability thì tối
-     * đa LOW. Mã thời tiết WMO 95 (dông) nâng ít nhất HIGH, 96 / 99 (dông kèm mưa đá) là VERY_HIGH.
-     */
-    @Data
-    public static class Thunder {
-        private double capeLow = 300;
-        private double capeModerate = 1000;
-        private double capeHigh = 2500;
-        private double capeVeryHigh = 3500;
-        private double raiseOneLiftedIndex = -2;
-        private double raiseTwoLiftedIndex = -6;
-        private double lowPrecipitationProbability = 0.2;
     }
 
     /** Ngưỡng epsilon xác định trend FLAT theo từng chỉ số (UC2.5). */

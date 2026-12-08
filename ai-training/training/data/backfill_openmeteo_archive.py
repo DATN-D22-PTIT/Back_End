@@ -5,7 +5,7 @@
 
 Khớp service2 (OpenMeteoForecastClient.ARCHIVE_VARIABLES + ánh xạ metrics()): cùng 20 biến, gió m/s
 (wind_speed_unit=ms), pressure = pressure_msl (metricsVersion 2), precipitation mm trong giờ (= mm/h); thêm cloudBase
-(125 m / °C chênh nhiệt độ - điểm sương) và thunderRisk (Archive không có CAPE: chỉ mã WMO 95 -> HIGH, 96/99 -> VERY_HIGH).
+(125 m / °C chênh nhiệt độ - điểm sương).
 
 Lịch sự với Open-Meteo: một request = (số biến / 10) x (số ngày / 14) lượt hạn mức; script giới hạn tổng lượt theo
 giờ / ngày (--max-weight-per-hour / --max-weight-per-day, mặc định dưới hạn mức miễn phí 5.000 / 10.000), giãn cách
@@ -167,30 +167,14 @@ def parse_archive(body: dict[str, Any], region_code: str) -> pd.DataFrame:
     df = df.loc[~empty].reset_index(drop=True)
     spread = df["temp"] - df["dewPoint"]
     df["cloudBase"] = (np.maximum(0.0, CLOUD_BASE_METERS_PER_DEGREE * spread)).round(0)
-    df["thunderRisk"] = df["weatherCode"].map(_thunder_risk).astype("string")
     return df
-
-
-def _thunder_risk(code: Any) -> Optional[str]:
-    """Như ThunderRiskRules của service2 khi thiếu CAPE: 96/99 -> VERY_HIGH, 95 -> HIGH, còn lại null."""
-    try:
-        if code is None or (isinstance(code, float) and math.isnan(code)):
-            return None
-        code = int(code)
-    except (TypeError, ValueError):
-        return None
-    if code in (96, 99):
-        return "VERY_HIGH"
-    if code == 95:
-        return "HIGH"
-    return None
 
 
 def to_documents(df: pd.DataFrame) -> list[dict[str, Any]]:
     """Hàng DataFrame -> document observed_weather_history (bỏ trường null, như Spring Data)."""
     import pandas as pd
 
-    fields = [f for f in list(ARCHIVE_VARIABLES.values()) + ["cloudBase", "thunderRisk"] if f in df.columns]
+    fields = [f for f in list(ARCHIVE_VARIABLES.values()) + ["cloudBase"] if f in df.columns]
     docs = []
     for row in df.itertuples(index=False):
         values = row._asdict()
@@ -203,8 +187,6 @@ def to_documents(df: pd.DataFrame) -> list[dict[str, Any]]:
                 v = int(v)
             elif field in BOOL_FIELDS:
                 v = bool(v)
-            elif field == "thunderRisk":
-                v = str(v)
             else:
                 v = float(v)
             metrics[field] = v

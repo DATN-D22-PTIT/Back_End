@@ -113,14 +113,6 @@ app:
       precip-epsilon: 0.1
       wind-epsilon: 0.5
       pressure-epsilon: 0.5
-    thunder:
-      cape-low: 300
-      cape-moderate: 1000
-      cape-high: 2500
-      cape-very-high: 3500
-      raise-one-lifted-index: -2
-      raise-two-lifted-index: -6
-      low-precipitation-probability: 0.2
   security:
     rate-limit:
       enabled: true

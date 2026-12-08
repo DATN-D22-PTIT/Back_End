@@ -96,7 +96,6 @@ class OpenMeteoForecastClientTest {
         assertThat(m.soilMoistureDeep()).isEqualTo(0.33);
         // Chỉ số tính thêm chưa có ở tầng client.
         assertThat(m.cloudBase()).isNull();
-        assertThat(m.thunderRisk()).isNull();
     }
 
     @Test

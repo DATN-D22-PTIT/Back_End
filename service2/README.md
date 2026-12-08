@@ -1785,7 +1785,6 @@ Chỉ số thiếu là `null`, không bao giờ thay bằng 0. Xác suất mưa 
 | `vapourPressureDeficit` | vapour_pressure_deficit | kPa |
 | `soilMoisture`, `soilMoistureDeep` | soil_moisture_0_to_1cm, soil_moisture_1_to_3cm | m³/m³ |
 | `weatherCode` (API: `condition`), `isDay` | weather_code, is_day | mã WMO, bool |
-| `thunderRisk` | tính thêm (13.4) | `NONE` / `LOW` / `MODERATE` / `HIGH` / `VERY_HIGH` |
 
 Chỉ số ngày (ngày địa phương 00:00–24:00 theo `app.forecast.timezone`):
 
@@ -1806,17 +1805,14 @@ Chỉ số ngày (ngày địa phương 00:00–24:00 theo `app.forecast.timezon
 | `windSpeedAvg` (**SỬA**: trước là gió lớn nhất) | trung bình tốc độ gió giờ | m/s |
 | `dewPointMean`, `pressureMean`, `pressureMin` | trung bình điểm sương; trung bình / thấp nhất áp suất mực biển | °C, hPa |
 | `cloudCoverMean`, `visibilityMin`, `capeMax` | trung bình mây; tầm nhìn thấp nhất; CAPE lớn nhất | %, m, J/kg |
-| `thunderRisk` | mức cao nhất trong các giờ của ngày | như giờ |
 | `moonPhase`, `moonIllumination`, `moonPhaseKey` (API: `moon { phase, illumination, key }`) | `util/AstronomyUtils` lúc 12:00 địa phương | 0..1, 0..1, enum |
 | `confidence` | chưa có nguồn | null |
 
 ### 13.4 Chỉ số tính thêm
 
 - `cloudBase` (m) = 125 × (nhiệt độ − điểm sương), không âm (`util/MeteoUtils`).
-- `thunderRisk` (`component/ThunderRiskRules`, ngưỡng `app.forecast.thunder.*`): mức cơ sở theo CAPE (< 300 `NONE`, ≥ 300 `LOW`,
-  ≥ 1000 `MODERATE`, ≥ 2500 `HIGH`, ≥ 3500 `VERY_HIGH`); lifted index ≤ −2 nâng 1 mức, ≤ −6 nâng 2 mức (tối đa `VERY_HIGH`);
-  xác suất mưa < 0,2 thì tối đa `LOW`; mã WMO 95 ít nhất `HIGH`, 96 / 99 (dông kèm mưa đá) là `VERY_HIGH`. Thiếu CAPE và mã
-  không phải dông → `null`. Quan trắc (Archive không có CAPE) chỉ có `thunderRisk` khi mã là dông.
+- Không có chỉ số "nguy cơ dông" (09/12/2026 bỏ `thunderRisk`: ngưỡng CAPE / LI không có văn bản chính thức, xem
+  `docs/tieu-chuan-khi-tuong.md`). API trả nguyên `cape`, `liftedIndex`, `convectiveInhibition`; dông chỉ theo mã WMO 95 / 96 / 99.
 - Mặt Trăng (`util/AstronomyUtils`): công thức rút gọn của Meeus (kinh độ hoàng đạo Mặt Trăng / Mặt Trời), sai số dưới 1 giờ
   so với bảng pha 2026. `phase` 0..1 (0 trăng mới, 0,25 thượng huyền, 0,5 trăng tròn, 0,75 hạ huyền), `illumination` = tỉ lệ
   đĩa sáng. `key`: `NEW` / `FIRST_QUARTER` / `FULL` / `LAST_QUARTER` chỉ gán cho ngày chứa đúng thời điểm của pha chính, các
@@ -1826,8 +1822,8 @@ Chỉ số ngày (ngày địa phương 00:00–24:00 theo `app.forecast.timezon
 
 | Endpoint | Trả |
 |---|---|
-| `GET /api/v1/forecast/hourly?locationId=&date=&hours=` | `{ locationId, timezone, generatedAt, modelVersionId, source, items: [ ... ], meta }`. Mỗi `items[]`: `time, temperature, feelsLike, humidity, precipitationMm, precipitationProbability, cloudCover, windSpeed, windDirection, pressure, uvIndex, visibility, condition { code, description, icon }, isCurrent, isDay, dewPoint, wetBulb, rainMm, showersMm, snowfallCm, surfacePressure, cloudCoverLow, cloudCoverMid, cloudCoverHigh, cloudBase, windGusts, windSpeed100m, windDirection100m, cape, liftedIndex, convectiveInhibition, thunderRisk, freezingLevelHeight, boundaryLayerHeight, precipitableWater, uvIndexClearSky, sunshineDuration, shortwaveRadiation, directRadiation, diffuseRadiation, et0, vapourPressureDeficit, soilTemperature, soilMoisture, soilMoistureDeep` |
-| `GET /api/v1/forecast/daily?locationId=&days=7\|10` | `{ locationId, generatedAt, modelVersionId, source, items: [ ... ], meta }`. Mỗi `items[]`: `date, condition, tempMax, tempMin, precipitationProbability, humidityAvg, windSpeedAvg, windDirectionDominant, confidence, tempMean, feelsLikeMax, feelsLikeMin, precipitationSum, rainSum, showersSum, snowfallSum, precipitationHours, windSpeedMax, windGustsMax, uvIndexMax, uvIndexClearSkyMax, sunrise, sunset, daylightDuration, sunshineDuration, shortwaveRadiationSum, et0Sum, humidityMin, humidityMax, dewPointMean, pressureMean, pressureMin, cloudCoverMean, visibilityMin, capeMax, thunderRisk, moon { phase, illumination, key }` |
+| `GET /api/v1/forecast/hourly?locationId=&date=&hours=` | `{ locationId, timezone, generatedAt, modelVersionId, source, items: [ ... ], meta }`. Mỗi `items[]`: `time, temperature, feelsLike, humidity, precipitationMm, precipitationProbability, cloudCover, windSpeed, windDirection, pressure, uvIndex, visibility, condition { code, description, icon }, isCurrent, isDay, dewPoint, wetBulb, rainMm, showersMm, snowfallCm, surfacePressure, cloudCoverLow, cloudCoverMid, cloudCoverHigh, cloudBase, windGusts, windSpeed100m, windDirection100m, cape, liftedIndex, convectiveInhibition, freezingLevelHeight, boundaryLayerHeight, precipitableWater, uvIndexClearSky, sunshineDuration, shortwaveRadiation, directRadiation, diffuseRadiation, et0, vapourPressureDeficit, soilTemperature, soilMoisture, soilMoistureDeep` |
+| `GET /api/v1/forecast/daily?locationId=&days=7\|10` | `{ locationId, generatedAt, modelVersionId, source, items: [ ... ], meta }`. Mỗi `items[]`: `date, condition, tempMax, tempMin, precipitationProbability, humidityAvg, windSpeedAvg, windDirectionDominant, confidence, tempMean, feelsLikeMax, feelsLikeMin, precipitationSum, rainSum, showersSum, snowfallSum, precipitationHours, windSpeedMax, windGustsMax, uvIndexMax, uvIndexClearSkyMax, sunrise, sunset, daylightDuration, sunshineDuration, shortwaveRadiationSum, et0Sum, humidityMin, humidityMax, dewPointMean, pressureMean, pressureMin, cloudCoverMean, visibilityMin, capeMax, moon { phase, illumination, key }` |
 | `GET /api/v1/forecast/compare-yesterday?locationId=` | Như cũ: `metrics[]` gồm `TEMP_AVG, TEMP_MAX, TEMP_MIN, HUMIDITY_AVG, PRECIP_TOTAL, WIND_SPEED_AVG, PRESSURE_AVG`; `PRESSURE_AVG` là áp suất mực biển ở cả hai phía. Quan trắc / dự báo thuộc phiên bản 1 (áp suất mặt đất) không được dùng cho `PRESSURE_AVG` (giá trị phía đó `null`) |
 | `GET /api/v1/forecast/history/hourly?locationId=&from=&to=` | Lịch sử thời tiết theo giờ (quan trắc), **cùng định dạng `/hourly`** (`source = OPEN_METEO_ARCHIVE`, `isCurrent` luôn false, không có xác suất mưa / UV / tầm nhìn). Mặc định cả ngày hôm qua; tối đa 7 ngày |
 | `GET /api/v1/forecast/history/daily?locationId=&from=&to=` | Lịch sử theo ngày tổng hợp từ quan trắc giờ (`MetricsDerivation.observedDaily`), **cùng định dạng `/daily`** (không có xác suất mưa, UV, mặt trời mọc / lặn). Mặc định 7 ngày kết thúc hôm qua; tối đa 31 ngày; ngày thiếu quan trắc bị bỏ qua |
@@ -1841,7 +1837,7 @@ Lịch sử (`service/WeatherHistoryService`): công khai (khách gọi được
 trả `pressure = null`. Dữ liệu có từ ngày hệ thống bắt đầu nạp quan trắc (service2 nạp bù tối đa 30 ngày khi chạy lại).
 
 Tương thích ngược: giữ nguyên tên + ý nghĩa các trường cũ, trừ `pressure` (nay là mực biển) và `windSpeedAvg` / `humidityAvg`
-(nay là trung bình giờ). service1 (`ForecastServiceClient`) đọc thêm `dewPoint`, `thunderRisk`, `cape`, `snowfallCm`, `windGusts`.
+(nay là trung bình giờ). service1 (`ForecastServiceClient`) đọc thêm `dewPoint`, `cape`, `snowfallCm`, `windGusts`.
 
 ### 13.6 Phiên bản bộ chỉ số (`constant/MetricsSchema`)
 

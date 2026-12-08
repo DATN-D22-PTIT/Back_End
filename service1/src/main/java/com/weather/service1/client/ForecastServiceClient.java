@@ -23,7 +23,7 @@ import java.util.List;
  * Eureka (RestClient @LoadBalanced, base URL app.advisory.forecast-service.base-url, host = service id). locationId = mã tỉnh
  * (_id của administrative_boundaries, vd. "01"); không truyền date nên service2 trả từ giờ hiện tại, {@code hours} mốc
  * (tối đa app.forecast.max-hours = 72 của service2). Đơn vị theo hợp đồng service2: °C, %, m/s, mm, m, J/kg, cm;
- * precipitationProbability 0–1; đọc cả dewPoint, windGusts, cape, snowfallCm, thunderRisk, isDay.
+ * precipitationProbability 0–1; đọc cả dewPoint, windGusts, cape, snowfallCm, isDay.
  * Thử lại app.advisory.forecast-service.retries lần (không thử lại 4xx trừ 429), lần thứ n chờ n × retry-backoff.
  */
 @Slf4j
@@ -98,7 +98,6 @@ public class ForecastServiceClient {
             items.add(new HourlyItem(time, dbl(i, "temperature"), dbl(i, "humidity"), dbl(i, "dewPoint"),
                     dbl(i, "precipitationMm"), dbl(i, "precipitationProbability"), dbl(i, "windSpeed"),
                     dbl(i, "windGusts"), dbl(i, "visibility"), dbl(i, "cape"), dbl(i, "snowfallCm"),
-                    i.path("thunderRisk").isTextual() ? i.get("thunderRisk").asText() : null,
                     isDay != null && isDay.isBoolean() ? isDay.asBoolean() : null));
         }
         return new HourlyForecast(data.path("locationId").asText(null), instant(data.path("generatedAt").asText(null)),
@@ -133,11 +132,11 @@ public class ForecastServiceClient {
 
     /**
      * Một mốc giờ theo đơn vị của service2 (°C, %, mm, xác suất 0–1, m/s, m, J/kg, cm). dewPoint / windGusts / cape / snowfallCm /
-     * thunderRisk / isDay thiếu (service2 bản cũ) thì null: dewPoint khi đó được tính bằng công thức Magnus, gió giật thiếu thì
-     * luật gió chỉ dùng tốc độ gió, không có thunderRisk thì không cảnh báo dông.
+     * isDay thiếu (service2 bản cũ) thì null: dewPoint khi đó được tính bằng công thức Magnus, gió giật thiếu thì luật gió chỉ
+     * dùng tốc độ gió.
      */
     public record HourlyItem(Instant time, Double temperature, Double humidity, Double dewPoint, Double precipitationMm,
                              Double precipitationProbability, Double windSpeed, Double windGusts, Double visibility,
-                             Double cape, Double snowfallCm, String thunderRisk, Boolean isDay) {
+                             Double cape, Double snowfallCm, Boolean isDay) {
     }
 }

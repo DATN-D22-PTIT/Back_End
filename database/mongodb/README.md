@@ -112,7 +112,7 @@ Time-series của MongoDB **không hỗ trợ validator**, nên `weather_grid_da
 
 `METRICS` (sub-document `metrics` của `region_weather_current`, `weather_grid_forecast`, `hourly_forecasts`, `daily_forecasts`,
 `simulation_results`) liệt kê mọi tên trường đang dùng để làm tài liệu (số: `temp`, `feelsLike`, `humidity`, `dewPoint`, `pressure`,
-`visibility`, `cape`... và các trường theo giờ / ngày của service2; `thunderRisk` `NONE|LOW|MODERATE|HIGH|VERY_HIGH`, `moonPhaseKey`,
+`visibility`, `cape`... và các trường theo giờ / ngày của service2; `moonPhaseKey`,
 `sunrise` / `sunset` kiểu date) nhưng không chặn trường khác. Đơn vị theo service ghi: service1 gió km/h, tầm nhìn km; service2 gió
 m/s, tầm nhìn m.
 

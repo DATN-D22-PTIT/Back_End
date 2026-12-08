@@ -18,7 +18,7 @@ public final class WeatherLayers {
     public static final String DEW_POINT = "dewPoint";
     /** Lớp gió giật: giá trị kèm hướng gió. */
     public static final String GUSTS = "gusts";
-    /** Lớp nguy cơ dông: CAPE (J/kg). */
+    /** Lớp CAPE (J/kg, năng lượng đối lưu khả dụng). */
     public static final String THUNDER = "thunder";
     public static final String FEELS_LIKE = "feelsLike";
 

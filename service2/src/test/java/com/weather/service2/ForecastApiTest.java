@@ -110,9 +110,6 @@ class ForecastApiTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.items[10].cape").value(2000.0))
                 .andExpect(jsonPath("$.data.items[10].liftedIndex").value(-1.0))
                 .andExpect(jsonPath("$.data.items[10].convectiveInhibition").value(12.0))
-                .andExpect(jsonPath("$.data.items[10].thunderRisk").value("MODERATE"))
-                .andExpect(jsonPath("$.data.items[0].thunderRisk").value("NONE"))
-                .andExpect(jsonPath("$.data.items[23].thunderRisk").value("VERY_HIGH"))
                 .andExpect(jsonPath("$.data.items[10].freezingLevelHeight").value(4800.0))
                 .andExpect(jsonPath("$.data.items[10].boundaryLayerHeight").value(650.0))
                 .andExpect(jsonPath("$.data.items[10].precipitableWater").value(45.5))
@@ -171,7 +168,6 @@ class ForecastApiTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.items[1].cloudCoverMean").value(50.0))
                 .andExpect(jsonPath("$.data.items[1].visibilityMin").value(7700.0))
                 .andExpect(jsonPath("$.data.items[1].capeMax").value(4600.0))
-                .andExpect(jsonPath("$.data.items[1].thunderRisk").value("VERY_HIGH"))
                 .andExpect(jsonPath("$.data.items[1].moon.phase").isNumber())
                 .andExpect(jsonPath("$.data.items[1].moon.illumination").isNumber())
                 .andExpect(jsonPath("$.data.items[1].moon.key").isNotEmpty());

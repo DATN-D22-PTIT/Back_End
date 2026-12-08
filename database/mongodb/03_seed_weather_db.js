@@ -144,13 +144,13 @@ const layers = [
     stops: [[0, '#d1fae5'], [20, '#34d399'], [39, '#0ea5e9'], [62, '#6366f1'], [89, '#a21caf'], [118, '#be123c']],
     ticks: [0, 20, 39, 62, 89, 118]
   },
-  // Nguy cơ dông theo CAPE: 300 / 1000 / 2500 / 3500 J/kg = mức thunderRisk LOW / MODERATE / HIGH / VERY_HIGH.
+  // CAPE (năng lượng đối lưu khả dụng, J/kg): thang màu chỉ để hiển thị, không phân mức nguy cơ.
   {
-    _id: 'thunder', displayName: 'Nguy cơ dông', metricField: 'cape', unit: 'J/kg', sortOrder: 11,
+    _id: 'thunder', displayName: 'CAPE (năng lượng đối lưu)', metricField: 'cape', unit: 'J/kg', sortOrder: 11,
     stops: [[0, '#f1f5f9'], [300, '#fde68a'], [1000, '#fb923c'], [2500, '#ef4444'], [3500, '#a21caf']],
     ticks: [0, 1000, 2500, 3500]
   },
-  // Cảm giác nhiệt: như nhiệt độ, kéo dài phía nóng (chỉ số nhiệt > 41 °C nguy hiểm).
+  // Cảm giác nhiệt: như nhiệt độ, kéo dài phía nóng; mốc màu chỉ để hiển thị.
   {
     _id: 'feelsLike', displayName: 'Cảm giác nhiệt', metricField: 'feelsLike', unit: '°C', sortOrder: 12,
     stops: [[-10, '#3b82f6'], [0, '#22d3ee'], [15, '#4ade80'], [25, '#facc15'], [32, '#f97316'], [41, '#dc2626'], [50, '#7f1d1d']],
