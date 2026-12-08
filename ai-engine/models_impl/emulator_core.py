@@ -327,49 +327,77 @@ def grid_distances(grid_lat: np.ndarray, grid_lon: np.ndarray, lat: np.ndarray, 
     return haversine_km(glat.reshape(-1, 1), glon.reshape(-1, 1), np.asarray(lat)[None, :], np.asarray(lon)[None, :])
 
 
+def _per_channel(value: float | Sequence[float], channels: int, name: str) -> np.ndarray:
+    """Một số chung hoặc một giá trị cho từng kênh -> mảng (channels,)."""
+    arr = np.atleast_1d(np.asarray(value, dtype=np.float64))
+    if arr.size == 1:
+        return np.full(channels, float(arr[0]))
+    if arr.size != channels:
+        raise ValueError(f"{name} có {arr.size} giá trị, cần 1 hoặc {channels}")
+    return arr
+
+
 def gaussian_analysis(grid_lat: np.ndarray, grid_lon: np.ndarray, lat: np.ndarray, lon: np.ndarray,
-                      innovations: np.ndarray, length_km: float, noise: float) -> np.ndarray:
+                      innovations: np.ndarray, length_km: float | Sequence[float],
+                      noise: float | Sequence[float]) -> np.ndarray:
     """Nội suy tối ưu (OI) hiệp phương sai Gauss: trường dị thường (C, H, W) khớp innovations (C, N) tại các điểm,
-    tắt dần về 0 (tức về nền khí hậu) ở xa các điểm. NaN = điểm không có quan trắc cho biến đó."""
+    tắt dần về 0 (tức về nền khí hậu) ở xa các điểm. NaN = điểm không có quan trắc cho biến đó.
+
+    length_km (độ dài tương quan sai số nền, km) và noise (tỉ số phương sai sai số quan trắc / sai số nền) là một số
+    chung hoặc một giá trị cho từng kênh C (ước lượng bằng ai-training/training/calibrate_analysis.py)."""
     lat = np.asarray(lat, dtype=np.float64)
     lon = np.asarray(lon, dtype=np.float64)
     innovations = np.atleast_2d(np.asarray(innovations, dtype=np.float64))
+    channels = innovations.shape[0]
     h, w = len(grid_lat), len(grid_lon)
-    out = np.zeros((innovations.shape[0], h, w), dtype=np.float32)
+    out = np.zeros((channels, h, w), dtype=np.float32)
     if lat.size == 0:
         return out
-    scale = 2.0 * length_km ** 2
-    k_gp = np.exp(-grid_distances(grid_lat, grid_lon, lat, lon) ** 2 / scale)
-    k_pp = np.exp(-haversine_km(lat[:, None], lon[:, None], lat[None, :], lon[None, :]) ** 2 / scale)
-    for c in range(innovations.shape[0]):
+    lengths = _per_channel(length_km, channels, "length_km")
+    noises = _per_channel(noise, channels, "noise")
+    d_gp2 = grid_distances(grid_lat, grid_lon, lat, lon) ** 2
+    d_pp2 = haversine_km(lat[:, None], lon[:, None], lat[None, :], lon[None, :]) ** 2
+    kernels: dict[float, tuple[np.ndarray, np.ndarray]] = {}
+    for c in range(channels):
         valid = np.isfinite(innovations[c])
         if not valid.any():
             continue
-        kv = k_pp[np.ix_(valid, valid)] + noise * np.eye(int(valid.sum()))
+        length = float(lengths[c])
+        if length not in kernels:
+            scale = 2.0 * length ** 2
+            kernels[length] = (np.exp(-d_gp2 / scale), np.exp(-d_pp2 / scale))
+        k_gp, k_pp = kernels[length]
+        kv = k_pp[np.ix_(valid, valid)] + noises[c] * np.eye(int(valid.sum()))
         weights = np.linalg.solve(kv, innovations[c, valid])
         out[c] = (k_gp[:, valid] @ weights).reshape(h, w).astype(np.float32)
     return out
 
 
 def spread_point_values(grid_lat: np.ndarray, grid_lon: np.ndarray, lat: np.ndarray, lon: np.ndarray,
-                        values: np.ndarray, radius_km: float, decay_km: float, blend_km: float) -> np.ndarray:
+                        values: np.ndarray, radius_km: float | Sequence[float], decay_km: float | Sequence[float],
+                        blend_km: float) -> np.ndarray:
     """Trải giá trị điều chỉnh của từng điểm (tâm tỉnh) ra lưới. values (K, N) -> (K, H, W).
 
     - Giá trị tại một ô = trung bình trọng số Gauss (độ rộng blend_km, tính tương đối so với điểm gần nhất) của các
       điểm: tại / gần một điểm thì gần như đúng giá trị của điểm đó (tỉnh kề nhau có điều chỉnh khác nhau không bị trộn).
-    - Nhân độ phủ: 1 trong bán kính radius_km quanh điểm gần nhất (coi như diện tích tỉnh), ngoài đó tắt dần Gauss với
-      độ rộng decay_km -> nhiễu chỉ nằm quanh vùng kịch bản.
+    - Nhân độ phủ: 1 trong bán kính radius_km quanh điểm gần nhất (một số chung hoặc một giá trị cho từng điểm N, vd.
+      bán kính tương đương của từng tỉnh), ngoài đó tắt dần Gauss với độ rộng decay_km (một số chung hoặc một giá trị
+      cho từng hàng K) -> nhiễu chỉ nằm quanh vùng kịch bản.
     """
     values = np.atleast_2d(np.asarray(values, dtype=np.float64))
+    k, n = values.shape
     h, w = len(grid_lat), len(grid_lon)
+    radii = _per_channel(radius_km, n, "radius_km")
+    decays = np.maximum(_per_channel(decay_km, k, "decay_km"), 1e-3)
     dist = grid_distances(grid_lat, grid_lon, lat, lon)
-    dmin = dist.min(axis=1, keepdims=True)
+    nearest = dist.argmin(axis=1)
+    dmin = dist[np.arange(dist.shape[0]), nearest][:, None]
     weights = np.exp(-(dist ** 2 - dmin ** 2) / (2.0 * max(blend_km, 1e-3) ** 2))
-    avg = (weights @ values.T) / weights.sum(axis=1, keepdims=True)
-    beyond = np.maximum(0.0, dmin[:, 0] - radius_km)
-    coverage = np.exp(-beyond ** 2 / (2.0 * max(decay_km, 1e-3) ** 2))
-    field = avg * coverage[:, None]
-    return field.T.reshape(values.shape[0], h, w).astype(np.float32)
+    avg = (weights @ values.T) / weights.sum(axis=1, keepdims=True)  # (H*W, K)
+    beyond = np.maximum(0.0, dmin[:, 0] - radii[nearest])
+    coverage = np.exp(-beyond[:, None] ** 2 / (2.0 * decays[None, :] ** 2))  # (H*W, K)
+    field = avg * coverage
+    return field.T.reshape(k, h, w).astype(np.float32)
 
 
 # ----------------------------------------------------------------------------- chỉ số <-> biến

@@ -82,7 +82,8 @@ def verify_artifact(artifact: Path) -> dict[str, Any]:
     lon = float(model.grid_lon.mean())
     start = datetime(2024, 7, 1, tzinfo=timezone.utc)
     hours = [{"time": (start + timedelta(hours=h)).isoformat(), "temp": 28.0, "humidity": 80.0, "precipitation": 0.5,
-              "windSpeed": 3.0, "pressure": 1008.0, "cloudCover": 70.0} for h in range(12)]
+              "windSpeed": 3.0, "windDirection": 90.0, "pressure": 1008.0, "cloudCover": 70.0}
+             for h in range(12)]
     sim = model.simulate(SimulateRequest.model_validate({
         "start": start.isoformat(), "hours": 12, "regions": [{"regionCode": "X", "lat": lat, "lon": lon,
                                                               "baseline": hours}],

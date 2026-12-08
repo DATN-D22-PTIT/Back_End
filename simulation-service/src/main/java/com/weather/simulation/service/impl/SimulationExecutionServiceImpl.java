@@ -111,7 +111,7 @@ public class SimulationExecutionServiceImpl implements SimulationExecutionServic
             Double lat = b == null || b.getCentroid() == null ? null : b.getCentroid().getY();
             Double lon = b == null || b.getCentroid() == null ? null : b.getCentroid().getX();
             List<EngineHourValues> hours = baseline.getOrDefault(code, List.of()).stream().map(metricsMapper::toEngine).toList();
-            regionList.add(new EngineSimulateRequest.Region(code, lat, lon, hours));
+            regionList.add(new EngineSimulateRequest.Region(code, lat, lon, b == null ? null : b.getAreaKm2(), hours));
         }
         // areas[].regionCodes phải nằm trong regions[] (engine trả 400 nếu không); params ghi đè global theo từng khóa.
         Set<String> inRequest = new HashSet<>(session.getRegionCodes());

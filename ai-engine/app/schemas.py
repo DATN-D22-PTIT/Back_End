@@ -113,6 +113,8 @@ class SimulateRegion(_Base):
     regionCode: str = Field(min_length=1)
     lat: float = Field(ge=-90, le=90)
     lon: float = Field(ge=-180, le=180)
+    # Diện tích tỉnh (km²): model có thể dùng bán kính tương đương √(diện tích / π) làm lõi vùng điều chỉnh.
+    areaKm2: Optional[float] = Field(default=None, gt=0)
     baseline: list[HourMetrics] = Field(default_factory=list)
 
 

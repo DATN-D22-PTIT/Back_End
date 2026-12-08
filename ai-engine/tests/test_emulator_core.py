@@ -44,6 +44,34 @@ def test_spread_point_values_full_inside_radius_and_no_blend_between_neighbours(
     assert abs(far[0]) < 1e-3
 
 
+def test_gaussian_analysis_length_and_noise_per_channel():
+    lat, lon = np.array([21.0]), np.array([105.8])
+    innov = np.array([[1.0], [1.0]])
+    field = core.gaussian_analysis(LAT, LON, lat, lon, innov, length_km=[100, 400], noise=[1e-4, 1.0])
+    # Kênh 0 khớp điểm (noise nhỏ); kênh 1 noise = 1 -> chỉ khớp một nửa.
+    at = core.PointSampler(LAT, LON, lat, lon).sample(field)[:, 0]
+    assert at[0] == pytest.approx(1.0, abs=0.05) and at[1] == pytest.approx(0.5, abs=0.05)
+    # Cách ~300 km: L = 100 km gần như tắt hẳn, L = 400 km còn đáng kể.
+    away = core.PointSampler(LAT, LON, np.array([18.3]), np.array([105.8])).sample(field)[:, 0]
+    assert abs(away[0]) < 0.02 and away[1] > 0.3
+    # Một số chung vẫn dùng được; sai số lượng giá trị -> lỗi.
+    single = core.gaussian_analysis(LAT, LON, lat, lon, innov, 250, 0.1)
+    assert np.allclose(single[0], single[1])
+    with pytest.raises(ValueError):
+        core.gaussian_analysis(LAT, LON, lat, lon, innov, length_km=[100, 200, 300], noise=0.1)
+
+
+def test_spread_point_values_radius_per_point_and_decay_per_row():
+    lat, lon = np.array([21.0, 12.0]), np.array([105.8, 108.0])   # hai điểm cách xa nhau
+    values = np.array([[1.0, 1.0], [1.0, 1.0]])
+    field = core.spread_point_values(LAT, LON, lat, lon, values, radius_km=[150, 20], decay_km=[50, 300], blend_km=30)
+    # Cách mỗi điểm ~100 km về phía nam: trong bán kính 150 km của điểm 0 -> đủ giá trị; ngoài bán kính 20 km của điểm 1.
+    probe = core.PointSampler(LAT, LON, np.array([20.1, 11.1]), np.array([105.8, 108.0]))
+    at = probe.sample(field)
+    assert at[0, 0] == pytest.approx(1.0, abs=1e-3) and at[1, 0] == pytest.approx(1.0, abs=1e-3)
+    assert at[0, 1] < at[1, 1] < 1.0   # hàng 0 tắt dần nhanh hơn (decay 50 km so với 300 km)
+
+
 def test_humidity_round_trip_and_perturbation_keeps_rh():
     t = np.array([30.0, 15.0])
     td = core.dewpoint(t, np.array([70.0, 95.0]))

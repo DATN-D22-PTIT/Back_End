@@ -255,6 +255,18 @@ ghi chỉ số 24/48/72 h vào manifest:
 !python -m training.export --run <winnerRun> --out $WT/artifacts/weathertwin-1.0.0
 !python -m training.rollout --artifact $WT/artifacts/weathertwin-1.0.0 --store data/era5_vn_6h --split test --update-artifact
 ```
+**Bước 6b – hiệu chỉnh tham số đồng hóa / vùng điều chỉnh** (không train lại; CPU đủ, đọc tuần tự cả kho):
+Hollingsworth–Lönnberg trên train → kiểm chứng chéo bỏ-một-tỉnh trên val → kiểm tra Desroziers; chi tiết phương pháp ở
+docstring `training/calibrate_analysis.py`. Ra `calibration.json`, `report.md`, `correlation.png`, `cv.png`.
+```bash
+!python -m training.calibrate_analysis run --config configs/era5_vn.yaml --store $WT/era5_vn_6h --out $WT/calibration
+# trên máy chạy ai-engine: ghi mục analysis / simulation vào model.json (rồi khởi động lại ai-engine)
+python -m training.calibrate_analysis apply --calibration <calibration.json> --artifacts ../ai-engine/artifacts/weathertwin-unet-1.0.0
+```
+Kiểm chứng mô phỏng (không điều chỉnh = baseline, tỉ lệ +1 / +2 °C, lan truyền, độ nhạy L × 0,5 / 1 / 2), chạy local với
+baseline thật trong Mongo (chỉ đọc): `..\ai-engine\.venv\Scripts\python -m training.simulation_checks --artifact
+../ai-engine/artifacts/weathertwin-unet-1.0.0 --region 01 --out runs/simulation_checks`.
+
 **Bước 7 – đưa lên server**: tải thư mục artifact về, chép vào `ai-engine/artifacts/weathertwin-1.0.0` trên máy chạy
 ai-engine; cài torch (CPU là đủ: một bước mô phỏng chỉ vài chục mili giây).
 **Bước 8 – đăng ký** (DRAFT, không tự triển khai), trên máy chạy ai-engine:

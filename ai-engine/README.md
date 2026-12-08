@@ -76,7 +76,7 @@ Thiếu số liệu = `null` (không thay bằng 0).
 - `POST /v1/simulate`:
   ```json
   {"sessionId": "...", "modelVersionId": "...", "start": "2026-10-20T00:00:00Z", "hours": 24, "stepHours": 1,
-   "regions": [{"regionCode": "01", "lat": 21.0, "lon": 105.8,
+   "regions": [{"regionCode": "01", "lat": 21.0, "lon": 105.8, "areaKm2": 3359.8,
                 "baseline": [{"time": "2026-10-20T00:00:00Z", "temp": 25.1, "humidity": 80, "precipitation": 0.2,
                               "windSpeed": 2.6, "pressure": 1010.2, "cloudCover": 60}]}],
    "adjustments": {"global": {"temperature": 2.0, "humidity": -10, "precipitation": 30, "windSpeed": 0, "pressure": 0, "cloudCover": 0},
@@ -117,10 +117,12 @@ Artifact: `model.json`, `model.pt` (state_dict, kiến trúc `models_impl.networ
 
 1. **Điều kiện ban đầu**: nền = khí hậu (tháng, khung giờ) của mốc `start`; dị thường tại tâm các tỉnh = giá trị
    baseline − nền nội suy song tuyến tại lat/lon; trải ra lưới bằng **nội suy tối ưu
-   (OI) hiệp phương sai Gauss** (`analysis.lengthScaleKm` 250 km), tắt dần về khí hậu ở xa. Độ ẩm → điểm sương,
+   (OI) hiệp phương sai Gauss** (`analysis.lengthScaleKm`, `analysis.noise`; riêng từng biến ở `analysis.byVariable`
+   – ước lượng bằng `ai-training/training/calibrate_analysis.py`), tắt dần về khí hậu ở xa. Độ ẩm → điểm sương,
    tốc độ gió → u/v giữ hướng của nền, mưa = trung bình 6 giờ. Biến tầng cao (nếu có) giữ khí hậu.
 2. **Mô phỏng**: điều chỉnh hiệu lực của từng tỉnh được trải ra lưới — đủ giá trị trong `perturbationRadiusKm`
-   (50 km) quanh tâm tỉnh, tắt dần Gauss `perturbationLengthScaleKm` (150 km) ra ngoài, tỉnh kề nhau không bị trộn
+   quanh tâm tỉnh (hoặc bán kính tương đương √(`areaKm2`/π) của từng tỉnh khi `perturbationRadiusFromArea: true`), tắt
+   dần Gauss `perturbationLengthScaleKm` ra ngoài (riêng từng tham số ở `perturbationLengthScaleKmByParam`), tỉnh kề nhau không bị trộn
    (`perturbationBlendKm` 30 km) — rồi áp như **nhiễu điều kiện ban đầu** (tăng nhiệt giữ nguyên độ ẩm tương đối trừ
    khi chỉnh cả `humidity`; gió nhân u/v; mưa nhân; mây giới hạn 0–100). Cuộn song song bản đối chứng và bản nhiễu
    `⌈hours/6⌉` bước. Kết quả tại tỉnh = **baseline + (nhiễu − đối chứng)** (mưa, tốc độ gió: baseline × tỉ số

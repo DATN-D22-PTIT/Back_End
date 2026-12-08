@@ -10,11 +10,13 @@ Artifact (thư mục artifactPath):
 
 Ánh xạ request cấp tỉnh <-> lưới:
 1. Điều kiện ban đầu = khí hậu (tháng, khung giờ) + dị thường nội suy tối ưu (OI, hiệp phương sai Gauss) từ giá trị
-   baseline của các tỉnh tại t0 (mưa: trung bình 6 giờ). Biến không có giá trị (tầng cao) giữ khí hậu.
+   baseline của các tỉnh tại t0 (mưa: trung bình 6 giờ). Độ dài tương quan / tỉ số nhiễu: analysis.lengthScaleKm / noise,
+   riêng từng biến theo analysis.byVariable (ước lượng bằng ai-training/training/calibrate_analysis.py). Biến không có giá trị (tầng cao) giữ khí hậu.
    Trạng thái t0 - 6h: khí hậu tại t0 - 6h + cùng dị thường.
 2. Mô phỏng: điều chỉnh của từng tỉnh (global, area ghi đè) được trải ra lưới (đủ giá trị trong bán kính
-   perturbationRadiusKm quanh tâm tỉnh, tắt dần Gauss perturbationLengthScaleKm ra ngoài vùng kịch bản) và áp như nhiễu
-   điều kiện ban đầu; cuộn song song bản đối chứng và bản nhiễu. Kết quả tại tỉnh =
+   perturbationRadiusKm quanh tâm tỉnh - hoặc bán kính tương đương √(areaKm2 / π) của từng tỉnh khi
+   perturbationRadiusFromArea = true - tắt dần Gauss perturbationLengthScaleKm ra ngoài vùng kịch bản, riêng từng tham số
+   theo perturbationLengthScaleKmByParam) và áp như nhiễu điều kiện ban đầu; cuộn song song bản đối chứng và bản nhiễu. Kết quả tại tỉnh =
    baseline + (nhiễu - đối chứng) (tỉ số nhiễu / đối chứng với mưa, tốc độ gió), nội suy song tuyến tại lat / lon và nội
    suy tuyến tính theo thời gian từ bước 6 giờ về bước giờ của request.
 Chỉ phục vụ mô phỏng (SIMULATION); hệ thống không dùng AI để dự báo.
@@ -85,6 +87,9 @@ class UNetEmulator(WeatherModel):
         self.perturbation_radius_km = 50.0
         self.perturbation_length_km = 150.0
         self.perturbation_blend_km = 30.0
+        self.analysis_by_variable: dict[str, dict[str, float]] = {}
+        self.perturbation_radius_from_area = False
+        self.perturbation_length_by_param: dict[str, float] = {}
         self.device = "cpu"
 
     # ------------------------------------------------------------------ nạp
@@ -116,10 +121,15 @@ class UNetEmulator(WeatherModel):
         analysis = manifest.get("analysis") or {}
         self.analysis_length_km = float(analysis.get("lengthScaleKm", self.analysis_length_km))
         self.analysis_noise = float(analysis.get("noise", self.analysis_noise))
+        self.analysis_by_variable = {str(v): {k: float(x) for k, x in (cfg or {}).items() if k in ("lengthScaleKm", "noise")}
+                                     for v, cfg in (analysis.get("byVariable") or {}).items()}
         simulation = manifest.get("simulation") or {}
         self.perturbation_radius_km = float(simulation.get("perturbationRadiusKm", self.perturbation_radius_km))
         self.perturbation_length_km = float(simulation.get("perturbationLengthScaleKm", self.perturbation_length_km))
         self.perturbation_blend_km = float(simulation.get("perturbationBlendKm", self.perturbation_blend_km))
+        self.perturbation_radius_from_area = bool(simulation.get("perturbationRadiusFromArea", False))
+        self.perturbation_length_by_param = {str(k): float(v) for k, v in
+                                             (simulation.get("perturbationLengthScaleKmByParam") or {}).items()}
 
         self.device = _resolve_device(torch, meta.device)
         weights = artifact_dir / manifest.get("weights", "model.pt")
@@ -178,8 +188,10 @@ class UNetEmulator(WeatherModel):
         curr, anomaly = self._analysis(t0, series, sampler, lat, lon)
         prev = self.normalizer.clamp_physical(self._background(t0 - step) + anomaly)
         values = np.array([[p.get(k, 0.0) or 0.0 for p in params] for k in keys], dtype=np.float64)
-        fields = spread_point_values(self.grid_lat, self.grid_lon, lat, lon, values, self.perturbation_radius_km,
-                                     self.perturbation_length_km, self.perturbation_blend_km)
+        fields = spread_point_values(self.grid_lat, self.grid_lon, lat, lon, values,
+                                     self._perturbation_radii([r.areaKm2 for r in regions]),
+                                     [self.perturbation_length_by_param.get(k, self.perturbation_length_km) for k in keys],
+                                     self.perturbation_blend_km)
         perturbation = {k: fields[i] for i, k in enumerate(keys)}
         pert_curr = self._perturb(curr, perturbation)
         pert_prev = self._perturb(prev, perturbation)
@@ -234,9 +246,18 @@ class UNetEmulator(WeatherModel):
         innovations = np.full(bg_points.shape, np.nan, dtype=np.float64)
         for var, values in obs_state.items():
             innovations[norm.index[var]] = values - bg_points[norm.index[var]]
-        anomaly = gaussian_analysis(self.grid_lat, self.grid_lon, lat, lon, innovations, self.analysis_length_km,
-                                    self.analysis_noise)
+        variables = norm.variables
+        lengths = [self.analysis_by_variable.get(v, {}).get("lengthScaleKm", self.analysis_length_km) for v in variables]
+        noises = [self.analysis_by_variable.get(v, {}).get("noise", self.analysis_noise) for v in variables]
+        anomaly = gaussian_analysis(self.grid_lat, self.grid_lon, lat, lon, innovations, lengths, noises)
         return norm.clamp_physical(background + anomaly), anomaly
+
+    def _perturbation_radii(self, areas: Sequence[Optional[float]]) -> list[float]:
+        """Bán kính lõi vùng điều chỉnh của từng tỉnh: √(diện tích / π) khi bật perturbationRadiusFromArea và có diện tích,
+        còn lại perturbationRadiusKm."""
+        if not self.perturbation_radius_from_area:
+            return [self.perturbation_radius_km] * len(areas)
+        return [math.sqrt(a / math.pi) if a else self.perturbation_radius_km for a in areas]
 
     def _perturb(self, state: np.ndarray, perturbation: dict[str, np.ndarray]) -> np.ndarray:
         norm = self.normalizer

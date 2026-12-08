@@ -36,4 +36,7 @@ public class AdministrativeBoundary {
     private String parentCode;
 
     private GeoJsonPoint centroid;
+
+    /** Diện tích (km²); gửi sang ai-engine để tính bán kính vùng điều chỉnh của tỉnh. */
+    private Double areaKm2;
 }
