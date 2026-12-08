@@ -65,12 +65,32 @@ benchmark:
     patience: 4
 
 # Tham số ghi vào model.json khi export (cách UNetEmulator dựng điều kiện ban đầu / trải điều chỉnh từ tỉnh ra lưới).
+# Giá trị ước lượng bằng `training.calibrate_analysis` trên kho ERA5 (8/12/2026; train 2018–2021, chọn trên val 2022): độ
+# dài tương quan / tỉ số nhiễu của OI theo từng biến; vùng điều chỉnh: lõi = bán kính tương đương của tỉnh, tắt dần theo L
+# đã chọn, trộn 1 ô lưới. Chạy lại calibrate_analysis khi đổi dữ liệu / vùng.
 export:
   analysis:
-    lengthScaleKm: 250
+    lengthScaleKm: 200
     noise: 0.1
+    byVariable:
+      t2m: {lengthScaleKm: 200, noise: 0.1}
+      d2m: {lengthScaleKm: 200, noise: 0.1}
+      u10: {lengthScaleKm: 125, noise: 0.2}
+      v10: {lengthScaleKm: 125, noise: 0.2}
+      msl: {lengthScaleKm: 400, noise: 0.003}
+      tp: {lengthScaleKm: 100, noise: 0.3}
+      tcc: {lengthScaleKm: 150, noise: 0.2}
   simulation:
-    # Điều chỉnh đủ giá trị trong bán kính quanh tâm tỉnh, tắt dần Gauss ra ngoài; blend: độ rộng trộn giữa tỉnh kề nhau.
+    # Điều chỉnh đủ giá trị trong bán kính quanh tâm tỉnh (√(diện tích / π) khi request có areaKm2, không thì
+    # perturbationRadiusKm), tắt dần Gauss ra ngoài; blend: độ rộng trộn giữa tỉnh kề nhau.
     perturbationRadiusKm: 50
-    perturbationLengthScaleKm: 150
-    perturbationBlendKm: 30
+    perturbationRadiusFromArea: true
+    perturbationLengthScaleKm: 200
+    perturbationLengthScaleKmByParam:
+      temperature: 200
+      humidity: 200
+      windSpeed: 125
+      precipitation: 100
+      pressure: 400
+      cloudCover: 150
+    perturbationBlendKm: 27.8

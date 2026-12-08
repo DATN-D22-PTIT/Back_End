@@ -59,7 +59,7 @@ def test_calibrate_recovers_known_parameters():
     m = result["manifest"]
     assert m["analysis"]["byVariable"]["t2m"] == p["chosen"]
     assert m["simulation"]["perturbationRadiusFromArea"] is True
-    assert m["simulation"]["perturbationLengthScaleKmByParam"]["temperature"] == p["hollingsworthLonnberg"]["lengthScaleKm"]
+    assert m["simulation"]["perturbationLengthScaleKmByParam"]["temperature"] == p["chosen"]["lengthScaleKm"]
     assert m["simulation"]["perturbationBlendKm"] == pytest.approx(27.8, abs=0.1)
 
 

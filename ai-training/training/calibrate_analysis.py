@@ -18,8 +18,10 @@ Phương pháp (từng biến bề mặt):
 3. Kiểm tra nhất quán Desroziers et al. (2005, QJRMS 131): với tham số đã chọn, E[(y - Hx_a)(y - Hx_b)] ước lượng phương
    sai sai số quan trắc, E[(Hx_a - Hx_b)(y - Hx_b)] ước lượng phương sai sai số nền; tỉ số hai số này so với noise.
 4. Vùng điều chỉnh: lõi = bán kính tương đương của tỉnh √(diện tích / π) (simulation-service gửi areaKm2); tắt dần ra
-   ngoài theo L của bước 1 (thay đổi có cấu trúc không gian như dị thường thật của biến đó); độ trộn giữa hai tỉnh kề
-   nhau = 1 ô lưới (độ phân giải nhỏ nhất model phân biệt được).
+   ngoài theo L đã chọn ở bước 2 (cùng hàm tương quan với phân tích). Không dùng L của bước 1: tương quan thật có hai
+   thang (giảm nhanh trong ~300 km rồi đuôi dài), một hàm Gauss khớp toàn dải bị đuôi kéo L lên (vd. t2m 665 km so với
+   200 km) và biến kịch bản một tỉnh thành dị thường cả vùng (lần chạy ERA5 ngày 8/12/2026). Độ trộn giữa hai tỉnh
+   kề nhau = 1 ô lưới (độ phân giải nhỏ nhất model phân biệt được).
 
 Chạy (từ ai-training/):
   python -m training.calibrate_analysis run --config configs/era5_vn.yaml --out runs/calibration
@@ -227,7 +229,7 @@ def calibrate(times: np.ndarray, values: np.ndarray, variables: Sequence[str], l
 
     by_param = {}
     for param, vars_ in PARAM_VARIABLES.items():
-        ls = [per_var[v]["hollingsworthLonnberg"]["lengthScaleKm"] for v in vars_ if v in per_var]
+        ls = [per_var[v]["chosen"]["lengthScaleKm"] for v in vars_ if v in per_var]
         if ls:
             by_param[param] = float(np.mean(ls))
     t2m = per_var.get("t2m", next(iter(per_var.values())))
@@ -235,7 +237,7 @@ def calibrate(times: np.ndarray, values: np.ndarray, variables: Sequence[str], l
         "analysis": {"lengthScaleKm": t2m["chosen"]["lengthScaleKm"], "noise": t2m["chosen"]["noise"],
                      "byVariable": {v: dict(p["chosen"]) for v, p in per_var.items()}},
         "simulation": {"perturbationRadiusFromArea": True,
-                       "perturbationLengthScaleKm": by_param.get("temperature", t2m["hollingsworthLonnberg"]["lengthScaleKm"]),
+                       "perturbationLengthScaleKm": by_param.get("temperature", t2m["chosen"]["lengthScaleKm"]),
                        "perturbationLengthScaleKmByParam": by_param,
                        "perturbationBlendKm": round(abs(grid_step_deg) * KM_PER_DEGREE, 1)},
     }

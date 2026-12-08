@@ -159,15 +159,17 @@ dự báo, luồng mô phỏng, thuật toán, đánh giá; mục 4: các bướ
    `ai-engine/artifacts/` → `training.register_model` (tạo bản DRAFT trong `ai_model_versions`).
 4. Trang **Dữ liệu & AI → Model AI** (ADMIN): chuyển TESTING → DEPLOYED (purpose `SIMULATION`) → ai-engine tự nạp → nút Chạy mô
    phỏng hoạt động. Hợp đồng `/v1/simulate`: `ai-engine/README.md` mục 3, `simulation-service/README.md`.
-5. **Hiệu chỉnh tham số đồng hóa / vùng điều chỉnh (8/12, code xong, chờ chạy Colab)**: L / noise của OI và vùng điều
-   chỉnh trước đây tự đặt (250 km, 0,1, 50 / 150 / 30 km). Nay ước lượng bằng `training.calibrate_analysis` (Hollingsworth–
-   Lönnberg trên train → kiểm chứng chéo bỏ-một-tỉnh trên val → kiểm tra Desroziers; README ai-training bước 6b), ghi vào
-   `model.json` bằng `calibrate_analysis apply` – **không train lại, benchmark không đổi**. ai-engine nhận L / noise theo
-   từng biến (`analysis.byVariable`), bán kính theo diện tích tỉnh (`perturbationRadiusFromArea`, simulation-service gửi
-   `areaKm2`), độ tắt dần theo tham số (`perturbationLengthScaleKmByParam`). Kiểm chứng mô phỏng: `training.simulation_checks`
-   (trước hiệu chỉnh, U-Net, Hà Nội +2 °C: không điều chỉnh = baseline tuyệt đối; hiệu ứng còn 0,56 °C sau 6 h, 0,12 °C sau
-   24 h). Sau khi có `calibration.json`: apply cho 4 artifact, cập nhật mục `export` của `configs/era5_vn.yaml`, chạy lại
-   `simulation_checks`.
+5. **Hiệu chỉnh tham số đồng hóa / vùng điều chỉnh (8/12, ĐÃ ÁP)**: trước đây tự đặt (OI 250 km / 0,1; vùng 50 / 150 /
+   30 km). Nay ước lượng bằng `training.calibrate_analysis` trên ERA5 (Hollingsworth–Lönnberg trên train → kiểm chứng chéo
+   bỏ-một-tỉnh trên val → Desroziers; README ai-training bước 6b) – **không train lại, benchmark không đổi**. Kết quả (chạy
+   Colab 8/12, file ở `ai-engine/artifacts/calibration_in/calibration/`, không commit): L / noise theo biến t2m, d2m 200 km
+   / 0,1; u10, v10 125 / 0,2; msl 400 / 0,003; tp 100 / 0,3; tcc 150 / 0,2; RMSE dựng lại tỉnh trên test giảm 1–12 % so
+   với tham số cũ. Vùng điều chỉnh: lõi √(diện tích tỉnh / π) (simulation-service gửi `areaKm2`), tắt dần theo L đã chọn
+   (người dùng đồng ý không dùng L của H-L 665 km: Gauss khớp sai, biến kịch bản 1 tỉnh thành cả vùng, hiệu ứng 48 h gấp
+   ~2), trộn 27,8 km. Đã ghi vào `model.json` của 4 artifact (bản cũ `model.json.bak-20261208`) và `configs/era5_vn.yaml`.
+   Kiểm chứng `training.simulation_checks` (U-Net, Hà Nội +2 °C, chỉ Hà Nội thuộc kịch bản): không điều chỉnh = baseline
+   tuyệt đối; +2 / +1 ≈ 2; hiệu ứng tại Hà Nội sau hiệu chỉnh ~+1,0 °C (6 h), +0,45 (24 h), +0,31 (48 h), +0,14 (72 h).
+   Báo cáo: `ai-training/runs/simulation_checks_{before,after}/` (không commit). Cần khởi động lại ai-engine để nạp.
 6. Sau đó (khi được yêu cầu): ablation trên model thắng (bỏ t−6 h, bỏ tầng cao, bỏ giai đoạn 2). Dữ liệu lịch sử dài cho
    tỉnh (đánh giá): `training.data.backfill_openmeteo_archive` (tốn hạn mức Open-Meteo – hỏi trước).
 

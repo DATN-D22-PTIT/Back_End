@@ -92,12 +92,34 @@ def scaled(model: UNetEmulator, analysis: float = 1.0, perturbation: float = 1.0
     return m
 
 
+def _spread_only_adjusted(original):
+    """Bọc spread_point_values: chỉ các tỉnh có điều chỉnh khác 0 tham gia trải ra lưới. Tỉnh lân cận có trong request để
+    đọc kết quả, nhưng không thuộc kịch bản (như khi người dùng chỉ chọn tỉnh mục tiêu) nên không "chặn" vùng điều chỉnh."""
+
+    def spread(grid_lat, grid_lon, lat, lon, values, radius_km, decay_km, blend_km):
+        values = np.atleast_2d(np.asarray(values, dtype=np.float64))
+        keep = np.any(values != 0, axis=0)
+        radii = np.broadcast_to(np.asarray(radius_km, dtype=np.float64), keep.shape)
+        return original(grid_lat, grid_lon, np.asarray(lat)[keep], np.asarray(lon)[keep], values[:, keep], radii[keep],
+                        decay_km, blend_km)
+
+    return spread
+
+
 def effects(model: UNetEmulator, regions: list[SimulateRegion], start: datetime, hours: int, target: str,
             params: Optional[dict[str, float]]) -> dict[str, np.ndarray]:
-    """{mã tỉnh: (len(LEADS),) kết quả - baseline của nhiệt độ}; params None = không điều chỉnh."""
+    """{mã tỉnh: (len(LEADS),) kết quả - baseline của nhiệt độ}; params None = không điều chỉnh. Chỉ tỉnh mục tiêu thuộc
+    kịch bản; các tỉnh khác chỉ để quan sát (xem _spread_only_adjusted)."""
+    import models_impl.unet_emulator as emulator_module
+
     adj = Adjustments(areas=[AreaAdjustment(regionCodes=[target], params=AdjustmentParams(**params))] if params else [])
     req = SimulateRequest(start=start, hours=hours, stepHours=1, regions=regions, adjustments=adj)
-    res = model.simulate(req)
+    original = emulator_module.spread_point_values
+    emulator_module.spread_point_values = _spread_only_adjusted(original)
+    try:
+        res = model.simulate(req)
+    finally:
+        emulator_module.spread_point_values = original
     out = {}
     for region, result in zip(regions, res.results):
         base = {h.time: h.temp for h in region.baseline}
