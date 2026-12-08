@@ -159,7 +159,16 @@ dự báo, luồng mô phỏng, thuật toán, đánh giá; mục 4: các bướ
    `ai-engine/artifacts/` → `training.register_model` (tạo bản DRAFT trong `ai_model_versions`).
 4. Trang **Dữ liệu & AI → Model AI** (ADMIN): chuyển TESTING → DEPLOYED (purpose `SIMULATION`) → ai-engine tự nạp → nút Chạy mô
    phỏng hoạt động. Hợp đồng `/v1/simulate`: `ai-engine/README.md` mục 3, `simulation-service/README.md`.
-5. Sau đó (khi được yêu cầu): ablation trên model thắng (bỏ t−6 h, bỏ tầng cao, bỏ giai đoạn 2). Dữ liệu lịch sử dài cho
+5. **Hiệu chỉnh tham số đồng hóa / vùng điều chỉnh (8/12, code xong, chờ chạy Colab)**: L / noise của OI và vùng điều
+   chỉnh trước đây tự đặt (250 km, 0,1, 50 / 150 / 30 km). Nay ước lượng bằng `training.calibrate_analysis` (Hollingsworth–
+   Lönnberg trên train → kiểm chứng chéo bỏ-một-tỉnh trên val → kiểm tra Desroziers; README ai-training bước 6b), ghi vào
+   `model.json` bằng `calibrate_analysis apply` – **không train lại, benchmark không đổi**. ai-engine nhận L / noise theo
+   từng biến (`analysis.byVariable`), bán kính theo diện tích tỉnh (`perturbationRadiusFromArea`, simulation-service gửi
+   `areaKm2`), độ tắt dần theo tham số (`perturbationLengthScaleKmByParam`). Kiểm chứng mô phỏng: `training.simulation_checks`
+   (trước hiệu chỉnh, U-Net, Hà Nội +2 °C: không điều chỉnh = baseline tuyệt đối; hiệu ứng còn 0,56 °C sau 6 h, 0,12 °C sau
+   24 h). Sau khi có `calibration.json`: apply cho 4 artifact, cập nhật mục `export` của `configs/era5_vn.yaml`, chạy lại
+   `simulation_checks`.
+6. Sau đó (khi được yêu cầu): ablation trên model thắng (bỏ t−6 h, bỏ tầng cao, bỏ giai đoạn 2). Dữ liệu lịch sử dài cho
    tỉnh (đánh giá): `training.data.backfill_openmeteo_archive` (tốn hạn mức Open-Meteo – hỏi trước).
 
 **C. App mobile (Đạt)**: dùng chung REST API qua gateway. Đăng nhập Google: lấy Google ID token (Android `serverClientId` = Web
