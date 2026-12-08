@@ -1,6 +1,6 @@
 # WeatherTwin AI – Bàn giao cho AI agent
 
-> Cập nhật: **2026-12-02**. Mọi AI (Claude Code, Codex, Cursor...) **đọc hết file này trước khi làm bất cứ việc gì**. File này là
+> Cập nhật: **2026-12-08**. Mọi AI (Claude Code, Codex, Cursor...) **đọc hết file này trước khi làm bất cứ việc gì**. File này là
 > nguồn sự thật về: bối cảnh, quy tắc bắt buộc, trạng thái, việc tiếp theo. Chi tiết kỹ thuật từng phần nằm trong các README
 > (mục 8). Khi hoàn thành việc lớn, **cập nhật mục 4–6 của file này**.
 
@@ -124,7 +124,7 @@ Module dùng chung: `commons` (ApiResponse, AppException, i18n), `security-commo
 | M6 Tài khoản | ✅ | Hồ sơ, đổi mật khẩu, vai trò (admin), tùy chọn lưu theo tài khoản, thông báo, lịch sử hoạt động (của mình + toàn hệ thống cho admin) |
 | SSO Google | ✅ | Web: chuyển hướng OAuth2. Mobile: `POST /api/v1/auth/oauth2/google/token {idToken}` (authen-service/README.md) |
 
-Kiểm thử: backend **426 test** (gateway 12, authen 33, hazelcast 10, service1 192, service2 112, simulation 25, chatbot 42, trong đó 1 bộ đo cần bật riêng), pytest
+Kiểm thử: backend **431 test** (gateway 12, authen 33, hazelcast 10, service1 192, service2 112, simulation 25, chatbot 47, trong đó 3 test đo / xuất dữ liệu cần bật riêng), pytest
 ai-engine 36 + ai-training 19 (chạy `..\ai-engine\.venv\Scripts\python -m pytest` trong `ai-training/`), FE build OK (FE không
 có unit test). Chatbot đã push 2/12 (agent, chuẩn khí tượng có nguồn, tách `ChatServiceImpl` thành `RuleBasedResponder` / `SimulationActionRunner` / `PlatformData`).
 
@@ -188,11 +188,14 @@ gom code trùng.
 
 **Cấu trúc code chatbot (2/12)**: `ChatServiceImpl` chỉ quản lý hội thoại và điều phối; `ChatAgent` (agent) → nếu không dùng được thì `RuleBasedResponder` (luật + Ollama + câu mẫu); `SimulationActionRunner` chạy mô phỏng sau khi người dùng xác nhận; `PlatformData` là phần lấy dữ liệu dùng chung của hai luồng; `util/ValueUtils` đọc số liệu. Đo chất lượng cho báo cáo: **không dùng** `agent-cases.tsv` / `agent-holdout.tsv` (do AI viết, chỉ để chỉnh prompt); dùng bộ câu thật điền theo `agent-real-template.tsv` (người viết không xem prompt, hai người gán nhãn độc lập, khóa trước khi đo, đo một lần), báo cáo có khoảng tin cậy Wilson. Còn chờ người dùng quyết các mục service1 trong `docs/tieu-chuan-khi-tuong.md` (tên mức US AQI, ngưỡng / tên cảnh báo, ngưỡng gió).
 
-**Fine-tune agent dự phòng (3/12, người dùng chọn)**: `ai-training/chatbot/` (README ở đó): Qwen2.5-3B-Instruct QLoRA trên Colab →
-GGUF → Ollama, chỉ chọn công cụ, dùng khi Groq hết hạn mức. Đã có: `agent-spec.json` (xuất từ code bằng `AgentSpecExportTest`),
-`prepare_data.py` (chia theo họ mẫu câu: train 863 / val 100 / test = 200 câu mẫu đang đo Groq), notebook Colab (chưa chạy thử),
-`Modelfile`. **Chờ người dùng chạy Colab**; sau đó nối vào chatbot-service làm agent dự phòng + đo bằng `AgentEvalTest` (so với Groq,
-Qwen gốc, luồng luật). Luồng luật đã có `UnsupportedTerms` (`app.chat.unsupported-terms`): hỏi khái niệm chưa có tiêu chuẩn (nồm,
+**Fine-tune agent dự phòng (3–8/12)**: `ai-training/chatbot/` (README ở đó: bước làm + bảng kết quả). Qwen2.5-3B-Instruct QLoRA
+trên Colab → GGUF → Ollama model `weathertwin-agent` (đã tạo trên máy chủ dự án; file GGUF không commit). Đã nối vào chatbot:
+Groq agent → **`LocalAgent`** (model fine-tune chỉ chọn công cụ + tham số hoặc một câu mẫu `REPLY_KEYS`; văn bản tự do và địa danh
+không có trong hội thoại bị bỏ; số liệu / câu trả lời do luồng luật) → từ khóa + Ollama. Đo (`AgentEvalTest -Dchatbot.eval=local-agent`)
+trên 200 câu test: fine-tune 180/200 (90%), Qwen gốc 110/200 (55%), Groq 157/183 (86%, còn 17 câu chưa đo). Phát hiện: bộ 2.000 câu
+thiếu câu bot trả lời trong ngữ cảnh câu hỏi tiếp → đã bổ sung câu trả lời **thật** của hệ thống (`ContextReplyExportTest`,
+`context_replies.tsv`) vào dữ liệu và bộ đo `agent-synthetic-followup-ctx.tsv` (fine-tune 13/18, Groq 13/18, Qwen gốc 1/18).
+**Chờ người dùng train lại bản 2 trên Colab** với `data/` mới (đã có câu bot), rồi `ollama create` lại và đo lại hai bộ. Luồng luật đã có `UnsupportedTerms` (`app.chat.unsupported-terms`): hỏi khái niệm chưa có tiêu chuẩn (nồm,
 oi, dễ chịu...) thì nói rõ không kết luận, chỉ nêu số liệu.
 
 **Hiện trạng (30/11) – đã hết đóng băng, người dùng phụ trách `chatbot-service`:**
