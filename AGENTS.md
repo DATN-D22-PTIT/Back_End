@@ -118,7 +118,7 @@ Module dùng chung: `commons` (ApiResponse, AppException, i18n), `security-commo
 |---|---|---|
 | M1 Bản đồ | ✅ | 12 lớp, heatmap lưới, timeline 24h, cảnh báo KTTV, không khí, biển, bão (GDACS), lũ (GloFAS), địa điểm yêu thích |
 | M2 Dự báo | ✅ | Giờ / 7–10 ngày / đối chiếu hôm qua. FE: giao diện **của datlt**, dữ liệu thật, bấm thẻ giờ / dòng ngày / nút AQI để xem chi tiết. Không dùng AI (đã bỏ thẻ "Đánh giá từ AI Twin") |
-| M3 Mô phỏng | ✅ trừ model | Kịch bản (tỉnh / vùng khí hậu / vùng vẽ), phiên, bản đồ kết quả, so sánh thực đo, xuất Excel. **Nút Chạy trả 409 `simulation.model.unavailable` cho tới khi có model SIMULATION được DEPLOYED** (người dùng quyết định: không có model giả) |
+| M3 Mô phỏng | ✅ (8/12: "Nền" đổi thành "Dự báo gốc"; bảng "So sánh với thực tế" có thêm MAE / RMSE / sai lệch của dự báo gốc – chỉ giờ có nguồn FORECAST / FORECAST_ARCHIVE – để so với mô phỏng; "thực tế" là Open-Meteo Archive, không phải số đo trạm. Ý tưởng "chỉnh theo thực đo trạm rồi mô phỏng" chưa làm được vì không có dữ liệu trạm – để hướng phát triển) | Kịch bản (tỉnh / vùng khí hậu / vùng vẽ), phiên, bản đồ kết quả, so sánh thực đo, xuất Excel. **Nút Chạy trả 409 `simulation.model.unavailable` cho tới khi có model SIMULATION được DEPLOYED** (người dùng quyết định: không có model giả) |
 | M4 Chatbot | ✅ mô phỏng chưa thử đầu-cuối | `chatbot-service` (8086) + khung chat FE; lịch sử giữ 7 ngày; API cho mobile ở `chatbot-service/README.md` |
 | M5 Dữ liệu & AI | ✅ | Dữ liệu đầu vào, tra cứu thực đo, xuất Excel, phiên bản model (đăng ký / triển khai / gỡ), nguồn dữ liệu (bật / tắt, đồng bộ ngay) |
 | M6 Tài khoản | ✅ | Hồ sơ, đổi mật khẩu, vai trò (admin), tùy chọn lưu theo tài khoản, thông báo, lịch sử hoạt động (của mình + toàn hệ thống cho admin) |
@@ -128,7 +128,7 @@ Kiểm thử: backend **431 test** (gateway 12, authen 33, hazelcast 10, service
 ai-engine 36 + ai-training 19 (chạy `..\ai-engine\.venv\Scripts\python -m pytest` trong `ai-training/`), FE build OK (FE không
 có unit test). Chatbot đã push 2/12 (agent, chuẩn khí tượng có nguồn, tách `ChatServiceImpl` thành `RuleBasedResponder` / `SimulationActionRunner` / `PlatformData`).
 
-Dữ liệu trên máy chủ dự án (27/10): 1 tài khoản, **chưa có ADMIN**; `ai_model_versions` rỗng; 7 vùng khí hậu;
+Dữ liệu trên máy chủ dự án (27/10): 1 tài khoản, **chưa có ADMIN**; `ai_model_versions` (8/12): ConvLSTM 1.0.0 **DEPLOYED** (từ 27/11), U-Net + attention (seed3), U-Net, Swin U-Net ở DRAFT; artifact ở `ai-engine/artifacts/weathertwin-*-1.0.0` (không commit), cả 4 đã thử nạp + mô phỏng được. Cả 4 dùng cùng kho ERA5 (bắt đầu 2018 → train thực tế 2018–2021, val 2022, test 2023–2024). **Benchmark đủ 4 model (8/12)**: `ai-engine/artifacts/benchmark_all/report/results.md` (+ `results.json`, hình) – tỉ số RMSE / persistence (val, 24–72 h, lãnh thổ VN): **U-Net 0.545 (thắng)**, Swin U-Net 0.561, U-Net attention 0.570 ± 0.007 (3 seed), ConvLSTM 0.617 ± 0.002 (2 seed, kém nhất mọi chỉ số). U-Net / Swin chỉ 1 seed 42, không qua sweep → ghi rõ trong báo cáo. **Người dùng tự chuyển DEPLOYED sang U-Net** (`weathertwin-unet-1.0.0`) ở Dữ liệu & AI → Model AI; agent không tự đổi; 7 vùng khí hậu;
 `observed_weather_history` 3/10 → 23/10 (service2 tự nạp bù tối đa 30 ngày khi chạy lại); `forecast_archive` 234 bản; ngưỡng
 lũ mới có ở 9/23 trạm (job tính 1 trạm / 4 giờ, chỉ khi service1 đang chạy).
 
