@@ -30,7 +30,7 @@ public class SessionMapper {
                 s.getForecastHours(), s.getNote(), s.getCreatedAt(), s.getStartedAt(), s.getFinishedAt(), s.getErrorCode(),
                 errorMessage, s.getEvaluation() != null, s.getRunBy(), s.getPeriodStart(), s.getPeriodEnd(),
                 s.getRegionCodes() == null ? List.of() : s.getRegionCodes(),
-                s.getAdjustedParams() == null ? Map.of() : s.getAdjustedParams());
+                s.getAdjustedParams() == null ? Map.of() : s.getAdjustedParams(), ScenarioMapper.mode(s.getMode()));
     }
 
     public RegionResultResponse toRegionResult(SimulationResult r, String regionName) {

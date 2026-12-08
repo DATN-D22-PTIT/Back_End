@@ -70,8 +70,10 @@ Open-Meteo, **không dùng AI**. Model AI **chỉ** phục vụ trang **Mô ph�
    báo gốc; model chỉ đóng góp **phản ứng** của khí quyển với thay đổi: lan theo gió, tắt dần, tương tác giữa các biến
    (nóng hơn → áp thấp hơn, gió đổi…). Không điều chỉnh gì thì kết quả trùng đúng baseline.
 
-Kiểu kịch bản hiện có: **cú sốc ban đầu** — thay đổi áp tại `t0`, sau đó khí quyển tự tiến triển (ảnh hưởng lan ra và yếu
-dần). Kiểu "duy trì thay đổi suốt H giờ" chưa có (mục 1.6).
+Hai kiểu kịch bản (`mode`): **cú sốc ban đầu** (`SHOCK`, mặc định) — thay đổi áp tại `t0`, sau đó khí quyển tự tiến triển
+(ảnh hưởng lan ra và yếu dần); **duy trì suốt H giờ** (`SUSTAINED`, 8/12) — sau mỗi bước cuộn, biến bề mặt của bản kịch bản
+được kéo về (bản đối chứng + thay đổi) theo trọng số phủ của vùng điều chỉnh (1 trong lõi, tắt dần ra ngoài), ngoài vùng
+model tự lan truyền. simulation-service gửi đủ 34 tỉnh (chỉ tỉnh của kịch bản bị điều chỉnh) nên có kết quả cho mọi tỉnh.
 
 Cài đặt: `ai-engine/models_impl/unet_emulator.py` (tham số bước 1–2 nằm trong mục `export` của `configs/era5_vn.yaml`, được
 ghi vào `model.json`).
@@ -138,10 +140,10 @@ tích dựa trên ERA5), không phải số đo của trạm khí tượng.
 
 1. (Đã chốt 2026-11-11) Vùng tính toán mở rộng 0–35°N, 90–130°E + tầng 850 / 500 hPa; tính cần thiết chứng minh bằng thí
    nghiệm kích thước vùng ở mục 1.7.
-2. **Kiểu kịch bản "duy trì suốt H giờ"** (áp lại thay đổi ở mỗi bước cuộn) bên cạnh "cú sốc ban đầu".
+2. (Đã làm 8/12) Kiểu kịch bản "duy trì suốt H giờ" (`mode: SUSTAINED`) bên cạnh "cú sốc ban đầu" (mục 1.3).
 3. **Bản đồ ban đầu từ phân tích GFS** (NOAA, 0,25°, 6 giờ / lần) thay cho khí hậu + nội suy từ 34 tỉnh: twin đồng bộ với
    thời tiết thật nên thay đổi lan theo gió thật của hôm đó (thuộc hướng "trạng thái sống" từng được hoãn).
-4. **Trả và hiển thị bản đồ thay đổi** (lưới, theo từng giờ) + kết quả cả 34 tỉnh, nhập "đặt giá trị" (vd. 25 °C) bên
+4. **Trả và hiển thị bản đồ thay đổi** (lưới, theo từng giờ) (kết quả cả 34 tỉnh: đã làm 8/12), nhập "đặt giá trị" (vd. 25 °C) bên
    cạnh "tăng / giảm", áp thay đổi theo đúng ranh giới tỉnh (đổi giao diện trang Mô phỏng: cần người dùng duyệt).
 5. **Ensemble** (10–20 bản nhiễu nhỏ) để có khoảng tin cậy — tùy chọn.
 

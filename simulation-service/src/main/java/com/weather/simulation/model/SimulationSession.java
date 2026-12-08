@@ -62,6 +62,9 @@ public class SimulationSession {
 
     private Map<String, Double> adjustedParams;
 
+    /** SHOCK | SUSTAINED (chép từ kịch bản lúc chạy); null ở phiên cũ = SHOCK. */
+    private String mode;
+
     private List<AreaAdjustment> areaAdjustments;
 
     /** Khóa i18n của lỗi (FAILED). */

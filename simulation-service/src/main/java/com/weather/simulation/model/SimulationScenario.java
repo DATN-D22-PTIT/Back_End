@@ -57,6 +57,9 @@ public class SimulationScenario {
 
     private Map<String, Double> adjustedParams;
 
+    /** SHOCK | SUSTAINED (SimulationStatuses.MODE_*); null ở kịch bản cũ = SHOCK. */
+    private String mode;
+
     /** READY (DRAFT / ARCHIVED giữ chỗ theo validator). */
     private String status;
 

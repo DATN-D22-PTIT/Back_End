@@ -11,6 +11,7 @@ import com.weather.simulation.constant.MessageKeys;
 import com.weather.simulation.constant.SimulationStatuses;
 import com.weather.simulation.exception.AiEngineException;
 import com.weather.simulation.mapper.MetricsMapper;
+import com.weather.simulation.mapper.ScenarioMapper;
 import com.weather.simulation.model.AdministrativeBoundary;
 import com.weather.simulation.model.BaselinePoint;
 import com.weather.simulation.model.MetricValues;
@@ -31,6 +32,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -77,19 +79,19 @@ public class SimulationExecutionServiceImpl implements SimulationExecutionServic
         }
         Instant start = session.getPeriodStart();
         int hours = session.getForecastHours();
-        List<String> codes = session.getRegionCodes();
+        List<String> codes = resultRegionCodes(session);
 
         Map<String, List<BaselinePoint>> baseline = baselineService.loadBaseline(codes, start, hours);
         if (!sessionRepository.updateProgress(sessionId, SimulationStatuses.PROGRESS_BASELINE)) {
             return;
         }
 
-        EngineSimulateResponse response = engine.simulate(buildRequest(session, baseline));
+        EngineSimulateResponse response = engine.simulate(buildRequest(session, codes, baseline));
         if (!sessionRepository.updateProgress(sessionId, SimulationStatuses.PROGRESS_ENGINE_DONE)) {
             return;
         }
 
-        List<SimulationResult> results = buildResults(session, baseline, response);
+        List<SimulationResult> results = buildResults(session, codes, baseline, response);
         if (results.isEmpty()) {
             fail(sessionId, MessageKeys.RUN_EMPTY_RESULT, null);
             return;
@@ -103,33 +105,51 @@ public class SimulationExecutionServiceImpl implements SimulationExecutionServic
         log.info("Phiên mô phỏng {} xong: {} kết quả", sessionId, results.size());
     }
 
-    private EngineSimulateRequest buildRequest(SimulationSession session, Map<String, List<BaselinePoint>> baseline) {
-        Map<String, AdministrativeBoundary> boundaries = regions.find(session.getRegionCodes());
+    /**
+     * Tỉnh gửi engine và lưu kết quả: mọi tỉnh (để xem ảnh hưởng lan ra ngoài vùng kịch bản) + các vùng của kịch bản. Chỉ
+     * các tỉnh của kịch bản bị điều chỉnh (xem buildRequest); baseline của các tỉnh còn lại giúp dựng trạng thái ban đầu.
+     */
+    private List<String> resultRegionCodes(SimulationSession session) {
+        Set<String> codes = new LinkedHashSet<>(regions.provinces().keySet());
+        codes.addAll(session.getRegionCodes());
+        return List.copyOf(codes);
+    }
+
+    private EngineSimulateRequest buildRequest(SimulationSession session, List<String> codes,
+                                               Map<String, List<BaselinePoint>> baseline) {
+        Map<String, AdministrativeBoundary> boundaries = regions.find(codes);
         List<EngineSimulateRequest.Region> regionList = new ArrayList<>();
-        for (String code : session.getRegionCodes()) {
+        for (String code : codes) {
             AdministrativeBoundary b = boundaries.get(code);
             Double lat = b == null || b.getCentroid() == null ? null : b.getCentroid().getY();
             Double lon = b == null || b.getCentroid() == null ? null : b.getCentroid().getX();
             List<EngineHourValues> hours = baseline.getOrDefault(code, List.of()).stream().map(metricsMapper::toEngine).toList();
             regionList.add(new EngineSimulateRequest.Region(code, lat, lon, b == null ? null : b.getAreaKm2(), hours));
         }
-        // areas[].regionCodes phải nằm trong regions[] (engine trả 400 nếu không); params ghi đè global theo từng khóa.
-        Set<String> inRequest = new HashSet<>(session.getRegionCodes());
-        List<EngineSimulateRequest.Area> areas = session.getAreaAdjustments() == null ? List.of()
-                : session.getAreaAdjustments().stream()
-                .map(a -> new EngineSimulateRequest.Area(a.getRegionCodes() == null ? List.of()
-                        : a.getRegionCodes().stream().filter(inRequest::contains).toList(), a.getParams()))
-                .filter(a -> !a.regionCodes().isEmpty())
-                .toList();
+        // global = mặc định (không điều chỉnh) cho mọi tỉnh; tham số chung của kịch bản chỉ áp cho các tỉnh của kịch bản
+        // (area đầu tiên), vùng tự vẽ ghi đè sau (area sau thắng). areas[].regionCodes phải nằm trong regions[].
+        Set<String> inRequest = new HashSet<>(codes);
+        List<EngineSimulateRequest.Area> areas = new ArrayList<>();
+        areas.add(new EngineSimulateRequest.Area(session.getRegionCodes().stream().filter(inRequest::contains).toList(),
+                rules.withDefaults(session.getAdjustedParams())));
+        if (session.getAreaAdjustments() != null) {
+            session.getAreaAdjustments().stream()
+                    .map(a -> new EngineSimulateRequest.Area(a.getRegionCodes() == null ? List.of()
+                            : a.getRegionCodes().stream().filter(inRequest::contains).toList(), a.getParams()))
+                    .forEach(areas::add);
+        }
+        areas.removeIf(a -> a.regionCodes().isEmpty());
         return new EngineSimulateRequest(session.getId(), session.getModelVersionId(), session.getPeriodStart(),
                 session.getForecastHours(), SimulationStatuses.STEP_HOURS, regionList,
-                new EngineSimulateRequest.Adjustments(rules.withDefaults(session.getAdjustedParams()), areas));
+                new EngineSimulateRequest.Adjustments(rules.withDefaults(Map.of()), areas),
+                ScenarioMapper.mode(session.getMode()));
     }
 
-    /** Mỗi (tỉnh của phiên, giờ trong khoảng mô phỏng) mà engine trả về một bản kết quả kèm baseline đã gửi. */
-    private List<SimulationResult> buildResults(SimulationSession session, Map<String, List<BaselinePoint>> baseline,
+    /** Mỗi (tỉnh đã gửi, giờ trong khoảng mô phỏng) mà engine trả về một bản kết quả kèm baseline đã gửi. */
+    private List<SimulationResult> buildResults(SimulationSession session, List<String> regionCodes,
+                                                Map<String, List<BaselinePoint>> baseline,
                                                 EngineSimulateResponse response) {
-        Set<String> codes = new HashSet<>(session.getRegionCodes());
+        Set<String> codes = new HashSet<>(regionCodes);
         Instant from = session.getPeriodStart();
         Instant to = session.getPeriodEnd() != null ? session.getPeriodEnd()
                 : from.plus(Duration.ofHours(session.getForecastHours()));

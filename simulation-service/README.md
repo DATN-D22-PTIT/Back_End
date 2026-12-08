@@ -153,11 +153,17 @@ Request `POST /v1/simulate` (hợp đồng 2.3):
  "regions": [{"regionCode": "01", "lat": 21.0, "lon": 105.8, "areaKm2": 3359.8,
               "baseline": [{"time": "…", "temp": 25.1, "humidity": 80, "precipitation": 0.2, "windSpeed": 2.6, "pressure": 1010.2, "cloudCover": 60}]}],
  "adjustments": {"global": {"temperature": 2.0, "humidity": -10, "precipitation": 30, "windSpeed": 0, "pressure": 0, "cloudCover": 0},
-                 "areas": [{"regionCodes": ["01", "31"], "params": {"temperature": 3.0}}]}}
+                 "areas": [{"regionCodes": ["01", "31"], "params": {"temperature": 1.0, "humidity": 0, "precipitation": 50, "windSpeed": 0, "pressure": 0, "cloudCover": 0}},
+                           {"regionCodes": ["01", "31"], "params": {"temperature": 3.0}}]},
+ "mode": "SHOCK"}
 ```
 
-`global` luôn đủ 6 khóa (khóa không chọn = `defaultValue`); `areas[].params` ghi đè `global` theo từng khóa cho các tỉnh đó và
-`areas[].regionCodes` luôn nằm trong `regions[]`. `lat` / `lon` = tâm tỉnh, `areaKm2` = diện tích tỉnh (`administrative_boundaries.areaKm2`; engine dùng làm bán kính vùng điều chỉnh). Phản hồi:
+`regions[]` = **mọi tỉnh** (34) + các vùng của kịch bản: kết quả lưu cho mọi tỉnh để xem ảnh hưởng lan ra ngoài vùng kịch bản
+(`GET /sessions/{id}/results`, `/results/{regionCode}`), đánh giá so với thực đo chỉ tính các tỉnh của kịch bản
+(`session.regionCodes`). `global` luôn đủ 6 khóa = `defaultValue` (tỉnh ngoài kịch bản không bị điều chỉnh); area đầu tiên =
+tham số chung của kịch bản cho các tỉnh của kịch bản (đủ 6 khóa), các area sau = vùng tự vẽ (ghi đè theo từng khóa, area sau
+thắng); `areas[].regionCodes` luôn nằm trong `regions[]`. `mode` = cách áp điều chỉnh của kịch bản (`SHOCK` mặc định |
+`SUSTAINED`, trường `mode` của `POST/PUT /scenarios`, chép vào phiên; xem `ai-engine/README.md` mục 3). `lat` / `lon` = tâm tỉnh, `areaKm2` = diện tích tỉnh (`administrative_boundaries.areaKm2`; engine dùng làm bán kính vùng điều chỉnh). Phản hồi:
 `{"modelVersionId", "results": [{"regionCode", "hours": [{"time", "temp", …}]}]}` (thời gian ISO-8601 có `Z` hoặc offset; trường
 lạ bị bỏ qua). Lỗi engine: 503 `model.unavailable` → phiên FAILED `simulation.engine.unavailable`; 400/422/500 → FAILED
 `simulation.run.engineError` kèm chi tiết.

@@ -59,7 +59,10 @@ public class EvaluationServiceImpl implements EvaluationService {
         if (!SimulationStatuses.SESSION_COMPLETED.equals(session.getStatus())) {
             throw AppException.conflict(MessageKeys.SESSION_NOT_COMPLETED);
         }
-        List<SimulationResult> results = resultRepository.findBySessionIdOrderByRegionCodeAscForecastHourAsc(session.getId());
+        // Chỉ đánh giá các tỉnh của kịch bản (các tỉnh khác cũng có kết quả để xem ảnh hưởng lan ra ngoài vùng).
+        Set<String> scenarioCodes = session.getRegionCodes() == null ? Set.of() : Set.copyOf(session.getRegionCodes());
+        List<SimulationResult> results = resultRepository.findBySessionIdOrderByRegionCodeAscForecastHourAsc(session.getId())
+                .stream().filter(r -> scenarioCodes.contains(r.getRegionCode())).toList();
         Instant now = Instant.now();
 
         // Mã vùng tra quan trắc: xã / phường dùng tỉnh cha.

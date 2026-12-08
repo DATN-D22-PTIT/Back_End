@@ -15,7 +15,7 @@ import java.util.Map;
 
 /**
  * Tạo / sửa kịch bản mô phỏng (POST / PUT /simulation/scenarios). adjustedParams: khóa tham số (GET /simulation/params) ->
- * giá trị; khoảng giá trị và giới hạn thời gian kiểm tra ở service.
+ * giá trị; khoảng giá trị và giới hạn thời gian kiểm tra ở service. mode: SHOCK (mặc định) | SUSTAINED.
  */
 public record ScenarioRequest(
         @NotBlank(message = "{simulation.name.required}")
@@ -29,7 +29,10 @@ public record ScenarioRequest(
         @NotNull(message = "{simulation.period.required}")
         @Valid
         Period period,
-        Map<String, Double> adjustedParams) {
+        Map<String, Double> adjustedParams,
+        @Pattern(regexp = SimulationStatuses.MODE_SHOCK + "|" + SimulationStatuses.MODE_SUSTAINED,
+                message = "{simulation.mode.invalid}")
+        String mode) {
 
     /** Vùng áp dụng: PROVINCE (regionCode), ZONE (zoneCode), CUSTOM (customAreas). */
     public record Area(

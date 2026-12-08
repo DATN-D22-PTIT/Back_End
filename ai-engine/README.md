@@ -80,7 +80,8 @@ Thiếu số liệu = `null` (không thay bằng 0).
                 "baseline": [{"time": "2026-10-20T00:00:00Z", "temp": 25.1, "humidity": 80, "precipitation": 0.2,
                               "windSpeed": 2.6, "pressure": 1010.2, "cloudCover": 60}]}],
    "adjustments": {"global": {"temperature": 2.0, "humidity": -10, "precipitation": 30, "windSpeed": 0, "pressure": 0, "cloudCover": 0},
-                   "areas": [{"regionCodes": ["01", "26"], "params": {"temperature": 3.0}}]}}
+                   "areas": [{"regionCodes": ["01", "26"], "params": {"temperature": 3.0}}]},
+   "mode": "SHOCK"}
   ```
   → `{"modelVersionId": "...", "results": [{"regionCode": "01", "hours": [{"time", "temp", "humidity", "precipitation", "windSpeed", "pressure", "cloudCover"}]}]}`
   với các mốc `start, start + stepHours, ...` (< `start + hours`).
@@ -88,6 +89,10 @@ Thiếu số liệu = `null` (không thay bằng 0).
   (≥ −100). Tham số có giá trị trong một `area` **thay thế** tham số `global` cùng tên cho các vùng của area đó
   (area sau thắng area trước); mã vùng trong `areas` phải có trong `regions`. `modelVersionId` bỏ trống = model
   `DEPLOYED` purpose `SIMULATION` mới nhất (theo `deployedAt`).
+  `mode` (mặc định `SHOCK`): `SHOCK` = áp điều chỉnh một lần vào trạng thái ban đầu rồi để model tự tiến triển;
+  `SUSTAINED` = sau mỗi bước cuộn 6 giờ, các biến bề mặt của bản kịch bản được kéo về (bản đối chứng + điều chỉnh) theo
+  trọng số phủ (1 trong lõi vùng điều chỉnh, tắt dần ra ngoài như trường điều chỉnh) → điều chỉnh được duy trì trong vùng
+  kịch bản, ngoài vùng model tự lan truyền (`EmulatorStepper.rollout(after_step=...)`).
 - Lỗi (thân `{"code", "message"}`): **503 `model.unavailable`** (không có model nạp cho purpose / id, hoặc model không
   hỗ trợ thao tác), **422 `request.invalid`** (sai kiểu / thiếu trường; kèm `detail` chuẩn FastAPI), **400
   `request.invalid`** (vượt giới hạn, `regionCode` lặp, vùng ngoài lưới model...), **500 `model.failed`** (model chạy

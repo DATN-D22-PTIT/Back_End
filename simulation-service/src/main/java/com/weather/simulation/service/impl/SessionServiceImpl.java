@@ -122,11 +122,12 @@ public class SessionServiceImpl implements SessionService {
     @Override
     public RegionSeriesResponse regionSeries(JwtUserPrincipal user, String id, String regionCode) {
         SimulationSession s = load(user, id);
-        if (s.getRegionCodes() == null || !s.getRegionCodes().contains(regionCode)) {
-            throw AppException.notFound(MessageKeys.RESULT_NOT_FOUND);
-        }
+        // Có kết quả cho mọi tỉnh đã gửi engine (không chỉ các tỉnh của kịch bản).
         List<SimulationResult> results = resultRepository.findBySessionIdAndRegionCodeOrderByForecastHourAsc(s.getId(),
                 regionCode);
+        if (results.isEmpty()) {
+            throw AppException.notFound(MessageKeys.RESULT_NOT_FOUND);
+        }
         String name = regions.names(List.of(regionCode)).get(regionCode);
         return mapper.toRegionSeries(regionCode, name, results);
     }

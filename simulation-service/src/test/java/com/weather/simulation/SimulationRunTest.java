@@ -32,7 +32,7 @@ class SimulationRunTest extends AbstractIntegrationTest {
     private static final String SCENARIOS = "/api/v1/simulation/scenarios";
     private static final String SESSIONS = "/api/v1/simulation/sessions";
 
-    /** Kịch bản CUSTOM phủ Hà Nội (01) + Hải Phòng (31), 6 giờ từ {@code start}. */
+    /** Kịch bản CUSTOM phủ Hà Nội (01) + Hải Phòng (31), 6 giờ từ {@code start}, duy trì điều chỉnh (SUSTAINED). */
     private String createScenario(Instant start, int hours) throws Exception {
         Map<String, Object> polygon = map("type", "Polygon", "coordinates", List.of(List.of(List.of(105.8, 20.6),
                 List.of(106.5, 20.6), List.of(106.5, 20.9), List.of(105.8, 20.9), List.of(105.8, 20.6))));
@@ -40,7 +40,7 @@ class SimulationRunTest extends AbstractIntegrationTest {
                 "area", map("type", "CUSTOM", "customAreas", List.of(map("name", "Vùng A", "polygon", polygon,
                         "adjustedParams", map("temperature", 3.0)))),
                 "period", map("start", start.toString(), "hours", hours),
-                "adjustedParams", map("temperature", 1.0, "precipitation", 50.0));
+                "adjustedParams", map("temperature", 1.0, "precipitation", 50.0), "mode", "SUSTAINED");
         return body(mvc.perform(post(SCENARIOS).header("Authorization", researcher())
                         .contentType(MediaType.APPLICATION_JSON).content(toJson(body)))
                 .andExpect(status().isCreated()).andReturn()).path("data").path("id").asText();
@@ -196,17 +196,25 @@ class SimulationRunTest extends AbstractIntegrationTest {
         assertThat(req.path("modelVersionId").asText()).isEqualTo(modelId);
         assertThat(req.path("hours").asInt()).isEqualTo(6);
         assertThat(req.path("stepHours").asInt()).isEqualTo(1);
+        assertThat(req.path("mode").asText()).isEqualTo("SUSTAINED");
+        assertThat(s.path("mode").asText()).isEqualTo("SUSTAINED");
         assertThat(Instant.parse(req.path("start").asText())).isEqualTo(start);
-        assertThat(req.path("regions")).hasSize(2);
+        // Mọi tỉnh được gửi (01, 31 thuộc kịch bản; 79 ngoài kịch bản, không điều chỉnh).
+        assertThat(req.path("regions")).hasSize(3);
         assertThat(req.path("regions").get(0).path("lat").asDouble()).isEqualTo(20.95);
         assertThat(req.path("regions").get(0).path("baseline")).hasSize(6);
         JsonNode global = req.path("adjustments").path("global");
         assertThat(global.size()).isEqualTo(6);
-        assertThat(global.path("temperature").asDouble()).isEqualTo(1.0);
-        assertThat(global.path("precipitation").asDouble()).isEqualTo(50.0);
-        assertThat(global.path("humidity").asDouble()).isEqualTo(0.0);
-        assertThat(req.path("adjustments").path("areas").get(0).path("regionCodes").toString()).isEqualTo("[\"01\",\"31\"]");
-        assertThat(req.path("adjustments").path("areas").get(0).path("params").path("temperature").asDouble()).isEqualTo(3.0);
+        assertThat(global.path("temperature").asDouble()).isEqualTo(0.0);
+        assertThat(global.path("precipitation").asDouble()).isEqualTo(0.0);
+        JsonNode areas = req.path("adjustments").path("areas");
+        assertThat(areas).hasSize(2);
+        assertThat(areas.get(0).path("regionCodes").toString()).isEqualTo("[\"01\",\"31\"]");
+        assertThat(areas.get(0).path("params").path("temperature").asDouble()).isEqualTo(1.0);
+        assertThat(areas.get(0).path("params").path("precipitation").asDouble()).isEqualTo(50.0);
+        assertThat(areas.get(0).path("params").path("humidity").asDouble()).isEqualTo(0.0);
+        assertThat(areas.get(1).path("regionCodes").toString()).isEqualTo("[\"01\",\"31\"]");
+        assertThat(areas.get(1).path("params").path("temperature").asDouble()).isEqualTo(3.0);
 
         // Timeline + kết quả theo giờ + chuỗi theo tỉnh (baseline ổn định đã lưu).
         JsonNode timeline = body(mvc.perform(get(SESSIONS + "/" + sessionId + "/timeline")
@@ -216,22 +224,28 @@ class SimulationRunTest extends AbstractIntegrationTest {
 
         JsonNode atStart = body(mvc.perform(get(SESSIONS + "/" + sessionId + "/results").param("time", start.toString())
                 .header("Authorization", researcher())).andReturn()).path("data");
-        assertThat(atStart).hasSize(2);
+        assertThat(atStart).hasSize(3);
         assertThat(atStart.get(0).path("regionCode").asText()).isEqualTo("01");
         assertThat(atStart.get(0).path("regionName").asText()).isEqualTo("Hà Nội");
         assertThat(atStart.get(0).path("baseline").path("temp").asDouble()).isEqualTo(101.0);
-        assertThat(atStart.get(0).path("predicted").path("temp").asDouble()).isEqualTo(102.0);
+        // Vùng tự vẽ (+3) ghi đè tham số chung (+1) cho 01, 31; 79 ngoài kịch bản giữ nguyên.
+        assertThat(atStart.get(0).path("predicted").path("temp").asDouble()).isEqualTo(104.0);
         assertThat(atStart.get(0).path("baselineSource").asText()).isEqualTo("FORECAST_ARCHIVE");
         assertThat(atStart.get(1).path("baseline").path("temp").asDouble()).isEqualTo(28.0);
-        assertThat(atStart.get(1).path("predicted").path("temp").asDouble()).isEqualTo(29.0);
+        assertThat(atStart.get(1).path("predicted").path("temp").asDouble()).isEqualTo(31.0);
+        assertThat(atStart.get(2).path("regionCode").asText()).isEqualTo("79");
+        assertThat(atStart.get(2).path("predicted").path("temp").asDouble())
+                .isEqualTo(atStart.get(2).path("baseline").path("temp").asDouble(20.0));
 
         JsonNode series = body(mvc.perform(get(SESSIONS + "/" + sessionId + "/results/01")
                 .header("Authorization", researcher())).andReturn()).path("data");
         assertThat(series.path("regionName").asText()).isEqualTo("Hà Nội");
         assertThat(series.path("hours")).hasSize(6);
         assertThat(series.path("hours").get(2).path("baseline").path("temp").asDouble()).isEqualTo(25.0);
-        assertThat(series.path("hours").get(2).path("predicted").path("temp").asDouble()).isEqualTo(26.0);
+        assertThat(series.path("hours").get(2).path("predicted").path("temp").asDouble()).isEqualTo(28.0);
         mvc.perform(get(SESSIONS + "/" + sessionId + "/results/79").header("Authorization", researcher()))
+                .andExpect(status().isOk());
+        mvc.perform(get(SESSIONS + "/" + sessionId + "/results/99").header("Authorization", researcher()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("simulation.result.notFound"));
 

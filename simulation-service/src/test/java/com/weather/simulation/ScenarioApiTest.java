@@ -57,6 +57,7 @@ class ScenarioApiTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.regionCodes[0]").value("01"))
                 .andExpect(jsonPath("$.data.period.hours").value(24))
                 .andExpect(jsonPath("$.data.adjustedParams.temperature").value(2.0))
+                .andExpect(jsonPath("$.data.mode").value("SHOCK"))
                 .andExpect(jsonPath("$.data.status").value("READY"))
                 .andExpect(jsonPath("$.data.createdBy").value(RESEARCHER_ID));
 
@@ -158,6 +159,12 @@ class ScenarioApiTest extends AbstractIntegrationTest {
                         .content(toJson(scenario(map("type", "PROVINCE", "regionCode", "99"), map()))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("simulation.region.unknown"));
+        Map<String, Object> badMode = scenario(map("type", "PROVINCE", "regionCode", "01"), map());
+        badMode.put("mode", "FOREVER");
+        mvc.perform(post(SCENARIOS).header("Authorization", researcher()).contentType(MediaType.APPLICATION_JSON)
+                        .content(toJson(badMode)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("error.validation"));
 
         Map<String, Object> tooLong = scenario(map("type", "PROVINCE", "regionCode", "01"), map());
         tooLong.put("period", map("start", Instant.now().toString(), "hours", 100));

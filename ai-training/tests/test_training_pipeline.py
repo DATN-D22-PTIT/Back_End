@@ -124,6 +124,16 @@ def test_registered_emulator_is_served(artifact, mongo_db, make_settings, make_c
             assert h["precipitation"] >= 0 and h["windSpeed"] >= 0
             assert all(np.isfinite(h[k]) for k in ("temp", "pressure"))
 
+    # SUSTAINED: điều chỉnh được duy trì -> tại tâm tỉnh hiệu ứng giữ gần đúng mức điều chỉnh tới giờ cuối.
+    sustained = client.post("/v1/simulate", json={**body, "mode": "SUSTAINED"})
+    assert sustained.status_code == 200, sustained.text
+    s_results = {r["regionCode"]: r["hours"] for r in sustained.json()["results"]}
+    assert s_results["01"][0]["temp"] == pytest.approx(results["01"][0]["temp"], abs=1e-6)
+    for i in (6, 11):
+        assert s_results["01"][i]["temp"] == pytest.approx(27.0 + 0.2 * i + 2.0, abs=0.5)
+        assert s_results["79"][i]["temp"] == pytest.approx(31.0 + 0.2 * i + 4.0, abs=0.6)
+    assert client.post("/v1/simulate", json={**body, "mode": "OTHER"}).status_code == 422
+
     # Không điều chỉnh -> trùng baseline; thiếu baseline một giờ -> null giờ đó.
     plain = {**body, "adjustments": {"global": {}}}
     plain["regions"] = [{**HANOI, "baseline": _baseline()[:-1]}]

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 from datetime import datetime, timedelta, timezone
+from enum import Enum
 from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -118,6 +119,14 @@ class SimulateRegion(_Base):
     baseline: list[HourMetrics] = Field(default_factory=list)
 
 
+class SimulationMode(str, Enum):
+    """Cách áp điều chỉnh: SHOCK = áp một lần vào trạng thái ban đầu rồi để model tự tiến triển; SUSTAINED = duy trì
+    điều chỉnh trong vùng kịch bản suốt thời gian mô phỏng."""
+
+    SHOCK = "SHOCK"
+    SUSTAINED = "SUSTAINED"
+
+
 class SimulateRequest(_Base):
     sessionId: Optional[str] = None
     modelVersionId: Optional[str] = None
@@ -126,6 +135,7 @@ class SimulateRequest(_Base):
     stepHours: int = Field(default=1, ge=1, le=24)
     regions: list[SimulateRegion] = Field(min_length=1)
     adjustments: Adjustments = Field(default_factory=Adjustments)
+    mode: SimulationMode = SimulationMode.SHOCK
 
     @field_validator("start")
     @classmethod

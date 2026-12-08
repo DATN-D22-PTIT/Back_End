@@ -137,6 +137,7 @@ public class ScenarioServiceImpl implements ScenarioService {
         scenario.setPeriod(SimulationScenario.ScenarioPeriod.builder()
                 .start(period.start()).end(period.end()).hours(period.hours()).build());
         scenario.setAdjustedParams(params);
+        scenario.setMode(request.mode() == null ? SimulationStatuses.MODE_SHOCK : request.mode());
         scenario.setUpdatedAt(now);
     }
 

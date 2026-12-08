@@ -20,7 +20,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * ai-engine giả cho test (hợp đồng 2.3), không gọi mạng ngoài:
  * <ul>
  *     <li>GET /health: 200 {status, version, loadedModels} ({@link #loadedModelIds}); {@link #down} -> 503.</li>
- *     <li>POST /v1/simulate: mỗi giờ baseline -> temp = (baseline.temp hoặc 20) + global.temperature, humidity 70,
+ *     <li>POST /v1/simulate: mỗi giờ baseline -> temp = (baseline.temp hoặc 20) + temperature hiệu lực của tỉnh
+ *     (global, ghi đè bởi các areas chứa tỉnh, area sau thắng - như ai-engine), humidity 70,
  *     precipitation 1.5, windSpeed 3, pressure 1010, cloudCover 40. Model không nạp / {@link #down} -> 503 model.unavailable.</li>
  *     <li>POST /v1/models/reload: như /health, đếm số lần gọi.</li>
  * </ul>
@@ -96,13 +97,22 @@ public final class AiEngineStub {
             send(ex, 503, "{\"code\":\"model.unavailable\",\"message\":\"no model\"}");
             return;
         }
-        double delta = req.path("adjustments").path("global").path("temperature").asDouble(0);
+        double global = req.path("adjustments").path("global").path("temperature").asDouble(0);
         ObjectNode resp = JSON.createObjectNode();
         resp.put("modelVersionId", req.path("modelVersionId").asText());
         ArrayNode results = resp.putArray("results");
         for (JsonNode region : req.path("regions")) {
             ObjectNode r = results.addObject();
-            r.put("regionCode", region.path("regionCode").asText());
+            String code = region.path("regionCode").asText();
+            r.put("regionCode", code);
+            double delta = global;
+            for (JsonNode area : req.path("adjustments").path("areas")) {
+                for (JsonNode c : area.path("regionCodes")) {
+                    if (code.equals(c.asText()) && area.path("params").has("temperature")) {
+                        delta = area.path("params").path("temperature").asDouble();
+                    }
+                }
+            }
             ArrayNode hours = r.putArray("hours");
             for (JsonNode b : region.path("baseline")) {
                 ObjectNode h = hours.addObject();

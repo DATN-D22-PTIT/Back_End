@@ -20,7 +20,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Any, Iterable, Mapping, Optional, Sequence
+from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 
 import numpy as np
 
@@ -249,9 +249,12 @@ class EmulatorStepper:
         return self.apply_residual(curr, out.float())
 
     def rollout(self, net: Any, prev_phys: np.ndarray, curr_phys: np.ndarray, t0: Any, step_hours: int,
-                n_steps: int) -> np.ndarray:
+                n_steps: int, after_step: Optional[Callable[[np.ndarray], np.ndarray]] = None) -> np.ndarray:
         """Cuộn tự hồi quy n_steps bước từ (t0 - step, t0). t0: một thời điểm chung hoặc danh sách theo từng phần tử
-        của batch (datetime / datetime64). Trả (n_steps + 1, B, C, H, W) vật lý (phần tử 0 = t0)."""
+        của batch (datetime / datetime64). Trả (n_steps + 1, B, C, H, W) vật lý (phần tử 0 = t0).
+
+        after_step: nếu có, được gọi với state vật lý (B, C, H, W) sau mỗi bước; state nó trả về được dùng làm kết quả
+        bước đó và đầu vào bước sau (vd. duy trì điều chỉnh của kịch bản suốt thời gian mô phỏng)."""
         torch = self.torch
         norm = self.normalizer
         prev = torch.as_tensor(norm.encode(prev_phys), device=self.device)
@@ -263,8 +266,12 @@ class EmulatorStepper:
             for k in range(n_steps):
                 tfeat = time_features(starts + np.timedelta64(step_hours * k * 3600, "s"))
                 nxt = self.step(net, prev, curr, tfeat)
+                phys = norm.decode(nxt.detach().cpu().numpy())
+                if after_step is not None:
+                    phys = np.asarray(after_step(phys), dtype=np.float32)
+                    nxt = torch.as_tensor(norm.encode(phys), device=self.device, dtype=nxt.dtype)
                 prev, curr = curr, nxt
-                frames.append(norm.decode(curr.detach().cpu().numpy()))
+                frames.append(phys)
         return np.stack(frames, axis=0)
 
 

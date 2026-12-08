@@ -9,7 +9,7 @@ import java.util.Map;
  * kịch bản bao phủ, period có end = start + hours.
  */
 public record ScenarioResponse(String id, String name, String description, Area area, Period period,
-                               Map<String, Double> adjustedParams, List<String> regionCodes, String status,
+                               Map<String, Double> adjustedParams, String mode, List<String> regionCodes, String status,
                                String createdBy, Instant createdAt, Instant updatedAt) {
 
     public record Area(String type, String regionCode, String zoneCode, List<CustomArea> customAreas) {

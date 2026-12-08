@@ -1,5 +1,6 @@
 package com.weather.simulation.mapper;
 
+import com.weather.simulation.constant.SimulationStatuses;
 import com.weather.simulation.dto.response.ScenarioResponse;
 import com.weather.simulation.model.SimulationScenario;
 import org.springframework.stereotype.Component;
@@ -22,8 +23,13 @@ public class ScenarioMapper {
         SimulationScenario.ScenarioPeriod p = s.getPeriod();
         ScenarioResponse.Period period = p == null ? null : new ScenarioResponse.Period(p.getStart(), p.getEnd(), p.getHours());
         return new ScenarioResponse(s.getId(), s.getName(), s.getDescription(), area, period,
-                s.getAdjustedParams() == null ? Map.of() : s.getAdjustedParams(),
+                s.getAdjustedParams() == null ? Map.of() : s.getAdjustedParams(), mode(s.getMode()),
                 s.getRegionCodes() == null ? List.of() : s.getRegionCodes(),
                 s.getStatus(), s.getCreatedBy(), s.getCreatedAt(), s.getUpdatedAt());
+    }
+
+    /** Kịch bản / phiên tạo trước khi có trường mode = SHOCK. */
+    public static String mode(String mode) {
+        return mode == null ? SimulationStatuses.MODE_SHOCK : mode;
     }
 }

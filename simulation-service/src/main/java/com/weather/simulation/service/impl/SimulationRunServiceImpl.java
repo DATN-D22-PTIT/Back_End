@@ -10,6 +10,7 @@ import com.weather.simulation.dto.request.RunRequest;
 import com.weather.simulation.dto.response.AvailabilityResponse;
 import com.weather.simulation.dto.response.SessionResponse;
 import com.weather.simulation.mapper.ModelVersionMapper;
+import com.weather.simulation.mapper.ScenarioMapper;
 import com.weather.simulation.mapper.SessionMapper;
 import com.weather.simulation.model.AiModelVersion;
 import com.weather.simulation.model.SimulationScenario;
@@ -95,6 +96,7 @@ public class SimulationRunServiceImpl implements SimulationRunService {
                 .periodStart(period.getStart())
                 .periodEnd(period.getEnd())
                 .adjustedParams(scenario.getAdjustedParams())
+                .mode(ScenarioMapper.mode(scenario.getMode()))
                 .areaAdjustments(areaAdjustments(scenario))
                 .createdAt(Instant.now())
                 .build();

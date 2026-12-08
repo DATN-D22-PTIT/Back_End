@@ -21,6 +21,13 @@ public final class SimulationStatuses {
     public static final String AREA_CUSTOM = "CUSTOM";
     public static final Set<String> AREA_TYPES = Set.of(AREA_PROVINCE, AREA_ZONE, AREA_CUSTOM);
 
+    /**
+     * Cách áp điều chỉnh (gửi ai-engine): SHOCK = áp một lần vào trạng thái ban đầu rồi để model tự tiến triển; SUSTAINED =
+     * duy trì điều chỉnh trong vùng kịch bản suốt thời gian mô phỏng.
+     */
+    public static final String MODE_SHOCK = "SHOCK";
+    public static final String MODE_SUSTAINED = "SUSTAINED";
+
     /** Nguồn của một giờ baseline. */
     public static final String SOURCE_FORECAST = "FORECAST";
     public static final String SOURCE_FORECAST_ARCHIVE = "FORECAST_ARCHIVE";

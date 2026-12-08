@@ -44,6 +44,7 @@ from app.schemas import (
     PredictionResponse,
     RegionResult,
     SimulateRequest,
+    SimulationMode,
     output_times,
 )
 from models_impl.emulator_core import (
@@ -196,9 +197,22 @@ class UNetEmulator(WeatherModel):
         pert_curr = self._perturb(curr, perturbation)
         pert_prev = self._perturb(prev, perturbation)
 
+        after_step = None
+        if req.mode == SimulationMode.SUSTAINED:
+            # Duy trì điều chỉnh suốt thời gian mô phỏng: sau mỗi bước, kéo các biến bề mặt của thành viên kịch bản về
+            # (thành viên đối chứng + điều chỉnh) theo trọng số phủ w (1 trong lõi vùng kịch bản, tắt dần ra ngoài
+            # giống trường điều chỉnh); ngoài vùng model tự lan truyền.
+            mask = (values != 0).astype(np.float64)
+            weight = spread_point_values(self.grid_lat, self.grid_lon, lat, lon, mask,
+                                         self._perturbation_radii([r.areaKm2 for r in regions]),
+                                         [self.perturbation_length_by_param.get(k, self.perturbation_length_km)
+                                          for k in keys],
+                                         self.perturbation_blend_km).max(axis=0)
+            after_step = self._sustain(perturbation, np.clip(weight, 0.0, 1.0))
+
         n_steps = int(math.ceil(leads.max() / self.step_hours)) if leads.size else 0
         traj = self.stepper.rollout(self.net, np.stack([prev, pert_prev]), np.stack([curr, pert_curr]), t0,
-                                    self.step_hours, n_steps)
+                                    self.step_hours, n_steps, after_step)
         sampled = sampler.sample(traj)  # (n + 1, 2, C, N)
         control = self._metrics(sampled[:, 0])
         perturbed = self._metrics(sampled[:, 1])
@@ -258,6 +272,19 @@ class UNetEmulator(WeatherModel):
         if not self.perturbation_radius_from_area:
             return [self.perturbation_radius_km] * len(areas)
         return [math.sqrt(a / math.pi) if a else self.perturbation_radius_km for a in areas]
+
+    def _sustain(self, perturbation: dict[str, np.ndarray], weight: np.ndarray):
+        """Hàm gọi sau mỗi bước cuộn (state (2, C, H, W): [đối chứng, kịch bản]) cho chế độ SUSTAINED."""
+        idx = [self.normalizer.index[v] for v in SURFACE_VARIABLES]
+
+        def after_step(state: np.ndarray) -> np.ndarray:
+            target = self._perturb(state[0], perturbation)
+            out = state.copy()
+            out[1, idx] = state[1, idx] + weight * (target[idx] - state[1, idx])
+            out[1] = self.normalizer.clamp_physical(out[1])
+            return out
+
+        return after_step
 
     def _perturb(self, state: np.ndarray, perturbation: dict[str, np.ndarray]) -> np.ndarray:
         norm = self.normalizer
