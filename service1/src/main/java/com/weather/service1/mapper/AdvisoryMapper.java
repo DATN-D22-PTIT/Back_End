@@ -30,7 +30,7 @@ public class AdvisoryMapper {
 
     public RegionAdvisoryResponse.Commute toCommute(CommuteOutlook c, String message) {
         return new RegionAdvisoryResponse.Commute(c.day(), c.date().toString(), c.start(), c.end(),
-                c.maxPrecipitationProbability(), c.precipitationSum(), c.verdict(), message);
+                c.maxPrecipitationProbability(), c.precipitationSum(), message);
     }
 
     /** {@code issuedAt} = lượt phát hành đã dùng của tỉnh (có thể null). */

@@ -192,31 +192,29 @@ tỉnh `GET /api/v1/forecast/hourly?locationId=<mã tỉnh>&hours=<horizon-hours
 (`client/ForecastServiceClient`, RestClient `@LoadBalanced`, `app.advisory.forecast-service.*`: `base-url` (`http://service2`),
 `connect-timeout` (2s), `timeout` (15s), `retries` (1), `retry-backoff` (2s), `request-delay` (300ms), `series-ttl` (6h)), đổi gió
 m/s -> km/h, xác suất 0–1 -> %, tính điểm sương bằng công thức Magnus, ghép các giờ đã qua của hôm nay từ lượt trước, giữ chuỗi
-từng tỉnh ở Hazelcast `advisories` (`series:<mã>`); tỉnh lỗi / service2 lỗi thì giữ chuỗi trước. `component/AdvisoryRules` đánh giá lượt mới nhất của từng tỉnh (ngưỡng theo
-QĐ 18/2021/QĐ-TTg và thang Beaufort; `type` / `level` / `verdict` là mã cố định, `title` / `message` dịch theo `Accept-Language`):
+từng tỉnh ở Hazelcast `advisories` (`series:<mã>`); tỉnh lỗi / service2 lỗi thì giữ chuỗi trước. `component/AdvisoryRules` đánh giá lượt mới nhất của từng tỉnh (mọi ngưỡng /
+tên gọi trích nguồn ở `docs/tieu-chuan-khi-tuong.md`, không có nguồn thì không cảnh báo nên **không có** nồm ẩm, dông sét, sương
+muối; `type` / `level` là mã cố định, `title` / `message` dịch theo `Accept-Language`):
 
 | Loại (`type`) | Mức | Điều kiện mặc định |
 |---|---|---|
-| `HEAT` / `HEAT_SEVERE` / `HEAT_EXTREME` | WARNING / WARNING / DANGER | Nhiệt độ cao nhất ngày ≥ 35 / 37 / 39 °C (các ngày liên tiếp gộp một đợt) |
-| `COLD` / `COLD_SEVERE` | WARNING / DANGER | Nhiệt độ trung bình ngày (ngày đủ 24 giờ) ≤ 15 °C (rét đậm) / ≤ 13 °C (rét hại) |
-| `HEAVY_RAIN` | WARNING / DANGER | Tổng lượng mưa trong 24 giờ trượt ≥ 50 / ≥ 100 mm |
-| `STRONG_WIND` | WARNING / DANGER | Gió ≥ 39 km/h (cấp 6) hoặc giật ≥ 50 km/h trong ≥ 1 giờ / gió ≥ 62 km/h (cấp 8) |
-| `HUMID` (nồm ẩm) | INFO | Độ ẩm ≥ 90 % và nhiệt độ − điểm sương ≤ 1,5 °C trong ≥ 3 giờ liên tiếp |
-| `FOG` (sương mù) | INFO | Tầm nhìn < 1000 m trong ≥ 1 giờ |
-| `THUNDERSTORM` (dông sét) | WARNING / DANGER | `thunderRisk` theo giờ của service2 ≥ `HIGH` / có giờ `VERY_HIGH`; `peakValue` = CAPE lớn nhất (J/kg) |
-| `FROST` (sương muối / băng giá) | WARNING | Nhiệt độ giờ ban đêm (theo `isDay` của service2, thiếu thì ngoài 06–18 giờ) ≤ 2 °C, hoặc có tuyết; `peakValue` = nhiệt độ thấp nhất |
-| `ROUGH_SEA` (biển động, tỉnh ven biển) | WARNING / DANGER | Sóng tại điểm ngoài khơi (COAST) của tỉnh ≥ 2,5 m / ≥ 4 m trong 48 giờ tới; `peakValue` = sóng lớn nhất (m) |
+| `HEAT` (nắng nóng) | WARNING | Nhiệt độ cao nhất ngày vượt quá 35 °C (QĐ 18/2021/QĐ-TTg Điều 5 khoản 21; các ngày liên tiếp gộp một đợt) |
+| `COLD_SEVERE` (rét hại) | WARNING | Nhiệt độ trung bình ngày (ngày đủ 24 giờ) dưới 13 °C (khoản 18) |
+| `HEAVY_RAIN` (mưa to / mưa rất to) | WARNING / DANGER | Tổng lượng mưa trong 24 giờ trượt trên 50 / trên 100 mm (khoản 17) |
+| `STRONG_WIND` | WARNING / DANGER | Tốc độ gió (không tính gió giật) từ cấp 6 / cấp 8 Beaufort (bảng Met Office: km/h ÷ 1,852, làm tròn hải lý/giờ, cấp 6 từ 22, cấp 8 từ 34) trong ≥ 1 giờ; `peakValue` = tốc độ gió lớn nhất. Không phải cảnh báo chính thức trên đất liền |
+| `FOG` (sương mù) | INFO | Tầm nhìn < 1000 m trong ≥ 1 giờ (WMO International Cloud Atlas) |
+| `ROUGH_SEA` (biển động, tỉnh ven biển) | WARNING / DANGER | Sóng tại điểm ngoài khơi (COAST) của tỉnh trên 2,5 m ("rough") / trên 4 m ("very rough", bảng WMO mã 3700) trong 48 giờ tới; `peakValue` = sóng lớn nhất (m) |
 | `STORM` (bão / áp thấp nhiệt đới) | WARNING / DANGER | Bão GDACS còn hoạt động có vị trí hiện tại / dự báo trong 72 giờ cách đất liền, Hoàng Sa, Trường Sa ≤ 500 km hoặc đi vào Biển Đông; DANGER khi dự báo trong 48 giờ cách ≤ 200 km. Áp cho tỉnh ven biển (và tỉnh quản lý Hoàng Sa / Trường Sa) cách đường đi ≤ 300 km; `peakValue` = gió lớn nhất (km/h) |
 | `FLOOD` (lũ sông) | WARNING / DANGER | Lưu lượng của trạm sông trong tỉnh đạt `HIGH` (≥ P90) / `VERY_HIGH` (≥ P98) trong 7 ngày tới; mức **tương đối** theo khí hậu 3 năm của trạm, không phải báo động BĐ1-BĐ3; `peakValue` = lưu lượng (m³/s) |
 
 Mưa giờ đi làm: với mỗi khung giờ (mặc định `07:00-09:00`, `17:00-19:00`; người dùng lưu riêng; tham số `commute` ghi đè) của hôm
-nay (khung đã kết thúc bị bỏ) và ngày mai: xác suất mưa lớn nhất, tổng lượng mưa và `verdict` = `DRY` (xác suất < 30 % và mưa
-< 0,2 mm), `MAYBE` (xác suất < 60 %) hoặc `RAIN`.
+nay (khung đã kết thúc bị bỏ) và ngày mai: xác suất mưa lớn nhất và tổng lượng mưa (không kết luận "khô ráo / có thể mưa": không
+có tiêu chuẩn).
 
 | Endpoint | Ghi chú |
 |---|---|
 | `GET /api/v1/map/advisories` | `{ issuedAt, horizonHours, items: [{ regionCode, regionName, type, level, from, to, peakValue, unit, title }] }`: cảnh báo đang hiệu lực của 34 tỉnh, sắp theo `level` giảm dần rồi `from`; cache Hazelcast `advisories` (`app.advisory.cache-ttl`), job nạp xong làm mới ngay |
-| `GET /api/v1/map/advisories/{regionCode}?commute=07:00-09:00,17:00-19:00` | `{ regionCode, regionName, issuedAt, items, commute: [{ day (TODAY / TOMORROW), date, start, end, maxPrecipitationProbability, precipitationSum, verdict, message }] }`; tỉnh lạ → 404 `boundary.province.notFound`, `commute` sai → 400 `advisory.commute.invalid`; không có `commute` thì dùng khung đã lưu của người dùng đang đăng nhập (JWT, nếu có), không có nữa thì khung mặc định |
+| `GET /api/v1/map/advisories/{regionCode}?commute=07:00-09:00,17:00-19:00` | `{ regionCode, regionName, issuedAt, items, commute: [{ day (TODAY / TOMORROW), date, start, end, maxPrecipitationProbability, precipitationSum, message }] }`; tỉnh lạ → 404 `boundary.province.notFound`, `commute` sai → 400 `advisory.commute.invalid`; không có `commute` thì dùng khung đã lưu của người dùng đang đăng nhập (JWT, nếu có), không có nữa thì khung mặc định |
 | `GET /api/v1/geo/favorites` | Cần đăng nhập (access token), thiếu → 401 `error.unauthorized`. `{ regions: [{ regionCode, regionName, weather: { temp, weatherCode, isDay, precipitationProbability }, advisories: [{ type, level, title }] }], commuteWindows: [{ start, end }] }` |
 | `PUT /api/v1/geo/favorites` | Body `{ regionCodes: [...] }` (thay toàn bộ, bỏ mã trùng): mã tỉnh lạ → 400 `geo.favorites.region.invalid`, quá `app.geo.max-favorites` → 400 `geo.favorites.tooMany`; trả như GET |
 | `PUT /api/v1/geo/favorites/commute` | Body `{ windows: [{ start: "07:00", end: "09:00" }] }` (1 tới `app.advisory.commute.max-windows` khung, start < end, sai → 400 `advisory.commute.invalid`); trả như GET |
@@ -224,15 +222,14 @@ nay (khung đã kết thúc bị bỏ) và ngày mai: xác suất mưa lớn nh�
 Dữ liệu người dùng nằm ở `user_preferences` (`_id` = userId dạng chuỗi): service1 chỉ `$set` `watchedRegionCodes`,
 `commuteWindows`, `updatedAt`. Tham số (`AppProperties.AdvisoryProps`, mặc định trong ngoặc): `app.advisory.forecast-cron`
 (`0 10 * * * *`), `forecast-slot` (60m), `horizon-hours` (48), `forecast-service.*` (xem trên), `cache-ttl` (5m),
-`heat.warning` / `severe` / `extreme` (35 / 37 / 39), `cold.warning` / `severe` / `min-hours` (15 / 13 / 24),
+`heat.threshold` (35), `cold.threshold` / `min-hours` (13 / 24),
 `heavy-rain.warning` / `danger` / `window-hours` / `wet-hour-min` (50 / 100 / 24 / 0.1),
-`strong-wind.speed` / `gust` / `danger-speed` / `min-hours` (39 / 50 / 62 / 1), `humid.humidity` / `dew-point-spread` /
-`min-hours` (90 / 1.5 / 3), `fog.visibility` / `min-hours` (1000 / 1), `commute.windows` (`07:00-09:00`, `17:00-19:00`),
-`commute.max-windows` (3), `commute.dry-probability` / `dry-precipitation` / `rain-probability` (30 / 0.2 / 60),
-`thunderstorm.warning-risk` / `danger-risk` / `min-hours` (HIGH / VERY_HIGH / 1), `frost.temp` / `snowfall` / `min-hours` /
-`day-start-hour` / `day-end-hour` (2 / 0 / 1 / 6 / 18), `rough-sea.min-hours` (1; ngưỡng sóng `app.marine.warning-height` /
+`strong-wind.warning-force` / `danger-force` / `min-hours` (6 / 8 / 1), `fog.visibility` / `min-hours` (1000 / 1),
+`commute.windows` (`07:00-09:00`, `17:00-19:00`), `commute.max-windows` (3), `commute.notify-probability` (60: ngưỡng gửi
+thông báo `RAIN_ALERT` do nhóm chọn, không phải phân loại khí tượng), `rough-sea.min-hours` (1; ngưỡng sóng `app.marine.warning-height` /
 `danger-height`); ngưỡng bão / lũ ở `app.storm.*` / `app.flood.*`. service1 đọc thêm từ service2 các trường `dewPoint` (chỉ khi
-thiếu mới tính Magnus), `windGusts`, `cape`, `snowfallCm`, `thunderRisk`, `isDay`. Job biển / bão / lũ ghi xong thì đánh giá lại
+thiếu mới tính Magnus), `windGusts`, `cape`, `snowfallCm`, `thunderRisk`, `isDay` (luật cảnh báo hiện không dùng `cape`,
+`snowfallCm`, `thunderRisk`). Job biển / bão / lũ ghi xong thì đánh giá lại
 cảnh báo ngay;
 `app.geo.max-favorites` (10).
 
@@ -249,7 +246,7 @@ trong `retry-after-failure`, không còn bản nào → 503 `airQuality.unavaila
 
 | Endpoint | Ghi chú |
 |---|---|
-| `GET /api/v1/map/air-quality/{regionCode}?hours=24` | Public. `{ regionCode, regionName, generatedAt, source: "Open-Meteo (CAMS)", stale, current: { time, aqi, level, levelLabel, dominantPollutant, pm25, pm10, o3, no2, so2, co, dust, uvIndex }, hourly: [{ time, aqi, level, pm25, pm10, o3, uvIndex }] }`. `hours`: số giờ từ giờ hiện tại (mặc định `default-hours`, lớn hơn `max-hours` → `max-hours`, nhỏ hơn 1 → 1, không phải số → 400 `error.param.invalid`). `aqi` theo thang US AQI (EPA); `level` là mã cố định `GOOD` (≤ 50, Tốt) / `MODERATE` (≤ 100, Trung bình) / `UNHEALTHY_SENSITIVE` (≤ 150, Kém) / `UNHEALTHY` (≤ 200, Xấu) / `VERY_UNHEALTHY` (≤ 300, Rất xấu) / `HAZARDOUS` (Nguy hại), `levelLabel` dịch theo `Accept-Language`; `dominantPollutant` = chất có chỉ số US AQI thành phần lớn nhất (`pm2_5`, `pm10`, `ozone`, `nitrogen_dioxide`, `sulphur_dioxide`, `carbon_monoxide`); nồng độ µg/m³ (kể cả CO, như Open-Meteo trả); `generatedAt` = lúc lấy dữ liệu từ nguồn. Tỉnh lạ → 404 `boundary.province.notFound`; nguồn lỗi và không có bản cũ → 503 `airQuality.unavailable` |
+| `GET /api/v1/map/air-quality/{regionCode}?hours=24` | Public. `{ regionCode, regionName, generatedAt, source: "Open-Meteo (CAMS)", stale, current: { time, aqi, level, levelLabel, dominantPollutant, pm25, pm10, o3, no2, so2, co, dust, uvIndex }, hourly: [{ time, aqi, level, pm25, pm10, o3, uvIndex }] }`. `hours`: số giờ từ giờ hiện tại (mặc định `default-hours`, lớn hơn `max-hours` → `max-hours`, nhỏ hơn 1 → 1, không phải số → 400 `error.param.invalid`). `aqi` theo thang US AQI do mô hình CAMS tính (không phải VN_AQI); `level` là mã cố định theo bảng "AQI Basics" của US EPA / AirNow: `GOOD` (≤ 50, Good) / `MODERATE` (≤ 100, Moderate) / `UNHEALTHY_SENSITIVE` (≤ 150, Unhealthy for Sensitive Groups) / `UNHEALTHY` (≤ 200, Unhealthy) / `VERY_UNHEALTHY` (≤ 300, Very Unhealthy) / `HAZARDOUS` (≥ 301, Hazardous), `levelLabel` dịch theo `Accept-Language`; `dominantPollutant` = chất có chỉ số US AQI thành phần lớn nhất (`pm2_5`, `pm10`, `ozone`, `nitrogen_dioxide`, `sulphur_dioxide`, `carbon_monoxide`); nồng độ µg/m³ (kể cả CO, như Open-Meteo trả); `generatedAt` = lúc lấy dữ liệu từ nguồn. Tỉnh lạ → 404 `boundary.province.notFound`; nguồn lỗi và không có bản cũ → 503 `airQuality.unavailable` |
 
 Tham số (`AppProperties.AirQualityProps`, mặc định trong ngoặc): `app.air-quality.url`
 (`https://air-quality-api.open-meteo.com/v1/air-quality`), `connect-timeout` (3s), `timeout` (8s, không thử lại vì gọi trong
@@ -286,10 +283,10 @@ Nam (Đà Nẵng, Khánh Hòa); tên vùng biển dùng "Biển Đông" / "East 
 
 | Endpoint | Ghi chú |
 |---|---|
-| `GET /api/v1/map/marine` | `{ generatedAt, source: "Open-Meteo Marine", points: [{ id, name, provinceCode, kind, lat, lon, time, waveHeight, waveDirection, wavePeriod, windWaveHeight, swellWaveHeight, swellWaveDirection, swellWavePeriod, seaSurfaceTemperature, currentVelocity, currentDirection, seaLevel, seaState, warning }] }` giờ hiện tại của 29 điểm: `kind` `COAST` (ngoài khơi 21 tỉnh ven biển, `name` = tên tỉnh) / `SEA` (Vịnh Bắc Bộ, Bắc / Giữa / Nam Biển Đông, Hoàng Sa, Trường Sa, Côn Đảo, Vịnh Thái Lan; `name` dịch theo `marine.point.<nameKey>`). Đơn vị: sóng m, chu kỳ s, hướng độ, nước °C, dòng chảy m/s, mực nước m. `seaState` (WMO / Douglas): `CALM` < 0,1, `SMOOTH` < 0,5, `SLIGHT` < 1,25, `MODERATE` < 2,5, `ROUGH` < 4, `VERY_ROUGH` < 6, `HIGH` < 9, `VERY_HIGH` < 14, `PHENOMENAL`; `warning` null / `WARNING` (≥ 2,5 m) / `DANGER` (≥ 4 m) |
+| `GET /api/v1/map/marine` | `{ generatedAt, source: "Open-Meteo Marine", points: [{ id, name, provinceCode, kind, lat, lon, time, waveHeight, waveDirection, wavePeriod, windWaveHeight, swellWaveHeight, swellWaveDirection, swellWavePeriod, seaSurfaceTemperature, currentVelocity, currentDirection, seaLevel, seaState, warning }] }` giờ hiện tại của 29 điểm: `kind` `COAST` (ngoài khơi 21 tỉnh ven biển, `name` = tên tỉnh) / `SEA` (Vịnh Bắc Bộ, Bắc / Giữa / Nam Biển Đông, Hoàng Sa, Trường Sa, Côn Đảo, Vịnh Thái Lan; `name` dịch theo `marine.point.<nameKey>`). Đơn vị: sóng m, chu kỳ s, hướng độ, nước °C, dòng chảy m/s, mực nước m. `seaState` (bảng WMO mã 3700, giá trị đúng cận thuộc mã thấp hơn): `CALM` ≤ 0,1, `SMOOTH` ≤ 0,5, `SLIGHT` ≤ 1,25, `MODERATE` ≤ 2,5, `ROUGH` ≤ 4, `VERY_ROUGH` ≤ 6, `HIGH` ≤ 9, `VERY_HIGH` ≤ 14, `PHENOMENAL`; `warning` null / `WARNING` (> 2,5 m) / `DANGER` (> 4 m) |
 | `GET /api/v1/map/marine/{id}?hours=72` | `{ point: { id, name, provinceCode, kind, lat, lon }, generatedAt, source, hourly: [{ time, waveHeight, ..., seaState, warning }], daily: [{ date, waveHeightMax, waveDirectionDominant, wavePeriodMax }] }`; `hours` mặc định 72, tối đa 168; điểm lạ → 404 `marine.point.notFound` |
 | `GET /api/v1/map/marine/nearest?province=<mã>&hours=` | Như `/{id}` của điểm `COAST` của tỉnh; tỉnh không giáp biển → `data` null; tỉnh lạ → 404 `boundary.province.notFound` |
-| `GET /api/v1/map/storms?days=7` | `{ generatedAt, source: "GDACS (EC-JRC/UN)", storms: [{ id, name, alertLevel, active, category, maxWindKmh, affectsVietnam, nearestDistanceKm, startedAt, updatedAt, position: { time, lat, lon, windKmh, category }, track: [{ time, lat, lon, windKmh, category, forecast }], cone }] }`: bão có đường đi qua 95–140°E, 0–30°N còn hoạt động hoặc tan trong `days` ngày (mặc định 7, tối đa 30), mới nhất trước. `category` (thang Việt Nam theo gió duy trì lớn nhất đã đạt): `LOW` < 39 km/h, `TROPICAL_DEPRESSION` 39–61 (cấp 6–7), `STORM` 62–88 (cấp 8–9), `SEVERE_STORM` 89–117 (cấp 10–11), `VERY_SEVERE_STORM` 118–149 (cấp 12–13), `SUPER_TYPHOON` ≥ 150 (cấp 14+). `affectsVietnam`: còn hoạt động và vị trí hiện tại / dự báo cách đất liền, Hoàng Sa, Trường Sa ≤ `app.storm.affect-km` (500) hoặc đi vào Biển Đông; `nearestDistanceKm` theo vị trí hiện tại + dự báo (bão đã tan: cả đường đi); `cone` = nón dự báo (GeoJSON geometry) hoặc null |
+| `GET /api/v1/map/storms?days=7` | `{ generatedAt, source: "GDACS (EC-JRC/UN)", storms: [{ id, name, alertLevel, active, category, maxWindKmh, affectsVietnam, nearestDistanceKm, startedAt, updatedAt, position: { time, lat, lon, windKmh, category }, track: [{ time, lat, lon, windKmh, category, forecast }], cone }] }`: bão có đường đi qua 95–140°E, 0–30°N còn hoạt động hoặc tan trong `days` ngày (mặc định 7, tối đa 30), mới nhất trước. `category` theo cấp Beaufort (bảng Met Office) của gió duy trì (bão: lớn nhất đã đạt; điểm đường đi: gió của điểm), tính khi trả, không lưu DB: `LOW` dưới cấp 6, `TROPICAL_DEPRESSION` cấp 6–7 (áp thấp nhiệt đới), `STORM` từ cấp 8 (bão) theo QĐ 18/2021/QĐ-TTg; không chia bão mạnh / siêu bão (chưa kiểm chứng bảng cấp của văn bản). `affectsVietnam`: còn hoạt động và vị trí hiện tại / dự báo cách đất liền, Hoàng Sa, Trường Sa ≤ `app.storm.affect-km` (500) hoặc đi vào Biển Đông; `nearestDistanceKm` theo vị trí hiện tại + dự báo (bão đã tan: cả đường đi); `cone` = nón dự báo (GeoJSON geometry) hoặc null |
 | `GET /api/v1/map/storms/{id}` | Một phần tử như trên (`id` = eventid GDACS); id lạ → 404 `storm.notFound` |
 | `GET /api/v1/map/floods` | `{ generatedAt, source: "Open-Meteo (GloFAS)", stations: [{ id, name, river, provinceCode, lat, lon, today: { date, discharge }, level, peak: { date, discharge, level }, thresholds: { p50, p90, p98 } }] }` (m³/s): 23 trạm sông chính; `level` `NORMAL` (< P90) / `HIGH` (≥ P90) / `VERY_HIGH` (≥ P98), null khi chưa có ngưỡng; `peak` = ngày lưu lượng lớn nhất trong 7 ngày tới. Mức là **tương đối** theo khí hậu 3 năm của trạm, không phải báo động BĐ1-BĐ3 |
 | `GET /api/v1/map/floods/{id}?days=30` | `{ station: { id, name, river, provinceCode, lat, lon, level, thresholds }, generatedAt, source, daily: [{ date, discharge, dischargeMax, dischargeMin, forecast }] }`: 7 ngày qua + `days` ngày tới (mặc định / tối đa 30); `dischargeMax` / `dischargeMin` của dự báo tổ hợp; trạm lạ → 404 `flood.station.notFound` |
@@ -349,12 +346,12 @@ constant `UserHeaders`.
 - Người nhận: userId có `user_preferences` hoặc `user_location_contexts`. Vị trí mặc định = `defaultRegionCode` → vị trí gần nhất
   (`POST /api/v1/geo/my-location`) → tỉnh yêu thích đầu tiên → không có (bỏ qua người dùng). Vùng quan tâm: `FAVORITES` = các tỉnh
   yêu thích + vị trí mặc định, `DEFAULT` = chỉ vị trí mặc định.
-- Cảnh báo đang / sắp hiệu lực (bắt đầu trong `advisory-lead`, `level` ≥ `minLevel`) ở vùng quan tâm: `TEMPERATURE_ALERT` (`HEAT*`,
-  `COLD*`), `SEVERE_WEATHER` (dông, mưa lớn, gió mạnh, bão, lũ, biển động, băng giá, sương mù — INFO nên chỉ khi `minLevel` =
-  `INFO`); nồm ẩm không báo. Một sự kiện mỗi loại cảnh báo / tỉnh / ngày bắt đầu / mức: mức tăng (WARNING → DANGER) được báo, đã có
+- Cảnh báo đang / sắp hiệu lực (bắt đầu trong `advisory-lead`, `level` ≥ `minLevel`) ở vùng quan tâm: `TEMPERATURE_ALERT` (`HEAT`,
+  `COLD_SEVERE`), `SEVERE_WEATHER` (mưa to, gió mạnh, bão, lũ, biển động, sương mù — INFO nên chỉ khi `minLevel` =
+  `INFO`). Một sự kiện mỗi loại cảnh báo / tỉnh / ngày bắt đầu / mức: mức tăng (WARNING → DANGER) được báo, đã có
   mức cao hơn thì không báo mức thấp hơn.
-- `RAIN_ALERT` (INFO): khung giờ đi làm của người dùng (hoặc mặc định) tại vị trí mặc định, bắt đầu trong `rain-lead`, kết luận `RAIN`
-  → một thông báo mỗi khung mỗi ngày. `DAILY_SUMMARY` (INFO): nhiệt độ thấp / cao, khả năng mưa, lượng mưa, cảnh báo nổi bật hôm nay
+- `RAIN_ALERT` (INFO): khung giờ đi làm của người dùng (hoặc mặc định) tại vị trí mặc định, bắt đầu trong `rain-lead`, xác suất mưa lớn
+  nhất ≥ `app.advisory.commute.notify-probability` (60 %) → một thông báo mỗi khung mỗi ngày. `DAILY_SUMMARY` (INFO): nhiệt độ thấp / cao, khả năng mưa, lượng mưa, cảnh báo nổi bật hôm nay
   của vị trí mặc định (chuỗi dự báo service2), một sự kiện mỗi tỉnh mỗi ngày.
 - Tắt tổng / tắt loại → không tạo; giờ yên lặng (giờ Việt Nam, `start` > `end` là qua nửa đêm) → không tạo mức < DANGER (lượt sau
   ngoài giờ yên lặng sẽ tạo nếu còn hiệu lực; bản tin sáng rơi vào giờ yên lặng thì bỏ ngày đó).

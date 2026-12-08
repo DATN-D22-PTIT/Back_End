@@ -7,7 +7,6 @@ import com.weather.service1.mapper.NotificationMapper;
 import com.weather.service1.model.Advisory;
 import com.weather.service1.model.AdvisoryLevel;
 import com.weather.service1.model.CommuteOutlook;
-import com.weather.service1.model.CommuteVerdict;
 import com.weather.service1.model.CommuteWindow;
 import com.weather.service1.model.DailyOutlook;
 import com.weather.service1.model.NotificationAudience;
@@ -201,7 +200,10 @@ public class NotificationDispatchServiceImpl implements NotificationDispatchServ
         }
     }
 
-    /** Khung giờ đi làm (của người dùng, tại vị trí mặc định) bắt đầu trong rain-lead, chưa kết thúc, kết luận RAIN. */
+    /**
+     * Khung giờ đi làm (của người dùng, tại vị trí mặc định) bắt đầu trong rain-lead, chưa kết thúc, xác suất mưa lớn nhất từ
+     * app.advisory.commute.notify-probability (ngưỡng gửi thông báo do nhóm chọn).
+     */
     private void planRainAlerts(List<Recipient> recipients, Instant now, Plan plan) {
         Instant leadEnd = now.plus(props.getNotification().getRainLead());
         LocalTime local = localTime(now);
@@ -214,7 +216,8 @@ public class NotificationDispatchServiceImpl implements NotificationDispatchServ
             List<CommuteOutlook> list = outlooks.computeIfAbsent(r.home() + "|" + r.windows(),
                     k -> advisoryService.commuteOutlook(r.home(), r.windows()));
             for (CommuteOutlook o : list) {
-                if (o.verdict() != CommuteVerdict.RAIN) {
+                if (o.maxPrecipitationProbability() == null
+                        || o.maxPrecipitationProbability() < props.getAdvisory().getCommute().getNotifyProbability()) {
                     continue;
                 }
                 Instant start = o.date().atTime(CommuteWindowUtils.time(o.start())).atZone(zone).toInstant();

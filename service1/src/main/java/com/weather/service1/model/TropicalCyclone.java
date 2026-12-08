@@ -43,9 +43,6 @@ public class TropicalCyclone {
     /** GDACS còn theo dõi (iscurrent). */
     private boolean active;
 
-    /** Cấp theo {@link #maxWindKmh}. */
-    private StormCategory category;
-
     /** Gió duy trì lớn nhất đã đạt (các điểm quá khứ + hiện tại, không tính dự báo). */
     private Double maxWindKmh;
 
@@ -75,7 +72,7 @@ public class TropicalCyclone {
      * app.storm.east-sea) và regionCodes (tỉnh ven biển cách điểm không quá app.storm.region-km) tính lúc job chạy, dùng cho
      * cảnh báo STORM; không trả qua API.
      */
-    public record TrackPoint(Instant time, double lat, double lon, Double windKmh, StormCategory category, boolean forecast,
+    public record TrackPoint(Instant time, double lat, double lon, Double windKmh, boolean forecast,
                              Double distanceKm, boolean inEastSea, List<String> regionCodes) {
     }
 }

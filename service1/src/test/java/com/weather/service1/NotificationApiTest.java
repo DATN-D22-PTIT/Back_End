@@ -310,12 +310,11 @@ class NotificationApiTest extends AbstractIntegrationTest {
     void dispatchAdvisoriesHonoursScopeLevelsQuietHoursAndToggles() throws Exception {
         now = Instant.now().truncatedTo(ChronoUnit.MINUTES);
         baseline = new LinkedHashMap<>();
-        baseline.put(A, List.of(adv(AdvisoryType.HEAT_EXTREME, AdvisoryLevel.DANGER, 2, 6, 39.5, "°C"),
-                adv(AdvisoryType.HUMID, AdvisoryLevel.INFO, 1, 4, 95, "%")));
+        baseline.put(A, List.of(adv(AdvisoryType.HEAT, AdvisoryLevel.DANGER, 2, 6, 39.5, "°C")));
         baseline.put(B, List.of(adv(AdvisoryType.STRONG_WIND, AdvisoryLevel.WARNING, 3, 5, 55, "km/h"),
                 adv(AdvisoryType.FOG, AdvisoryLevel.INFO, 1, 2, 800, "m")));
         baseline.put(H, List.of(adv(AdvisoryType.HEAVY_RAIN, AdvisoryLevel.WARNING, 1, 10, 63, "mm")));
-        baseline.put(D, List.of(adv(AdvisoryType.THUNDERSTORM, AdvisoryLevel.DANGER, 4, 8, 3200, "J/kg")));
+        baseline.put(D, List.of(adv(AdvisoryType.STORM, AdvisoryLevel.DANGER, 4, 8, 120, "km/h")));
         // Lũ bắt đầu sau app.notification.advisory-lead (48 giờ): chưa báo.
         baseline.put(C, List.of(adv(AdvisoryType.FLOOD, AdvisoryLevel.WARNING, 60, 84, 900, "m³/s")));
         putSnapshot(baseline);
@@ -349,11 +348,11 @@ class NotificationApiTest extends AbstractIntegrationTest {
                 local.plusHours(1).format(HH_MM)));
 
         int created = dispatch.dispatchAdvisories();
-        String heatA = advisoryKey(AdvisoryType.HEAT_EXTREME, A, baseline.get(A).get(0));
+        String heatA = advisoryKey(AdvisoryType.HEAT, A, baseline.get(A).get(0));
         String windB = advisoryKey(AdvisoryType.STRONG_WIND, B, baseline.get(B).get(0));
         String fogB = advisoryKey(AdvisoryType.FOG, B, baseline.get(B).get(1));
         String rainH = advisoryKey(AdvisoryType.HEAVY_RAIN, H, baseline.get(H).get(0));
-        String thunderD = advisoryKey(AdvisoryType.THUNDERSTORM, D, baseline.get(D).get(0));
+        String thunderD = advisoryKey(AdvisoryType.STORM, D, baseline.get(D).get(0));
         assertThat(keys(U1)).containsExactlyInAnyOrder(heatA, windB, rainH);
         assertThat(keys(U2)).containsExactly(thunderD);
         assertThat(keys(U3)).containsExactly(rainH);
@@ -364,15 +363,15 @@ class NotificationApiTest extends AbstractIntegrationTest {
         assertThat(keys(U9)).containsExactly(thunderD);
         assertThat(created).isGreaterThanOrEqualTo(11);
         assertThat(mongo.getCollection("notification_events").countDocuments(new Document("dedupeKey",
-                new Document("$regex", "^ADVISORY:(HUMID|FLOOD)")))).isZero();
+                new Document("$regex", "^ADVISORY:FLOOD")))).isZero();
 
         // Sự kiện: khóa chống trùng, bản tiếng Việt, messageKey + params, audience, link, hạn = to + 7 ngày.
         Document heat = event(heatA);
         Advisory a = baseline.get(A).get(0);
         assertThat(heat.getString("type")).isEqualTo("TEMPERATURE_ALERT");
         assertThat(heat.getString("severity")).isEqualTo("DANGER");
-        assertThat(heat.getString("title")).isEqualTo(name(A) + ": Nắng nóng đặc biệt gay gắt, cao nhất 39,5°C");
-        assertThat(heat.getString("content")).isEqualTo("Nắng nóng đặc biệt gay gắt, cao nhất 39,5°C tại " + name(A) + ", từ "
+        assertThat(heat.getString("title")).isEqualTo(name(A) + ": Nắng nóng (trên 35°C), cao nhất 39,5°C");
+        assertThat(heat.getString("content")).isEqualTo("Nắng nóng (trên 35°C), cao nhất 39,5°C tại " + name(A) + ", từ "
                 + label(a.from()) + " đến " + label(a.to()) + ". Theo dõi dự báo và chủ động phòng tránh.");
         assertThat(heat.getString("messageKey")).isEqualTo("notification.advisory");
         assertThat(heat.getList("params", Object.class)).hasSize(4);
@@ -415,13 +414,13 @@ class NotificationApiTest extends AbstractIntegrationTest {
         assertThat(keys(U6)).contains(windDanger).hasSize(2);
         // DANGER vẫn được báo trong giờ yên lặng.
         assertThat(keys(U7)).contains(windDanger).hasSize(2);
-        assertThat(event(windDanger).getString("title")).isEqualTo(name(B) + ": Gió rất mạnh (cấp 8 trở lên), giật 70 km/h");
+        assertThat(event(windDanger).getString("title")).isEqualTo(name(B) + ": Gió từ cấp 8 (thang Beaufort), 70 km/h");
 
-        // Hạ mức (dông DANGER -> WARNING cùng ngày, gió về WARNING đã báo): không thêm sự kiện / thông báo nào.
+        // Hạ mức (bão DANGER -> WARNING cùng ngày, gió về WARNING đã báo): không thêm sự kiện / thông báo nào.
         Map<String, List<Advisory>> lowered = new LinkedHashMap<>(baseline);
         Advisory thunder = baseline.get(D).get(0);
-        lowered.put(D, List.of(new Advisory(AdvisoryType.THUNDERSTORM, AdvisoryLevel.WARNING, thunder.from(), thunder.to(), 2600,
-                "J/kg")));
+        lowered.put(D, List.of(new Advisory(AdvisoryType.STORM, AdvisoryLevel.WARNING, thunder.from(), thunder.to(), 100,
+                "km/h")));
         putSnapshot(lowered);
         long events = mongo.getCollection("notification_events").countDocuments();
         assertThat(dispatch.dispatchAdvisories()).isZero();
@@ -453,9 +452,9 @@ class NotificationApiTest extends AbstractIntegrationTest {
         Document rain = event(key);
         assertThat(rain.getString("type")).isEqualTo("RAIN_ALERT");
         assertThat(rain.getString("severity")).isEqualTo("INFO");
-        assertThat(rain.getString("title")).isEqualTo("Mưa giờ đi làm tại " + name(H) + " (" + windowStart + "–" + windowEnd + ")");
+        assertThat(rain.getString("title")).isEqualTo("Khả năng mưa giờ đi làm tại " + name(H) + " (" + windowStart + "–" + windowEnd + ")");
         assertThat(rain.getString("content")).isEqualTo("Khung " + windowStart + "–" + windowEnd + " ngày "
-                + windowDate.format(DateTimeFormatter.ofPattern("dd/MM")) + ": 90% khả năng mưa, khoảng 2 mm. Nhớ mang theo áo mưa.");
+                + windowDate.format(DateTimeFormatter.ofPattern("dd/MM")) + ": 90% khả năng mưa, khoảng 2 mm.");
         assertThat(rain.getString("link")).isEqualTo("/forecast?region=92");
         assertThat(rain.getDate("expiresAt").toInstant())
                 .isEqualTo(start.plusHours(1).atZone(VN).toInstant().plus(Duration.ofDays(7)));
@@ -482,24 +481,24 @@ class NotificationApiTest extends AbstractIntegrationTest {
         assertThat(created).isSortedAccordingTo(Comparator.reverseOrder());
         JsonNode heat = find(items, "TEMPERATURE_ALERT");
         assertThat(heat.path("severity").asText()).isEqualTo("DANGER");
-        assertThat(heat.path("title").asText()).isEqualTo(name(A) + ": Nắng nóng đặc biệt gay gắt, cao nhất 39,5°C");
+        assertThat(heat.path("title").asText()).isEqualTo(name(A) + ": Nắng nóng (trên 35°C), cao nhất 39,5°C");
         assertThat(heat.path("regionCode").asText()).isEqualTo(A);
         assertThat(heat.path("regionName").asText()).isEqualTo(name(A));
         assertThat(heat.path("link").asText()).isEqualTo("/forecast?region=01");
         assertThat(heat.path("isRead").asBoolean()).isFalse();
-        assertThat(heat.path("id").asText()).isEqualTo(event(advisoryKey(AdvisoryType.HEAT_EXTREME, A, baseline.get(A).get(0)))
+        assertThat(heat.path("id").asText()).isEqualTo(event(advisoryKey(AdvisoryType.HEAT, A, baseline.get(A).get(0)))
                 .getObjectId("_id").toHexString());
 
         JsonNode en = data(mvc.perform(get("/api/v1/notifications").header(AUTHORIZATION, bearer(U1)).header("Accept-Language", "en"))
                 .andExpect(status().isOk()));
         Advisory a = baseline.get(A).get(0);
         assertThat(find(en.path("items"), "TEMPERATURE_ALERT").path("title").asText())
-                .isEqualTo(name(A) + ": Extreme heat, high of 39.5°C");
+                .isEqualTo(name(A) + ": Heat (above 35°C), high of 39.5°C");
         assertThat(find(en.path("items"), "TEMPERATURE_ALERT").path("content").asText())
-                .isEqualTo("Extreme heat, high of 39.5°C in " + name(A) + ", from " + label(a.from()) + " to " + label(a.to())
+                .isEqualTo("Heat (above 35°C), high of 39.5°C in " + name(A) + ", from " + label(a.from()) + " to " + label(a.to())
                         + ". Follow the forecast and take precautions.");
         assertThat(find(en.path("items"), "RAIN_ALERT").path("title").asText())
-                .isEqualTo("Rain during your commute in " + name(H) + " (" + windowStart + "–" + windowEnd + ")");
+                .isEqualTo("Chance of rain during your commute in " + name(H) + " (" + windowStart + "–" + windowEnd + ")");
 
         mvc.perform(get("/api/v1/notifications").param("type", "severe_weather").header(AUTHORIZATION, bearer(U1)))
                 .andExpect(status().isOk())
@@ -532,7 +531,7 @@ class NotificationApiTest extends AbstractIntegrationTest {
     @Test
     @Order(7)
     void markReadReadAllAndDelete() throws Exception {
-        String heatId = event(advisoryKey(AdvisoryType.HEAT_EXTREME, A, baseline.get(A).get(0))).getObjectId("_id").toHexString();
+        String heatId = event(advisoryKey(AdvisoryType.HEAT, A, baseline.get(A).get(0))).getObjectId("_id").toHexString();
         mvc.perform(get("/api/v1/notifications/unread-count").header(AUTHORIZATION, bearer(U1)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.unreadCount").value(5));
@@ -540,7 +539,7 @@ class NotificationApiTest extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(heatId))
                 .andExpect(jsonPath("$.data.isRead").value(true))
-                .andExpect(jsonPath("$.data.title").value(name(A) + ": Extreme heat, high of 39.5°C"));
+                .andExpect(jsonPath("$.data.title").value(name(A) + ": Heat (above 35°C), high of 39.5°C"));
         Date readAt = mongo.getCollection("user_notifications").find(new Document("userId", U1).append("eventId", new ObjectId(heatId)))
                 .first().getDate("readAt");
         assertThat(readAt).isNotNull();
@@ -616,7 +615,7 @@ class NotificationApiTest extends AbstractIntegrationTest {
         assertThat(daily.getString("severity")).isEqualTo("INFO");
         assertThat(daily.getString("title")).isEqualTo("Bản tin sáng " + today.format(DateTimeFormatter.ofPattern("dd/MM")) + ": " + name(H));
         assertThat(daily.getString("content")).isEqualTo("Nhiệt độ 24–31°C, khả năng mưa " + (rainToday ? 90 : 20)
-                + "%, lượng mưa khoảng " + (rainToday ? 2 : 0) + " mm. Lưu ý: Nắng nóng, cao nhất 36,2°C.");
+                + "%, lượng mưa khoảng " + (rainToday ? 2 : 0) + " mm. Lưu ý: Nắng nóng (trên 35°C), cao nhất 36,2°C.");
         assertThat(daily.getDate("expiresAt").toInstant())
                 .isEqualTo(today.plusDays(1).atStartOfDay(VN).toInstant().plus(Duration.ofDays(7)));
         mvc.perform(get("/api/v1/notifications").param("type", "DAILY_SUMMARY").header(AUTHORIZATION, bearer(U1)).header("Accept-Language", "en"))
@@ -624,7 +623,7 @@ class NotificationApiTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.items[0].title").value("Morning briefing " + today.format(DateTimeFormatter.ofPattern("dd/MM"))
                         + ": " + name(H)))
                 .andExpect(jsonPath("$.data.items[0].content").value("Temperature 24–31°C, " + (rainToday ? 90 : 20)
-                        + "% chance of rain, about " + (rainToday ? 2 : 0) + " mm of rain. Note: Heat, high of 36.2°C."));
+                        + "% chance of rain, about " + (rainToday ? 2 : 0) + " mm of rain. Note: Heat (above 35°C), high of 36.2°C."));
         assertThat(dispatch.dispatchDailySummaries()).isZero();
         putSnapshot(baseline);
     }

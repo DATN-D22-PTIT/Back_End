@@ -57,18 +57,35 @@ VN_AQI chính thức: Quyết định 1459/QĐ-TCMT ngày 12/11/2019 (Tổng c�
 150, 250, 350, 420, 500, ≥600. AQI giờ của PM2.5, PM10 dùng **Nowcast** 12 giờ; AQI ngày dùng trung bình 24 giờ; giá trị cuối là **lớn
 nhất** của các thông số; phải có ít nhất PM10 hoặc PM2.5; tính từ số liệu **trạm quan trắc tự động**.
 
-**Hệ thống chưa có VN_AQI.** `service1` lấy `us_aqi` do mô hình CAMS tính (Open-Meteo) mà gắn tên mức tiếng Việt của VN_AQI. Vì vậy
-chatbot chỉ nêu "chỉ số US AQI (mô hình CAMS)" và **không gán tên mức hay khuyến cáo sức khỏe**. Muốn có VN_AQI phải tính theo QĐ 1459
+**Hệ thống chưa có VN_AQI.** `service1` lấy `us_aqi` do mô hình CAMS tính (Open-Meteo); từ 08/12/2026 tên mức là tên của US EPA /
+AirNow (mục 4), không còn dùng tên mức VN_AQI. Chatbot chỉ nêu "chỉ số US AQI (mô hình CAMS)" và **không khuyến cáo sức khỏe**. Muốn có VN_AQI phải tính theo QĐ 1459
 từ nồng độ (cần số liệu theo giờ để làm Nowcast) và nói rõ là ước tính từ mô hình, không phải công bố chính thức.
 
-## 4. Chỗ trong hệ thống cần xử lý (chưa sửa, cần quyết định)
+## 4. Nguồn bổ sung cho `service1` (tra cứu 08/12/2026)
 
-| Chỗ | Vấn đề | Hướng |
+| Phân loại | Tiêu chí | Nguồn | Mức kiểm chứng |
+|---|---|---|---|
+| Sương mù | Tầm nhìn dưới 1 km (phân biệt với mù / mist) | WMO International Cloud Atlas: https://cloudatlas.wmo.int/en/fog-compared-with-mist.html, https://cloudatlas.wmo.int/en/fog-as-seen-from-aircraft.html | ⚠ đọc qua công cụ tóm tắt trang, chưa chép nguyên văn |
+| Trạng thái biển | Mã WMO 3700 theo độ cao sóng: 0 calm (glassy) 0; 1 calm (rippled) 0–0,1 m; 2 smooth 0,1–0,5; 3 slight 0,5–1,25; 4 moderate 1,25–2,5; 5 rough 2,5–4; 6 very rough 4–6; 7 high 6–9; 8 very high 9–14; 9 phenomenal trên 14. Giá trị đúng cận thuộc mã thấp hơn | Bảng mã 3700 (NOAA NODC): https://www.nodc.noaa.gov/OC5/WOD/CODES/s_18_sea_state.html | ⚠ một nguồn (bản sao bảng WMO của NOAA) |
+| Tên mức US AQI | Good 0–50, Moderate 51–100, Unhealthy for Sensitive Groups 101–150, Unhealthy 151–200, Very Unhealthy 201–300, Hazardous 301 trở lên | US EPA / AirNow, "AQI Basics": https://www.airnow.gov/aqi/aqi-basics/ | ✅ đọc nguyên bảng (08/12/2026) |
+| Áp thấp nhiệt đới / bão | Áp thấp nhiệt đới: sức gió mạnh nhất cấp 6–7; bão: từ cấp 8 | QĐ 18/2021/QĐ-TTg Điều 5 | ⚠ chỉ đọc được đoạn trích (thuvienphapluat); bảng cấp bão mạnh / rất mạnh / siêu bão chưa đọc được bản gốc nên **không dùng** |
+
+Cấp Beaufort dùng chung bảng Met Office ở mục 1 (service1: `BeaufortUtils`, đổi km/h sang hải lý/giờ bằng 1 hải lý = 1,852 km).
+
+## 5. Đã xử lý trong hệ thống (08/12/2026)
+
+| Chỗ | Trước | Sau |
 |---|---|---|
-| `service1` AQI (`airQuality.level.*`, `app.air-quality.levels`) | Gắn tên mức VN_AQI cho US AQI | Đổi nhãn thành "US AQI" hoặc tính VN_AQI đúng QĐ 1459 |
-| `service1` cảnh báo `app.advisory.heat` (35 / 37 / 39) và `cold` (15 / 13), chú thích "theo QĐ 18/2021" | Tên "gay gắt", "đặc biệt gay gắt", "rét đậm" không có trong QĐ 18/2021 | Đổi tên cho đúng văn bản, hoặc dẫn đúng văn bản khác (nếu có) |
-| `service1` gió `strong-wind` (39 km/h = "cấp 6") | Bảng Beaufort của các nguồn khác nhau về km/h; theo Met Office cấp 6 bắt đầu từ 22 hải lý/giờ (khoảng 40,7 km/h). QĐ 18/2021 chỉ nói gió mạnh trên **biển** | Chọn một nguồn, ghi rõ; không gọi là cảnh báo đất liền theo QĐ 18 |
-| `service1` `StormCategory` (6 mức) | Ngưỡng chưa ghi nguồn | Ghi nguồn hoặc bỏ nhãn |
-| `service1` nồm ẩm, sương mù, sương muối | Ngưỡng theo "kinh nghiệm" (chú thích cấu hình) | Ghi rõ là ước lượng của nhóm, hoặc tìm văn bản |
-| `service2` `thunderRisk` | Ngưỡng nhãn chưa kiểm chứng nguồn | Kiểm tra README service2 |
-| Chatbot: nhận xét của LLM | LLM có thể tự thêm tính từ chủ quan | Đã cấm trong prompt; đo định kỳ trên câu hỏi thật |
+| `service1` nắng nóng | 35 / 37 / 39 °C với tên "gay gắt", "đặc biệt gay gắt" | Chỉ `HEAT` "Nắng nóng (trên 35°C)" khi Tmax vượt quá 35 °C (mục 1) |
+| `service1` rét | "Rét đậm" ≤ 15 °C, "rét hại" ≤ 13 °C | Chỉ `COLD_SEVERE` "Rét hại" khi trung bình ngày dưới 13 °C (mục 1) |
+| `service1` mưa | "Mưa lớn / rất lớn" ≥ 50 / 100 mm | "Mưa to" trên 50 mm, "mưa rất to" trên 100 mm / 24 giờ (mục 1) |
+| `service1` gió | 39 / 62 km/h, tính cả gió giật | Cấp Beaufort của tốc độ gió (cấp 6 / cấp 8, bảng Met Office), không tính gió giật; không gọi là cảnh báo chính thức trên đất liền |
+| `service1` nồm ẩm, dông sét, sương muối | Ngưỡng kinh nghiệm | **Bỏ** (chưa có văn bản) |
+| `service1` sương mù | Ngưỡng kinh nghiệm | Giữ ngưỡng 1 km, ghi nguồn WMO (mục 4) |
+| `service1` biển động, `seaState` | ≥ 2,5 / ≥ 4 m, cận "<" | Trên 2,5 / trên 4 m; `seaState` theo mã WMO 3700, cận thuộc mã thấp hơn (mục 4) |
+| `service1` `StormCategory` | 6 mức, "siêu bão từ cấp 14" | 3 mức: `LOW` / `TROPICAL_DEPRESSION` (cấp 6–7) / `STORM` (từ cấp 8), tính khi trả API, không lưu |
+| `service1` AQI | Tên mức VN_AQI (Kém, Xấu...) cho US AQI | Tên mức của US EPA / AirNow (dịch nguyên nghĩa: "Không tốt cho nhóm nhạy cảm"...) (mục 4) |
+| `service1` mưa giờ đi làm | Kết luận "khô ráo / có thể mưa" (30 % / 60 %) | Chỉ nêu xác suất và lượng mưa; thông báo `RAIN_ALERT` gửi khi xác suất ≥ 60 % (ngưỡng **gửi thông báo** do nhóm chọn, không phải phân loại) và bỏ câu "Nhớ mang theo áo mưa" |
+
+Còn lại cần xem: `service2` `thunderRisk` (ngưỡng CAPE của nhãn chưa kiểm chứng nguồn, xem README service2); chatbot: nhận xét của
+LLM đã cấm trong prompt, cần đo định kỳ trên câu hỏi thật.

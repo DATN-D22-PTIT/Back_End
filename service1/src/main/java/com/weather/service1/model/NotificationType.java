@@ -25,12 +25,11 @@ public enum NotificationType {
     public static final List<NotificationType> USER_TYPES =
             List.of(SEVERE_WEATHER, TEMPERATURE_ALERT, RAIN_ALERT, DAILY_SUMMARY, SYSTEM);
 
-    /** Loại thông báo của một loại cảnh báo; nồm ẩm (HUMID) không phát thông báo. */
+    /** Loại thông báo của một loại cảnh báo. */
     public static Optional<NotificationType> forAdvisory(AdvisoryType type) {
         return switch (type) {
-            case HEAT, HEAT_SEVERE, HEAT_EXTREME, COLD, COLD_SEVERE -> Optional.of(TEMPERATURE_ALERT);
-            case HEAVY_RAIN, STRONG_WIND, FOG, THUNDERSTORM, FROST, ROUGH_SEA, STORM, FLOOD -> Optional.of(SEVERE_WEATHER);
-            case HUMID -> Optional.empty();
+            case HEAT, COLD_SEVERE -> Optional.of(TEMPERATURE_ALERT);
+            case HEAVY_RAIN, STRONG_WIND, FOG, ROUGH_SEA, STORM, FLOOD -> Optional.of(SEVERE_WEATHER);
         };
     }
 }

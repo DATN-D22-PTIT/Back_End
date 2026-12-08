@@ -1,7 +1,6 @@
 package com.weather.service1.dto.response;
 
 import com.weather.service1.model.CommuteOutlook;
-import com.weather.service1.model.CommuteVerdict;
 
 import java.util.List;
 
@@ -14,9 +13,9 @@ public record RegionAdvisoryResponse(String regionCode, String regionName, Strin
 
     /**
      * Mưa trong một khung giờ đi làm: date = ngày địa phương (yyyy-MM-dd), start / end "HH:mm", maxPrecipitationProbability
-     * (%, null khi nguồn không có), precipitationSum (mm); verdict là mã cố định, message đã dịch.
+     * (%, null khi nguồn không có), precipitationSum (mm), message đã dịch (chỉ nêu số liệu, không kết luận).
      */
     public record Commute(CommuteOutlook.Day day, String date, String start, String end, Double maxPrecipitationProbability,
-                          double precipitationSum, CommuteVerdict verdict, String message) {
+                          double precipitationSum, String message) {
     }
 }

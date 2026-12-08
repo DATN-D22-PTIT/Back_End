@@ -2,7 +2,6 @@ package com.weather.service1.service.impl;
 
 import com.weather.commons.exception.AppException;
 import com.weather.service1.client.GdacsClient;
-import com.weather.service1.component.HazardScales;
 import com.weather.service1.component.IngestionRecorder;
 import com.weather.service1.component.VietnamTerritory;
 import com.weather.service1.config.AppProperties;
@@ -38,9 +37,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * Bão / áp thấp nhiệt đới: job gọi {@link GdacsClient} (danh sách TC + đường đi của lượt mới nhất), tính cấp theo
- * {@link HazardScales}, khoảng cách / Biển Đông / tỉnh ven biển gần đường đi theo {@link VietnamTerritory}, ghi đè
- * tropical_cyclones. API đọc MongoDB.
+ * Bão / áp thấp nhiệt đới: job gọi {@link GdacsClient} (danh sách TC + đường đi của lượt mới nhất), tính khoảng cách / Biển
+ * Đông / tỉnh ven biển gần đường đi theo {@link VietnamTerritory}, ghi đè tropical_cyclones. API đọc MongoDB (cấp tính lúc trả
+ * ở StormMapper).
  */
 @Slf4j
 @Service
@@ -50,7 +49,6 @@ public class StormServiceImpl implements StormService {
     private final GdacsClient client;
     private final TropicalCycloneRepository repository;
     private final StormMapper mapper;
-    private final HazardScales scales;
     private final VietnamTerritory territory;
     private final IngestionRecorder recorder;
     private final AppProperties props;
@@ -166,7 +164,7 @@ public class StormServiceImpl implements StormService {
             boolean upcoming = !p.time().isBefore(current.time());
             double distance = GeoMathUtils.round(territory.distanceKm(p.lat(), p.lon()), 1);
             TropicalCyclone.TrackPoint tp = new TropicalCyclone.TrackPoint(p.time(), p.lat(), p.lon(), round1(p.windKmh()),
-                    scales.stormCategory(p.windKmh()), forecast, distance, territory.inEastSea(p.lat(), p.lon()),
+                    forecast, distance, territory.inEastSea(p.lat(), p.lon()),
                     upcoming ? territory.nearRegions(p.lat(), p.lon(), sp.getRegionKm()) : List.of());
             points.add(tp);
             if (p == current) {
@@ -181,7 +179,6 @@ public class StormServiceImpl implements StormService {
                 .name(name(e))
                 .alertLevel(e.alertLevel() == null ? null : e.alertLevel().toUpperCase(Locale.ROOT))
                 .maxWindKmh(maxWind)
-                .category(scales.stormCategory(maxWind))
                 .startedAt(e.from() != null ? e.from() : points.get(0).time())
                 .updatedAt(e.to() != null ? e.to() : current.time())
                 .position(position)

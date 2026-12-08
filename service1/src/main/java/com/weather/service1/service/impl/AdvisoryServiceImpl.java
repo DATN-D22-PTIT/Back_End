@@ -403,7 +403,7 @@ public class AdvisoryServiceImpl implements AdvisoryService {
     /** {0} = khung giờ "07:00–09:00", {1} = % khả năng mưa (không có -> 0), {2} = lượng mưa mm. */
     private String commuteMessage(CommuteOutlook c) {
         double probability = c.maxPrecipitationProbability() == null ? 0 : c.maxPrecipitationProbability();
-        return messages.get(c.verdict().messageKey(), CommuteWindowUtils.label(new CommuteWindow(c.start(), c.end())),
+        return messages.get("advisory.commute.message", CommuteWindowUtils.label(new CommuteWindow(c.start(), c.end())),
                 probability, c.precipitationSum());
     }
 

@@ -128,27 +128,26 @@ class AdvisoryApiTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.issuedAt").value(TimeUtils.iso(STUB.service2GeneratedAt)))
                 .andExpect(jsonPath("$.data.horizonHours").value(48))
                 .andExpect(jsonPath("$.data.items.length()").value(5));
-        expectItem(vi, 0, "08", "COLD_SEVERE", "DANGER", at(tomorrow, 0), at(tomorrow.plusDays(1), 0), 12.5, "°C",
-                "Rét hại, nhiệt độ trung bình ngày 12,5°C");
-        expectItem(vi, 1, "56", "STRONG_WIND", "DANGER", at(tomorrow, 9), at(tomorrow, 11), 64.8, "km/h",
-                "Gió rất mạnh (cấp 8 trở lên), giật 64,8 km/h");
-        expectItem(vi, 2, "01", "HEAT_EXTREME", "DANGER", at(tomorrow, 12), at(tomorrow, 16), 39.5, "°C",
-                "Nắng nóng đặc biệt gay gắt, cao nhất 39,5°C");
-        expectItem(vi, 3, "79", "HEAVY_RAIN", "WARNING", at(tomorrow, 7), at(tomorrow, 16), 63.0, "mm",
-                "Mưa lớn, 63 mm trong 24 giờ");
-        // Đà Nẵng tháng 10: độ ẩm cao nhưng không phải nồm ẩm (chỉ miền Bắc / Bắc Trung Bộ, tháng 1-4).
+        expectItem(vi, 0, "56", "STRONG_WIND", "DANGER", at(tomorrow, 9), at(tomorrow, 11), 64.8, "km/h",
+                "Gió từ cấp 8 (thang Beaufort), 64,8 km/h");
+        expectItem(vi, 1, "08", "COLD_SEVERE", "WARNING", at(tomorrow, 0), at(tomorrow.plusDays(1), 0), 12.5, "°C",
+                "Rét hại (trung bình ngày dưới 13°C), 12,5°C");
+        expectItem(vi, 2, "79", "HEAVY_RAIN", "WARNING", at(tomorrow, 7), at(tomorrow, 16), 63.0, "mm",
+                "Mưa to, 63 mm trong 24 giờ");
+        expectItem(vi, 3, "01", "HEAT", "WARNING", at(tomorrow, 12), at(tomorrow, 16), 39.5, "°C",
+                "Nắng nóng (trên 35°C), cao nhất 39,5°C");
         expectItem(vi, 4, "48", "FOG", "INFO", at(tomorrow, 5), at(tomorrow, 7), 800.0, "m", "Sương mù, tầm nhìn 800 m");
 
         mvc.perform(get("/api/v1/map/advisories").header("Accept-Language", "en"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.items[0].type").value("COLD_SEVERE"))
-                .andExpect(jsonPath("$.data.items[0].title").value("Damaging cold, daily mean 12.5°C"))
-                .andExpect(jsonPath("$.data.items[1].title").value("Very strong wind (Beaufort 8+), gusts 64.8 km/h"))
-                .andExpect(jsonPath("$.data.items[2].title").value("Extreme heat, high of 39.5°C"))
-                .andExpect(jsonPath("$.data.items[3].title").value("Heavy rain, 63 mm in 24 hours"))
+                .andExpect(jsonPath("$.data.items[0].type").value("STRONG_WIND"))
+                .andExpect(jsonPath("$.data.items[0].title").value("Wind of Beaufort force 8 or more, 64.8 km/h"))
+                .andExpect(jsonPath("$.data.items[1].title").value("Damaging cold (daily mean below 13°C), 12.5°C"))
+                .andExpect(jsonPath("$.data.items[2].title").value("Heavy rain, 63 mm in 24 hours"))
+                .andExpect(jsonPath("$.data.items[3].title").value("Heat (above 35°C), high of 39.5°C"))
                 .andExpect(jsonPath("$.data.items[4].title").value("Fog, visibility 800 m"))
                 // Tên tỉnh là dữ liệu, giữ tiếng Việt.
-                .andExpect(jsonPath("$.data.items[0].regionName").value(name("08")));
+                .andExpect(jsonPath("$.data.items[0].regionName").value(name("56")));
     }
 
     @Test
@@ -165,7 +164,7 @@ class AdvisoryApiTest extends AbstractIntegrationTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.issuedAt").value(TimeUtils.iso(issuedAt)))
                     .andExpect(jsonPath("$.data.items.length()").value(5))
-                    .andExpect(jsonPath("$.data.items[3].type").value("HEAVY_RAIN"));
+                    .andExpect(jsonPath("$.data.items[2].type").value("HEAVY_RAIN"));
             assertThat(cache.getJson("advisories", "series:79", ForecastSeries.class).orElseThrow().issuedAt())
                     .isEqualTo(issuedAt);
         } finally {
@@ -183,18 +182,17 @@ class AdvisoryApiTest extends AbstractIntegrationTest {
         assertThat(data.path("issuedAt").asText()).isEqualTo(TimeUtils.iso(STUB.service2GeneratedAt));
         assertThat(data.path("items")).hasSize(1);
         assertThat(data.path("items").get(0).path("type").asText()).isEqualTo("HEAVY_RAIN");
-        assertThat(data.path("items").get(0).path("title").asText()).isEqualTo("Mưa lớn, 63 mm trong 24 giờ");
+        assertThat(data.path("items").get(0).path("title").asText()).isEqualTo("Mưa to, 63 mm trong 24 giờ");
         JsonNode commute = data.path("commute");
         JsonNode morning = commute(commute, "TOMORROW", "07:00");
         assertThat(morning.path("date").asText()).isEqualTo(tomorrow.toString());
         assertThat(morning.path("end").asText()).isEqualTo("09:00");
         assertThat(morning.path("maxPrecipitationProbability").asDouble()).isEqualTo(70.0);
         assertThat(morning.path("precipitationSum").asDouble()).isEqualTo(3.0);
-        assertThat(morning.path("verdict").asText()).isEqualTo("RAIN");
+        assertThat(morning.has("verdict")).isFalse();
         assertThat(morning.path("message").asText()).isEqualTo("07:00–09:00: 70% khả năng mưa, khoảng 3 mm");
         JsonNode evening = commute(commute, "TOMORROW", "17:00");
-        assertThat(evening.path("verdict").asText()).isEqualTo("DRY");
-        assertThat(evening.path("message").asText()).isEqualTo("17:00–19:00: khô ráo");
+        assertThat(evening.path("message").asText()).isEqualTo("17:00–19:00: 10% khả năng mưa, khoảng 0 mm");
         // Khung của hôm nay đã kết thúc thì không trả.
         Instant now = Instant.now();
         for (String[] w : new String[][]{{"07:00", "09:00"}, {"17:00", "19:00"}}) {
@@ -208,18 +206,17 @@ class AdvisoryApiTest extends AbstractIntegrationTest {
         assertThat(commute(en.path("commute"), "TOMORROW", "07:00").path("message").asText())
                 .isEqualTo("07:00–09:00: 70% chance of rain, about 3 mm");
         JsonNode late = commute(en.path("commute"), "TOMORROW", "10:00");
-        assertThat(late.path("verdict").asText()).isEqualTo("MAYBE");
-        assertThat(late.path("message").asText()).isEqualTo("10:00–11:00: possible rain, 45% chance, about 0 mm");
+        assertThat(late.path("message").asText()).isEqualTo("10:00–11:00: 45% chance of rain, about 0 mm");
         assertThat(commute(en.path("commute"), "TOMORROW", "17:00")).isNull();
         assertThat(en.path("items").get(0).path("title").asText()).isEqualTo("Heavy rain, 63 mm in 24 hours");
 
         JsonNode fogRegion = data(mvc.perform(get("/api/v1/map/advisories/48")).andExpect(status().isOk()));
         assertThat(fogRegion.path("items").findValuesAsText("type")).containsExactly("FOG");
-        // Tỉnh chỉ có dữ liệu stub: không cảnh báo, giờ đi làm khô ráo.
+        // Tỉnh chỉ có dữ liệu stub: không cảnh báo, giờ đi làm chỉ có xác suất nền của stub.
         JsonNode quiet = data(mvc.perform(get("/api/v1/map/advisories/96")).andExpect(status().isOk()));
         assertThat(quiet.path("items")).isEmpty();
         assertThat(quiet.path("issuedAt").asText()).isEqualTo(TimeUtils.iso(STUB.service2GeneratedAt));
-        assertThat(quiet.path("commute").findValuesAsText("verdict")).isNotEmpty().containsOnly("DRY");
+        assertThat(quiet.path("commute").findValuesAsText("message")).isNotEmpty();
     }
 
     @Test
@@ -304,9 +301,9 @@ class AdvisoryApiTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.regions[0].weather.isDay").value(true))
                 .andExpect(jsonPath("$.data.regions[0].weather.precipitationProbability").value(35.0))
                 .andExpect(jsonPath("$.data.regions[0].advisories.length()").value(1))
-                .andExpect(jsonPath("$.data.regions[0].advisories[0].type").value("HEAT_EXTREME"))
-                .andExpect(jsonPath("$.data.regions[0].advisories[0].level").value("DANGER"))
-                .andExpect(jsonPath("$.data.regions[0].advisories[0].title").value("Nắng nóng đặc biệt gay gắt, cao nhất 39,5°C"))
+                .andExpect(jsonPath("$.data.regions[0].advisories[0].type").value("HEAT"))
+                .andExpect(jsonPath("$.data.regions[0].advisories[0].level").value("WARNING"))
+                .andExpect(jsonPath("$.data.regions[0].advisories[0].title").value("Nắng nóng (trên 35°C), cao nhất 39,5°C"))
                 .andExpect(jsonPath("$.data.regions[1].regionCode").value("79"))
                 .andExpect(jsonPath("$.data.regions[1].advisories[0].type").value("HEAVY_RAIN"))
                 .andExpect(jsonPath("$.data.regions[2].regionCode").value("48"))
@@ -325,7 +322,7 @@ class AdvisoryApiTest extends AbstractIntegrationTest {
 
         mvc.perform(get("/api/v1/geo/favorites").header(AUTHORIZATION, bearer(USER)).header("Accept-Language", "en"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.regions[0].advisories[0].title").value("Extreme heat, high of 39.5°C"))
+                .andExpect(jsonPath("$.data.regions[0].advisories[0].title").value("Heat (above 35°C), high of 39.5°C"))
                 .andExpect(jsonPath("$.data.regions[2].advisories[0].title").value("Fog, visibility 800 m"));
     }
 
@@ -389,7 +386,6 @@ class AdvisoryApiTest extends AbstractIntegrationTest {
         assertThat(mine.path("commute").findValuesAsText("start")).containsOnly("07:30");
         JsonNode morning = commute(mine.path("commute"), "TOMORROW", "07:30");
         assertThat(morning.path("precipitationSum").asDouble()).isEqualTo(1.5);
-        assertThat(morning.path("verdict").asText()).isEqualTo("RAIN");
         assertThat(morning.path("message").asText()).isEqualTo("07:30–08:30: 70% khả năng mưa, khoảng 1,5 mm");
         JsonNode param = data(mvc.perform(get("/api/v1/map/advisories/79").param("commute", "17:00-19:00").header(AUTHORIZATION, bearer(USER)))
                 .andExpect(status().isOk()));
@@ -420,7 +416,7 @@ class AdvisoryApiTest extends AbstractIntegrationTest {
 
     /**
      * Lượt mới của service2 (generatedAt + 1 giờ), 5 tỉnh có kịch bản vào ngày mai (giờ VN, đơn vị service2: gió m/s, xác suất
-     * 0–1): 01 nắng nóng đặc biệt gay gắt, 08 rét hại, 56 gió cấp 8, 79 mưa lớn + mưa giờ đi làm buổi sáng, 48 sương mù.
+     * 0–1): 01 nắng nóng, 08 rét hại, 56 gió cấp 8, 79 mưa to + mưa giờ đi làm buổi sáng, 48 sương mù.
      */
     private void seedAdvisoryScenario() {
         LocalDate tomorrow = LocalDate.now(VN).plusDays(1);

@@ -164,7 +164,7 @@ class AirQualityApiTest extends AbstractIntegrationTest {
                     .andExpect(jsonPath("$.data.current.time").value(TimeUtils.iso(hour)))
                     .andExpect(jsonPath("$.data.current.aqi").value(120))
                     .andExpect(jsonPath("$.data.current.level").value("UNHEALTHY_SENSITIVE"))
-                    .andExpect(jsonPath("$.data.current.levelLabel").value("Kém"))
+                    .andExpect(jsonPath("$.data.current.levelLabel").value("Không tốt cho nhóm nhạy cảm"))
                     .andExpect(jsonPath("$.data.current.dominantPollutant").value("pm10"))
                     .andExpect(jsonPath("$.data.current.pm10").value(160.0))
                     .andExpect(jsonPath("$.data.hourly.length()").value(6))

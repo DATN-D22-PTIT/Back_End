@@ -7,7 +7,7 @@ import java.time.LocalDate;
  * nguồn không có) và tổng lượng mưa (mm) của các giờ trong khung.
  */
 public record CommuteOutlook(Day day, LocalDate date, String start, String end, Double maxPrecipitationProbability,
-                             double precipitationSum, CommuteVerdict verdict) {
+                             double precipitationSum) {
 
     /** Ngày theo giờ địa phương (app.weather.timezone). */
     public enum Day {

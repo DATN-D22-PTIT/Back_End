@@ -168,50 +168,28 @@ app:
       request-delay: 300ms
       # service2 lỗi: giữ chuỗi dự báo trước của tỉnh tối đa chừng này.
       series-ttl: 6h
+    # Ngưỡng / tên gọi trích nguồn ở docs/tieu-chuan-khi-tuong.md (không có nguồn thì không cảnh báo: không có nồm ẩm, dông,
+    # sương muối). Nắng nóng: Tmax > threshold; rét hại: trung bình ngày < threshold (QĐ 18/2021/QĐ-TTg Điều 5 khoản 21, 18).
     heat:
-      warning: 35
-      severe: 37
-      extreme: 39
+      threshold: 35
     cold:
-      warning: 15
-      severe: 13
+      threshold: 13
       min-hours: 24
+    # Mưa to: > warning mm / 24 giờ; mưa rất to: > danger (QĐ 18/2021/QĐ-TTg Điều 5 khoản 17).
     heavy-rain:
       warning: 50
       danger: 100
       window-hours: 24
       wet-hour-min: 0.1
+    # Cấp Beaufort của tốc độ gió (bảng Met Office, không tính gió giật).
     strong-wind:
-      speed: 39
-      gust: 50
-      danger-speed: 62
+      warning-force: 6
+      danger-force: 8
       min-hours: 1
-    humid:
-      humidity: 90
-      dew-point-spread: 1.5
-      min-hours: 3
-      # Nồm ẩm chỉ ở miền Bắc / Bắc Trung Bộ, tháng 1-4
-      months: [1, 2, 3, 4]
-      region-codes: ["01", "04", "08", "11", "12", "14", "15", "19", "20", "22", "24", "25", "31", "33", "37", "38", "40", "42"]
+    # Sương mù: tầm nhìn dưới 1 km (WMO International Cloud Atlas).
     fog:
       visibility: 1000
       min-hours: 1
-    # Dông sét theo thunderRisk theo giờ của service2 (NONE|LOW|MODERATE|HIGH|VERY_HIGH).
-    thunderstorm:
-      # Chỉ cảnh báo từ VERY_HIGH (mùa mưa phía Nam chiều nào cũng HIGH); DANGER khi kèm CAPE >= danger-cape hoặc mưa đá.
-      warning-risk: VERY_HIGH
-      danger-risk: VERY_HIGH
-      danger-cape: 4000
-      hail-codes: [96, 99]
-      min-hours: 1
-    # Sương muối / băng giá: nhiệt độ ban đêm <= temp (°C) hoặc tuyết > snowfall (cm); ban đêm theo isDay của service2, thiếu thì
-    # ngoài [day-start-hour, day-end-hour).
-    frost:
-      temp: 2.0
-      snowfall: 0.0
-      min-hours: 1
-      day-start-hour: 6
-      day-end-hour: 18
     # Biển động: ngưỡng sóng lấy từ app.marine.warning-height / danger-height.
     rough-sea:
       min-hours: 1
@@ -220,9 +198,9 @@ app:
         - "07:00-09:00"
         - "17:00-19:00"
       max-windows: 3
-      dry-probability: 30
-      dry-precipitation: 0.2
-      rain-probability: 60
+      # Gửi thông báo RAIN_ALERT khi xác suất mưa lớn nhất của khung từ mức này (%): ngưỡng gửi thông báo do nhóm chọn, không
+      # phải phân loại khí tượng (API không kết luận "khô ráo / có thể mưa").
+      notify-probability: 60
 
   # Chất lượng không khí (GET /api/v1/map/air-quality/{regionCode}): Open-Meteo Air Quality API (dữ liệu CAMS, ghi công
   # "Open-Meteo / CAMS") tại tâm tỉnh. Mặc định đầy đủ: AppProperties.AirQualityProps.
@@ -238,7 +216,8 @@ app:
     retry-after-failure: 1m
     default-hours: 24
     max-hours: 72
-    # Ngưỡng US AQI (cận trên của từng mức, tính cả cận); lớn hơn very-unhealthy là HAZARDOUS.
+    # Ngưỡng US AQI (cận trên của từng mức, tính cả cận; bảng "AQI Basics" của US EPA / AirNow); lớn hơn very-unhealthy là
+    # HAZARDOUS. Đây là US AQI do mô hình CAMS tính, không phải VN_AQI (QĐ 1459/QĐ-TCMT).
     levels:
       good: 50
       moderate: 100
@@ -260,10 +239,10 @@ app:
     forecast-days: 7
     default-hours: 72
     max-hours: 168
-    # Sóng (m): warning = WARNING ("biển động") / DANGER, cũng là ngưỡng cảnh báo ROUGH_SEA.
+    # Sóng (m) lớn hơn warning = WARNING ("rough") / lớn hơn danger = DANGER ("very rough"), cũng là ngưỡng ROUGH_SEA.
     warning-height: 2.5
     danger-height: 4.0
-    # Cận trên (m) của từng trạng thái biển (thang WMO / Douglas).
+    # Cận trên (m, tính cả cận) của từng trạng thái biển: bảng WMO mã 3700 (giá trị đúng cận thuộc mã thấp hơn).
     sea-state:
       calm: 0.1
       smooth: 0.5
@@ -331,13 +310,10 @@ app:
     warning-window: 72h
     danger-window: 48h
     advisory-tail: 6h
-    # Cận dưới gió duy trì (km/h) của từng cấp (thang Việt Nam).
+    # Cấp Beaufort (bảng Met Office) của gió duy trì: áp thấp nhiệt đới cấp 6-7, bão từ cấp 8 (QĐ 18/2021/QĐ-TTg).
     category:
-      tropical-depression: 39
-      storm: 62
-      severe-storm: 89
-      very-severe-storm: 118
-      super-typhoon: 150
+      tropical-depression: 6
+      storm: 8
 
   # Tin thời tiết từ báo điện tử (GET /api/v1/news/weather): đọc RSS mỗi 15 phút, chỉ lưu tiêu đề / mô tả / ảnh do RSS cung cấp
   # và đường dẫn bài gốc, giữ 7 ngày. RSS của VOH và Nhân Dân: miễn phí cho cá nhân / tổ chức phi lợi nhuận, phải ghi nguồn

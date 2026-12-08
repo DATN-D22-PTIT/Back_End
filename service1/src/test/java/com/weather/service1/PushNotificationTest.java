@@ -172,9 +172,9 @@ class PushNotificationTest extends AbstractIntegrationTest {
         await(() -> STUB.fcmBodies.size() >= 2);
 
         assertThat(message("good-tok-en").path("notification").path("title").asText())
-                .isEqualTo("Rain during your commute in Hà Nội (07:00-09:00)");
+                .isEqualTo("Chance of rain during your commute in Hà Nội (07:00-09:00)");
         assertThat(message("good-tok-vi").path("notification").path("title").asText())
-                .isEqualTo("Mưa giờ đi làm tại Hà Nội (07:00-09:00)");
+                .isEqualTo("Khả năng mưa giờ đi làm tại Hà Nội (07:00-09:00)");
         JsonNode en = message("good-tok-en");
         assertThat(en.path("data").path("regionCode").asText()).isEqualTo("01");
         assertThat(en.path("android").path("priority").asText()).isEqualTo("NORMAL");

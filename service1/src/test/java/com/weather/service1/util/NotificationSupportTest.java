@@ -61,8 +61,7 @@ class NotificationSupportTest {
     void advisoryTypesMapToNotificationTypes() {
         for (AdvisoryType t : AdvisoryType.values()) {
             NotificationType expected = switch (t) {
-                case HEAT, HEAT_SEVERE, HEAT_EXTREME, COLD, COLD_SEVERE -> NotificationType.TEMPERATURE_ALERT;
-                case HUMID -> null;
+                case HEAT, COLD_SEVERE -> NotificationType.TEMPERATURE_ALERT;
                 default -> NotificationType.SEVERE_WEATHER;
             };
             assertThat(NotificationType.forAdvisory(t).orElse(null)).as(t.name()).isEqualTo(expected);

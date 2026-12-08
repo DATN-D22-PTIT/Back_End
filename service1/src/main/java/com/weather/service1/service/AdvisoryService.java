@@ -16,7 +16,7 @@ import java.util.Optional;
 /**
  * Cảnh báo / gợi ý 48 giờ tới (app.advisory.horizon-hours) từ dự báo theo giờ của service2 (GET /api/v1/forecast/hourly, chuỗi
  * của từng tỉnh giữ ở Hazelcast advisories) theo luật của {@link com.weather.service1.component.AdvisoryRules}.
- * type / level / verdict là mã cố định; title / message dịch theo Accept-Language.
+ * type / level là mã cố định; title / message dịch theo Accept-Language.
  */
 public interface AdvisoryService {
 

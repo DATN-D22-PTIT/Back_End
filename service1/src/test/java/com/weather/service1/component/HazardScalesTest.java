@@ -19,9 +19,10 @@ class HazardScalesTest {
 
     @ParameterizedTest
     @CsvSource({
-            "0.0, CALM", "0.09, CALM", "0.1, SMOOTH", "0.49, SMOOTH", "0.5, SLIGHT", "1.24, SLIGHT", "1.25, MODERATE",
-            "2.49, MODERATE", "2.5, ROUGH", "3.99, ROUGH", "4.0, VERY_ROUGH", "5.99, VERY_ROUGH", "6.0, HIGH", "8.99, HIGH",
-            "9.0, VERY_HIGH", "13.99, VERY_HIGH", "14.0, PHENOMENAL", "20.0, PHENOMENAL"
+            // Bảng WMO mã 3700: giá trị đúng cận thuộc mã thấp hơn.
+            "0.0, CALM", "0.1, CALM", "0.11, SMOOTH", "0.5, SMOOTH", "0.51, SLIGHT", "1.25, SLIGHT", "1.26, MODERATE",
+            "2.5, MODERATE", "2.51, ROUGH", "4.0, ROUGH", "4.01, VERY_ROUGH", "6.0, VERY_ROUGH", "6.01, HIGH", "9.0, HIGH",
+            "9.01, VERY_HIGH", "14.0, VERY_HIGH", "14.01, PHENOMENAL", "20.0, PHENOMENAL"
     })
     void seaStateByWaveHeight(double wave, SeaState expected) {
         assertThat(scales.seaState(wave)).isEqualTo(expected);
@@ -31,19 +32,18 @@ class HazardScalesTest {
     void seaWarningAtRoughAndDangerousWaves() {
         assertThat(scales.seaState(null)).isNull();
         assertThat(scales.seaWarning(null)).isNull();
-        assertThat(scales.seaWarning(2.49)).isNull();
-        assertThat(scales.seaWarning(2.5)).isEqualTo(AdvisoryLevel.WARNING);
-        assertThat(scales.seaWarning(3.99)).isEqualTo(AdvisoryLevel.WARNING);
-        assertThat(scales.seaWarning(4.0)).isEqualTo(AdvisoryLevel.DANGER);
+        assertThat(scales.seaWarning(2.5)).isNull();
+        assertThat(scales.seaWarning(2.51)).isEqualTo(AdvisoryLevel.WARNING);
+        assertThat(scales.seaWarning(4.0)).isEqualTo(AdvisoryLevel.WARNING);
+        assertThat(scales.seaWarning(4.01)).isEqualTo(AdvisoryLevel.DANGER);
     }
 
     @ParameterizedTest
     @CsvSource({
-            "0, LOW", "38.9, LOW", "39, TROPICAL_DEPRESSION", "61.9, TROPICAL_DEPRESSION", "62, STORM", "88.9, STORM",
-            "89, SEVERE_STORM", "117.9, SEVERE_STORM", "118, VERY_SEVERE_STORM", "149.9, VERY_SEVERE_STORM",
-            "150, SUPER_TYPHOON", "250, SUPER_TYPHOON"
+            // Cấp Beaufort (Met Office): km/h / 1,852 làm tròn; cấp 6 từ 22 hải lý/giờ, cấp 8 từ 34.
+            "0, LOW", "39.8, LOW", "39.9, TROPICAL_DEPRESSION", "62.0, TROPICAL_DEPRESSION", "62.1, STORM", "250, STORM"
     })
-    void stormCategoryByVietnameseScale(double windKmh, StormCategory expected) {
+    void stormCategoryByBeaufortForce(double windKmh, StormCategory expected) {
         assertThat(scales.stormCategory(windKmh)).isEqualTo(expected);
     }
 

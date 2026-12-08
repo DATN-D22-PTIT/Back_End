@@ -4,7 +4,6 @@ import com.weather.service1.constant.ApiPaths;
 import com.weather.service1.model.AdvisoryLevel;
 import com.weather.service1.model.NotificationScope;
 import com.weather.service1.model.NotificationType;
-import com.weather.service1.model.ThunderRisk;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -284,8 +283,8 @@ public class AppProperties {
 
     /**
      * Cảnh báo / gợi ý 48 giờ tới (app.advisory.*): job làm mới cảnh báo từ dự báo theo giờ của service2 và ngưỡng của từng luật.
-     * Ngưỡng nắng nóng / rét đậm / rét hại / mưa lớn theo Quyết định 18/2021/QĐ-TTg (dự báo, cảnh báo thiên tai); gió theo
-     * thang Beaufort (cấp 6 = 39–49 km/h, cấp 7 = 50–61, cấp 8 = 62–74); nồm ẩm, sương mù là ngưỡng kinh nghiệm.
+     * Mọi ngưỡng có nguồn (docs/tieu-chuan-khi-tuong.md): nắng nóng / rét hại / mưa to theo Quyết định 18/2021/QĐ-TTg; gió theo
+     * thang Beaufort (Met Office); sương mù theo WMO.
      */
     @Data
     public static class AdvisoryProps {
@@ -306,10 +305,7 @@ public class AppProperties {
         private Cold cold = new Cold();
         private HeavyRain heavyRain = new HeavyRain();
         private StrongWind strongWind = new StrongWind();
-        private Humid humid = new Humid();
         private Fog fog = new Fog();
-        private Thunderstorm thunderstorm = new Thunderstorm();
-        private Frost frost = new Frost();
         private RoughSea roughSea = new RoughSea();
         private Commute commute = new Commute();
     }
@@ -333,34 +329,28 @@ public class AppProperties {
         private Duration seriesTtl = Duration.ofHours(6);
     }
 
-    /** Nắng nóng theo nhiệt độ cao nhất ngày (°C), QĐ 18/2021/QĐ-TTg. */
+    /** Nắng nóng theo nhiệt độ cao nhất ngày (°C), QĐ 18/2021/QĐ-TTg Điều 5 khoản 21 ("vượt quá 35°C"). */
     @Data
     public static class Heat {
-        /** HEAT (WARNING): nắng nóng. */
-        private double warning = 35.0;
-        /** HEAT_SEVERE (WARNING): nắng nóng gay gắt. */
-        private double severe = 37.0;
-        /** HEAT_EXTREME (DANGER): nắng nóng đặc biệt gay gắt. */
-        private double extreme = 39.0;
+        /** HEAT (WARNING): nhiệt độ cao nhất ngày lớn hơn mức này. */
+        private double threshold = 35.0;
     }
 
-    /** Rét theo nhiệt độ trung bình ngày (°C), QĐ 18/2021/QĐ-TTg. */
+    /** Rét hại theo nhiệt độ trung bình ngày (°C), QĐ 18/2021/QĐ-TTg Điều 5 khoản 18 ("xuống dưới 13°C"). */
     @Data
     public static class Cold {
-        /** COLD (WARNING): rét đậm. */
-        private double warning = 15.0;
-        /** COLD_SEVERE (DANGER): rét hại. */
-        private double severe = 13.0;
+        /** COLD_SEVERE (WARNING): nhiệt độ trung bình ngày nhỏ hơn mức này. */
+        private double threshold = 13.0;
         /** Số giờ có nhiệt độ tối thiểu của một ngày để tính trung bình ngày (ngày thiếu giờ, vd. cuối khung dự báo, bị bỏ qua). */
         private int minHours = 24;
     }
 
-    /** Mưa lớn theo tổng lượng mưa trong cửa sổ trượt (mm). */
+    /** Mưa lớn theo tổng lượng mưa trong cửa sổ trượt (mm), QĐ 18/2021/QĐ-TTg Điều 5 khoản 17. */
     @Data
     public static class HeavyRain {
-        /** HEAVY_RAIN (WARNING): mưa lớn. */
+        /** HEAVY_RAIN (WARNING): mưa to, tổng lượng mưa trên mức này. */
         private double warning = 50.0;
-        /** HEAVY_RAIN (DANGER): mưa rất lớn. */
+        /** HEAVY_RAIN (DANGER): mưa rất to, tổng lượng mưa trên mức này. */
         private double danger = 100.0;
         /** Độ dài cửa sổ trượt (giờ). */
         private int windowHours = 24;
@@ -368,75 +358,27 @@ public class AppProperties {
         private double wetHourMin = 0.1;
     }
 
-    /** Gió mạnh (km/h). */
+    /**
+     * Gió mạnh theo cấp Beaufort của tốc độ gió (không tính gió giật), bảng của Met Office (cận dưới hải lý/giờ, xem
+     * BeaufortUtils). QĐ 18/2021 chỉ định nghĩa gió mạnh trên biển, đây không phải cảnh báo chính thức trên đất liền.
+     */
     @Data
     public static class StrongWind {
-        /** Tốc độ gió từ cấp 6 -> WARNING. */
-        private double speed = 39.0;
-        /** Hoặc gió giật từ cấp 7 -> WARNING. */
-        private double gust = 50.0;
-        /** Tốc độ gió từ cấp 8 -> DANGER. */
-        private double dangerSpeed = 62.0;
+        /** Từ cấp này -> WARNING (cấp 6 "Strong breeze"). */
+        private int warningForce = 6;
+        /** Từ cấp này -> DANGER (cấp 8 "Gale"). */
+        private int dangerForce = 8;
         /** Số giờ liên tiếp tối thiểu. */
         private int minHours = 1;
     }
 
-    /** Nồm ẩm (INFO): độ ẩm cao và nhiệt độ sát điểm sương. */
-    @Data
-    public static class Humid {
-        /** Độ ẩm tương đối từ mức này (%). */
-        private double humidity = 90.0;
-        /** Và nhiệt độ − điểm sương không quá mức này (°C). */
-        private double dewPointSpread = 1.5;
-        /** Số giờ liên tiếp tối thiểu. */
-        private int minHours = 3;
-        /**
-         * Nồm ẩm là hiện tượng của miền Bắc và Bắc Trung Bộ cuối đông - đầu xuân (không khí nóng ẩm gặp bề mặt còn lạnh);
-         * nơi khác độ ẩm ~100% về đêm là bình thường nên không cảnh báo. Tháng (1-12) và mã tỉnh áp dụng.
-         */
-        private List<Integer> months = List.of(1, 2, 3, 4);
-        private List<String> regionCodes = List.of("01", "04", "08", "11", "12", "14", "15", "19", "20", "22", "24", "25", "31", "33", "37", "38", "40", "42");
-    }
-
-    /** Sương mù (INFO). */
+    /** Sương mù (INFO): tầm nhìn dưới 1 km (WMO International Cloud Atlas). */
     @Data
     public static class Fog {
         /** Tầm nhìn dưới mức này (m). */
         private double visibility = 1000.0;
         /** Số giờ liên tiếp tối thiểu. */
         private int minHours = 1;
-    }
-
-    /**
-     * Dông sét theo mức thunderRisk theo giờ của service2. Mùa mưa phía Nam chiều nào cũng có mức HIGH, nên chỉ cảnh báo từ
-     * VERY_HIGH (tránh "lờn" cảnh báo; mức HIGH vẫn hiện ở trang Dự báo); DANGER khi giờ VERY_HIGH đó có CAPE &ge; danger-cape
-     * hoặc mã thời tiết dông kèm mưa đá (hail-codes).
-     */
-    @Data
-    public static class Thunderstorm {
-        /** Mức từ đây trở lên -> THUNDERSTORM (WARNING). */
-        private ThunderRisk warningRisk = ThunderRisk.VERY_HIGH;
-        /** Giờ có mức từ đây trở lên và (CAPE &ge; dangerCape hoặc mã mưa đá) -> DANGER. */
-        private ThunderRisk dangerRisk = ThunderRisk.VERY_HIGH;
-        /** CAPE (J/kg) của dông rất mạnh. */
-        private double dangerCape = 4000.0;
-        /** Mã WMO dông kèm mưa đá. */
-        private List<Integer> hailCodes = List.of(96, 99);
-        /** Số giờ nguy cơ tối thiểu trong ngày. */
-        private int minHours = 1;
-    }
-
-    /**
-     * Sương muối / băng giá (FROST, WARNING): nhiệt độ giờ ban đêm &le; temp hoặc có tuyết (snowfall &gt; snowfall cm). Ban đêm
-     * theo isDay của service2; thiếu isDay thì theo giờ địa phương ngoài [day-start-hour, day-end-hour).
-     */
-    @Data
-    public static class Frost {
-        private double temp = 2.0;
-        private double snowfall = 0.0;
-        private int minHours = 1;
-        private int dayStartHour = 6;
-        private int dayEndHour = 18;
     }
 
     /** Biển động (ROUGH_SEA): ngưỡng sóng lấy từ app.marine.warning-height / danger-height. */
@@ -446,19 +388,21 @@ public class AppProperties {
         private int minHours = 1;
     }
 
-    /** Mưa giờ đi làm: khung giờ mặc định và ngưỡng kết luận DRY / MAYBE / RAIN. */
+    /**
+     * Mưa giờ đi làm: khung giờ mặc định. API chỉ trả xác suất / lượng mưa, không kết luận "khô ráo / có thể mưa" (không có
+     * tiêu chuẩn).
+     */
     @Data
     public static class Commute {
         /** Khung giờ mặc định "HH:mm-HH:mm" (người dùng / tham số commute ghi đè). */
         private List<String> windows = List.of("07:00-09:00", "17:00-19:00");
         /** Số khung giờ tối đa của tham số commute và PUT /api/v1/geo/favorites/commute (tối thiểu 1). */
         private int maxWindows = 3;
-        /** DRY khi xác suất mưa lớn nhất dưới mức này (%) ... */
-        private double dryProbability = 30.0;
-        /** ... và tổng lượng mưa dưới mức này (mm). */
-        private double dryPrecipitation = 0.2;
-        /** Không DRY: MAYBE khi xác suất mưa lớn nhất dưới mức này (%), còn lại RAIN. */
-        private double rainProbability = 60.0;
+        /**
+         * Thông báo RAIN_ALERT khi xác suất mưa lớn nhất của khung từ mức này (%). Đây là ngưỡng gửi thông báo do nhóm chọn,
+         * không phải phân loại khí tượng.
+         */
+        private double notifyProbability = 60.0;
     }
 
     /**
@@ -531,9 +475,12 @@ public class AppProperties {
         private int defaultHours = 72;
         /** hours tối đa (lớn hơn -> bằng mức này, nhỏ hơn 1 -> 1). */
         private int maxHours = 168;
-        /** Sóng từ mức này (m): warning = WARNING ("biển động"); cũng là ngưỡng cảnh báo ROUGH_SEA (WARNING). */
+        /**
+         * Sóng lớn hơn mức này (m): warning = WARNING; cũng là ngưỡng ROUGH_SEA (WARNING). Mặc định = cận dưới "rough" của bảng
+         * trạng thái biển WMO (mã 3700, giá trị đúng cận thuộc mã thấp hơn).
+         */
         private double warningHeight = 2.5;
-        /** Sóng từ mức này (m): warning = DANGER; ROUGH_SEA mức DANGER. */
+        /** Sóng lớn hơn mức này (m): warning = DANGER; ROUGH_SEA mức DANGER (cận dưới "very rough" của WMO). */
         private double dangerHeight = 4.0;
         private SeaStateScale seaState = new SeaStateScale();
         private List<MarinePoint> points = List.of(
@@ -570,7 +517,10 @@ public class AppProperties {
                 MarinePoint.sea("gulf-of-thailand", "91", 10.00, 103.60, "gulfOfThailand"));
     }
 
-    /** Cận trên (m, không tính cận) độ cao sóng của từng trạng thái biển; từ very-high trở lên là PHENOMENAL. */
+    /**
+     * Cận trên (m, tính cả cận: theo bảng WMO mã 3700, giá trị đúng cận thuộc mã thấp hơn) độ cao sóng của từng trạng thái
+     * biển; lớn hơn very-high là PHENOMENAL.
+     */
     @Data
     public static class SeaStateScale {
         private double calm = 0.1;
@@ -657,19 +607,16 @@ public class AppProperties {
         private StormCategoryScale category = new StormCategoryScale();
     }
 
-    /** Cận dưới gió duy trì (km/h) của từng cấp bão (thang Việt Nam); dưới tropical-depression là LOW. */
+    /**
+     * Cấp xoáy thuận nhiệt đới theo cấp Beaufort của gió duy trì lớn nhất (BeaufortUtils, bảng Met Office): áp thấp nhiệt đới
+     * cấp 6-7, bão từ cấp 8 (QĐ 18/2021/QĐ-TTg; xem docs/tieu-chuan-khi-tuong.md); dưới tropical-depression là LOW.
+     */
     @Data
     public static class StormCategoryScale {
-        /** Áp thấp nhiệt đới (cấp 6-7). */
-        private double tropicalDepression = 39;
-        /** Bão (cấp 8-9). */
-        private double storm = 62;
-        /** Bão mạnh (cấp 10-11). */
-        private double severeStorm = 89;
-        /** Bão rất mạnh (cấp 12-13). */
-        private double verySevereStorm = 118;
-        /** Siêu bão (từ cấp 14). */
-        private double superTyphoon = 150;
+        /** Áp thấp nhiệt đới từ cấp này. */
+        private int tropicalDepression = 6;
+        /** Bão từ cấp này. */
+        private int storm = 8;
     }
 
     /**
@@ -804,7 +751,7 @@ public class AppProperties {
         private Duration retention = Duration.ofDays(7);
         /** Chỉ báo cảnh báo bắt đầu trong khoảng này kể từ lúc sinh (cảnh báo xa hơn, vd. lũ ngày thứ 5, chờ lượt sau). */
         private Duration advisoryLead = Duration.ofHours(48);
-        /** Mưa giờ đi làm (RAIN_ALERT): báo khung giờ bắt đầu trong khoảng này (kết luận RAIN của commute outlook). */
+        /** Mưa giờ đi làm (RAIN_ALERT): báo khung giờ bắt đầu trong khoảng này (xác suất mưa từ app.advisory.commute.notify-probability). */
         private Duration rainLead = Duration.ofHours(12);
         /**
          * Thông báo hệ thống (audience ALL) được tạo cho người dùng một cách lười khi lấy danh sách / đếm: chỉ sự kiện tạo sau
