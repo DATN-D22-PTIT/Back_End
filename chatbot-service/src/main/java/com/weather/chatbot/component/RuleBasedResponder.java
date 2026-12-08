@@ -292,16 +292,16 @@ public class RuleBasedResponder {
             return reply(composer.text("chat.reply.sim.noSession", locale), parsed, null);
         }
 
-        String regionCode = platformData.regionCodeFor(session, place == null ? null : place.provinceCode());
-        if (regionCode == null) {
+        Map<String, Object> regionSeries = platformData.regionSeries(session, sessionId,
+                place == null ? null : place.provinceCode(), bearerToken);
+        if (regionSeries == null) {
             return askPlace(parsed, locale);
         }
-        Map<String, Object> regionSeries = platformClient.getSessionRegionResults(sessionId, regionCode, bearerToken);
         AssistantBuildResult result = answer(message, factSheets.simulation(session, regionSeries),
                 parser.buildSimulationExplanation(session, regionSeries, locale), parsed, place, locale,
                 ExplainTexts.HINT);
         result.metadata().put("sessionId", sessionId);
-        result.metadata().put("regionCode", regionCode);
+        result.metadata().put("regionCode", regionSeries.get("regionCode"));
         return result;
     }
 

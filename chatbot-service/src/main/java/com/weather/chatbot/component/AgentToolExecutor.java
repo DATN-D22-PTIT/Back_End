@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.weather.chatbot.client.WeatherPlatformClient;
 import com.weather.chatbot.constant.AgentTools;
 import com.weather.chatbot.constant.IntentTypes;
+import com.weather.chatbot.constant.SimulationModes;
 import com.weather.chatbot.model.PendingSimulationAction;
 import com.weather.security.jwt.JwtUserPrincipal;
 import lombok.RequiredArgsConstructor;
@@ -165,11 +166,14 @@ public class AgentToolExecutor {
             return error(IntentTypes.SIMULATION_PROPOSE, proposal.message() == null ? "Thiếu địa điểm." : proposal.message());
         }
         PendingSimulationAction a = proposal.action();
+        boolean sustained = args.path("sustained").asBoolean(false);
+        a.setMode(sustained ? SimulationModes.SUSTAINED : SimulationModes.SHOCK);
         Map<String, Object> content = new LinkedHashMap<>();
         content.put("đã tạo thẻ xác nhận", true);
         content.put("khu vực", a.getRegionName());
         content.put("thời lượng giờ", a.getHorizonHours());
         content.put("thay đổi", a.getModifications());
+        content.put("cách áp", sustained ? "duy trì suốt thời gian mô phỏng" : "áp một lần lúc bắt đầu");
         content.put("lưu ý", "Chưa chạy gì: người dùng phải bấm nút Xác nhận chạy trên thẻ. Hãy nói ngắn gọn như vậy.");
         return new Outcome(content, a, IntentTypes.SIMULATION_PROPOSE);
     }
@@ -193,11 +197,10 @@ public class AgentToolExecutor {
         if (!text(args, "place").isBlank()) {
             asked = placeResolver.resolve(text(args, "place"), bearer).map(ProvinceGazetteer.Place::provinceCode).orElse(null);
         }
-        String regionCode = platformData.regionCodeFor(session, asked);
-        if (regionCode == null) {
+        Map<String, Object> series = platformData.regionSeries(session, sessionId, asked, bearer);
+        if (series == null) {
             return error(IntentTypes.SIMULATION_EXPLAIN, "Cần biết khu vực nào. Hãy hỏi người dùng.");
         }
-        Map<String, Object> series = platformClient.getSessionRegionResults(sessionId, regionCode, bearer);
         return new Outcome(factSheets.simulation(session, series), null, IntentTypes.SIMULATION_EXPLAIN);
     }
 

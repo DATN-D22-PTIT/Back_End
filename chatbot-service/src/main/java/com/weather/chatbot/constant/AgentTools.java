@@ -63,6 +63,8 @@ public final class AgentTools {
         p.put("place", string("Tên địa điểm"));
         SIMULATION_PARAMS.forEach((key, unit) -> p.put(key, Map.of("type", List.of("number", "null"), "description", unit)));
         p.put("hours", Map.of("type", List.of("integer", "null"), "description", "số giờ mô phỏng (1 ngày = 24)"));
+        p.put("sustained", Map.of("type", List.of("boolean", "null"), "description",
+                "true khi người dùng muốn thay đổi được duy trì suốt thời gian mô phỏng; mặc định áp một lần lúc bắt đầu"));
         return p;
     }
 

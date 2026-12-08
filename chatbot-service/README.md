@@ -35,13 +35,16 @@ Không phân trang: lịch sử chỉ giữ một tuần.
   "pendingAction": {
     "actionType": "RUN_SIMULATION", "status": "PENDING", "scenarioName": "Mô phỏng Đà Nẵng (24h)",
     "targetType": "PROVINCE", "regionCode": "48", "regionName": "Đà Nẵng", "horizonHours": 24,
-    "modifications": { "temperature": 2.0 },
+    "modifications": { "temperature": 2.0 }, "mode": "SHOCK",
     "scenarioId": null, "sessionId": null, "errorMessage": null, "resolvedAt": null } }
 ```
 
 - `role`: `USER` | `ASSISTANT`. `content` là văn bản thuần, hiển thị giữ xuống dòng.
 - `pendingAction` chỉ có ở tin nhắn đề xuất mô phỏng, `null` ở các tin khác. Trường `null` trong ví dụ có thể vắng mặt.
 - `modifications`: khóa theo `GET /api/v1/simulation/params`.
+- `mode` (9/12): `SHOCK` = áp một lần lúc bắt đầu (mặc định), `SUSTAINED` = duy trì suốt thời gian mô phỏng (khi người dùng
+  nói "giữ / duy trì..."). Hỏi kết quả phiên mô phỏng được cho **mọi tỉnh** (phiên chạy từ 8/12 có kết quả đủ 34 tỉnh), câu
+  trả lời nêu tỉnh đó có thuộc vùng kịch bản hay không.
 - `metadata` chỉ để tham khảo, đừng phụ thuộc vào nó.
 
 ### Thẻ xác nhận mô phỏng

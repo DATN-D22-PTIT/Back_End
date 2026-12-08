@@ -54,6 +54,9 @@ public class SimulationActionRunner {
                     "hours", action.getHorizonHours()
             ));
             scenarioPayload.put("adjustedParams", action.getModifications());
+            if (action.getMode() != null) {
+                scenarioPayload.put("mode", action.getMode());
+            }
 
             Map<String, Object> scenario = platformClient.createScenario(scenarioPayload, bearerToken);
             String scenarioId = stringOr(scenario.get("id"), null);

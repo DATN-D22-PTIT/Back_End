@@ -148,6 +148,11 @@ public class FactSheetBuilder {
         Map<String, Object> facts = new LinkedHashMap<>();
         put(facts, "kịch bản", session.get("scenarioName"));
         put(facts, "khu vực", series.get("regionName"));
+        if (series.get("inScenario") instanceof Boolean in) {
+            facts.put("khu vực thuộc vùng kịch bản", in);
+        }
+        facts.put("cách áp điều chỉnh", "SUSTAINED".equals(session.get("mode"))
+                ? "duy trì suốt thời gian mô phỏng" : "áp một lần lúc bắt đầu");
         Map<String, Object> changes = new LinkedHashMap<>();
         for (Map.Entry<String, Object> e : composer.map(session.get("adjustedParams")).entrySet()) {
             if (e.getValue() instanceof Number n && n.doubleValue() != 0) {

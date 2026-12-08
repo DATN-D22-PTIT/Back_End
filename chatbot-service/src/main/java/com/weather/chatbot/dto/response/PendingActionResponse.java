@@ -24,6 +24,7 @@ public class PendingActionResponse {
     private String regionCode;
     private String regionName;
     private Integer horizonHours;
+    private String mode;
     private Map<String, Object> modifications;
     private String scenarioId;
     private String sessionId;

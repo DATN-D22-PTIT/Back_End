@@ -37,6 +37,9 @@ public class PendingSimulationAction {
 
     private Integer horizonHours;
 
+    /** Cách áp điều chỉnh của kịch bản: SHOCK (áp một lần, mặc định) | SUSTAINED (duy trì suốt thời gian mô phỏng). */
+    private String mode;
+
     /**
      * Các điều chỉnh tham số (khóa theo /api/v1/simulation/params, ví dụ temperatureDelta, humidityDelta...).
      */

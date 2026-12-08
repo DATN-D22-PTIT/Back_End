@@ -60,4 +60,31 @@ public class PlatformData {
         return codes.isEmpty() || (askedProvinceCode != null && codes.contains(askedProvinceCode))
                 ? askedProvinceCode : String.valueOf(codes.get(0));
     }
+
+    /**
+     * Chuỗi kết quả theo giờ của một tỉnh trong phiên (GET /sessions/{id}/results/{regionCode}). Phiên chạy từ 8/12/2026 có
+     * kết quả cho mọi tỉnh nên tỉnh người dùng hỏi được đọc trực tiếp (kể cả ngoài vùng kịch bản); phiên cũ chỉ có các tỉnh
+     * của kịch bản -> không có thì lùi về {@link #regionCodeFor}. Thêm khóa "inScenario" (tỉnh có thuộc vùng kịch bản).
+     * null khi không xác định được tỉnh.
+     */
+    public Map<String, Object> regionSeries(Map<String, Object> session, String sessionId, String askedProvinceCode,
+                                            String bearerToken) {
+        List<?> codes = session.get("regionCodes") instanceof List<?> list ? list : List.of();
+        Map<String, Object> series = null;
+        String code = askedProvinceCode;
+        if (code != null) {
+            series = platformClient.getSessionRegionResults(sessionId, code, bearerToken);
+        }
+        if (series == null || series.isEmpty()) {
+            code = regionCodeFor(session, askedProvinceCode);
+            if (code == null) {
+                return null;
+            }
+            series = platformClient.getSessionRegionResults(sessionId, code, bearerToken);
+        }
+        Map<String, Object> out = new java.util.LinkedHashMap<>(series == null ? Map.of() : series);
+        out.putIfAbsent("regionCode", code);
+        out.put("inScenario", codes.contains(code));
+        return out;
+    }
 }

@@ -64,6 +64,7 @@ public class ChatMapper {
                 .regionCode(action.getRegionCode())
                 .regionName(action.getRegionName())
                 .horizonHours(action.getHorizonHours())
+                .mode(action.getMode())
                 .modifications(action.getModifications())
                 .scenarioId(action.getScenarioId())
                 .sessionId(action.getSessionId())
