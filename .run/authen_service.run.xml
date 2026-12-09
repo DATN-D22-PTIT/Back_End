@@ -8,6 +8,7 @@
     <shortenClasspath name="ARGS_FILE" />
     <envs>
       <env name="JWT_ALLOW_DEFAULT_SECRET" value="true" />
+      <env name="SMS_EXPOSE_OTP" value="true" />
     </envs>
     <method v="2">
       <option name="Make" enabled="true" />

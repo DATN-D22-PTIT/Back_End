@@ -1,5 +1,6 @@
 package com.weather.authen.service.impl;
 
+import com.weather.authen.config.AppProperties;
 import com.weather.authen.constant.AuditKeys;
 import com.weather.authen.dto.request.ChangePasswordRequest;
 import com.weather.authen.dto.request.LoginRequest;
@@ -29,6 +30,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 
@@ -58,6 +60,7 @@ public class AuthServiceImpl implements AuthService {
     private final UserProfileService userProfileService;
     private final UserMapper userMapper;
     private final AuditLogService auditLogService;
+    private final AppProperties appProperties;
 
     @Override
     public AuthResponse register(RegisterRequest req) {
@@ -144,9 +147,20 @@ public class AuthServiceImpl implements AuthService {
         UserCredential credential = credentialRepository.findById(user.getId())
                 .orElseThrow(() -> AppException.unauthorized(INVALID_CREDENTIALS));
 
+        // Chống dò mật khẩu: đang bị khóa tạm thì không kiểm tra mật khẩu (429, như giới hạn OTP).
+        AppProperties.Login limits = appProperties.getLogin();
+        Instant checkedAt = Instant.now();
+        if (credential.getLockedUntil() != null && credential.getLockedUntil().isAfter(checkedAt)) {
+            throw lockedOut(credential.getLockedUntil(), checkedAt);
+        }
         if (!passwordEncoder.matches(password, credential.getPasswordHash())) {
+            Instant lockUntil = checkedAt.plusSeconds(limits.getLockSeconds());
+            if (credentialRepository.recordFailedLogin(user.getId(), limits.getMaxFailedAttempts(), lockUntil)) {
+                throw lockedOut(lockUntil, checkedAt);
+            }
             throw AppException.unauthorized(INVALID_CREDENTIALS);
         }
+        credentialRepository.clearFailedLogins(user.getId());
         // Chỉ báo "bị khóa" khi đã đúng mật khẩu: không để lộ trạng thái tài khoản cho người không biết mật khẩu.
         if (user.getStatus() != UserStatus.ACTIVE) {
             throw AppException.unauthorized("auth.account.locked");
@@ -155,6 +169,11 @@ public class AuthServiceImpl implements AuthService {
         userRepository.updateLastLoginAt(user.getId(), now);
         user.setLastLoginAt(now);
         return tokenService.issueTokens(user);
+    }
+
+    private static AppException lockedOut(Instant lockedUntil, Instant now) {
+        long minutes = Math.max(1, (Duration.between(now, lockedUntil).getSeconds() + 59) / 60);
+        return AppException.tooManyRequests("auth.login.tooManyAttempts", minutes);
     }
 
     @Override

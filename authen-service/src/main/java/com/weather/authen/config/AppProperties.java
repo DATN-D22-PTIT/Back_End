@@ -19,6 +19,7 @@ public class AppProperties {
 
     private Auth auth = new Auth();
     private Otp otp = new Otp();
+    private Login login = new Login();
     private Sms sms = new Sms();
     private Admin admin = new Admin();
     private Audit audit = new Audit();
@@ -94,12 +95,24 @@ public class AppProperties {
         private int maxAttempts = 5;
     }
 
+    /** Chống dò mật khẩu: khóa tạm đăng nhập bằng mật khẩu sau nhiều lần sai liên tiếp. */
+    @Data
+    public static class Login {
+        /** Số lần sai liên tiếp trước khi khóa tạm. */
+        private int maxFailedAttempts = 5;
+        /** Thời gian khóa tạm (giây). */
+        private long lockSeconds = 900;
+    }
+
     @Data
     public static class Sms {
         /** console | twilio */
         private String provider = "console";
-        /** Trả OTP trong response để test khi chạy provider console. Tắt ở môi trường thật. */
-        private boolean exposeOtpInResponse = true;
+        /**
+         * Trả OTP trong response (chỉ khi provider console) để thử trên máy dev. Mặc định tắt: bật nhầm ở môi trường thật thì
+         * ai cũng đăng nhập được bằng SĐT của người khác. Bật bằng SMS_EXPOSE_OTP=true (chỉ máy dev).
+         */
+        private boolean exposeOtpInResponse = false;
         private Twilio twilio = new Twilio();
     }
 

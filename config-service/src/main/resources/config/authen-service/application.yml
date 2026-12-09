@@ -79,10 +79,16 @@ app:
     ttl-seconds: 300
     resend-interval-seconds: 60
     max-attempts: 5
+  # Chống dò mật khẩu: sai liên tiếp max-failed-attempts lần thì khóa đăng nhập bằng mật khẩu lock-seconds giây (HTTP 429).
+  login:
+    max-failed-attempts: 5
+    lock-seconds: 900
   sms:
     # console: in OTP ra log (dev) | twilio: gửi SMS thật
     provider: ${SMS_PROVIDER:console}
-    expose-otp-in-response: true
+    # Trả OTP trong response khi provider console (thử trên máy dev). KHÔNG bật ở production: ai cũng đăng nhập được bằng SĐT
+    # của người khác. Bật bằng SMS_EXPOSE_OTP=true (.run/ của IntelliJ đã bật sẵn).
+    expose-otp-in-response: ${SMS_EXPOSE_OTP:false}
     twilio:
       account-sid: ${TWILIO_ACCOUNT_SID:}
       auth-token: ${TWILIO_AUTH_TOKEN:}

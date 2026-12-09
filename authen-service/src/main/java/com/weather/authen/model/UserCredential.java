@@ -28,5 +28,11 @@ public class UserCredential {
 
     private String passwordHash;
 
+    /** Số lần nhập sai mật khẩu liên tiếp (về 0 khi đăng nhập đúng hoặc khi bị khóa tạm). */
+    private Integer failedAttempts;
+
+    /** Khóa đăng nhập bằng mật khẩu tới thời điểm này sau quá nhiều lần sai (null = không khóa). */
+    private Instant lockedUntil;
+
     private Instant updatedAt;
 }

@@ -105,6 +105,9 @@ define('users', schema(['fullName', 'status', 'roles'], {
 define('user_credentials', schema(['passwordHash'], {
   _id: USER_ID_KEY,
   passwordHash: { bsonType: 'string', minLength: 20 },
+  // Chống dò mật khẩu (authen-service): số lần sai liên tiếp, khóa đăng nhập bằng mật khẩu tới thời điểm này.
+  failedAttempts: { bsonType: ['int', 'long', 'null'] },
+  lockedUntil: DATE_N,
   updatedAt: DATE
 }));
 

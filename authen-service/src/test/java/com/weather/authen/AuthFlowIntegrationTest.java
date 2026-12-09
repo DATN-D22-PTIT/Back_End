@@ -291,6 +291,36 @@ class AuthFlowIntegrationTest {
     }
 
     @Test
+    void passwordLoginLockedAfterRepeatedFailures() throws Exception {
+        postJson("/api/v1/auth/register", """
+                {"fullName":"Khóa Thử","email":"lock@gmail.com","password":"Passw0rd","confirmPassword":"Passw0rd"}""")
+                .andExpect(status().isCreated());
+        String wrong = "{\"identifier\":\"lock@gmail.com\",\"password\":\"wrong123\"}";
+        String right = "{\"identifier\":\"lock@gmail.com\",\"password\":\"Passw0rd\"}";
+
+        // Sai rồi đúng: bộ đếm về 0, chưa bị khóa
+        for (int i = 0; i < 4; i++) {
+            postJson("/api/v1/auth/login", wrong).andExpect(status().isUnauthorized());
+        }
+        postJson("/api/v1/auth/login", right).andExpect(status().isOk());
+
+        // Sai đủ 5 lần liên tiếp: lần thứ 5 bị khóa tạm, kể cả nhập đúng mật khẩu sau đó
+        for (int i = 0; i < 4; i++) {
+            postJson("/api/v1/auth/login", wrong).andExpect(status().isUnauthorized());
+        }
+        postJson("/api/v1/auth/login", wrong)
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("auth.login.tooManyAttempts"));
+        postJson("/api/v1/auth/login", right).andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void otpIsNotExposedByDefault() {
+        // Môi trường test bật expose-otp-in-response; giá trị mặc định (production) phải là tắt.
+        assertThat(new com.weather.authen.config.AppProperties().getSms().isExposeOtpInResponse()).isFalse();
+    }
+
+    @Test
     void providersAndOAuth2Redirect() throws Exception {
         mvc.perform(get("/api/v1/auth/providers"))
                 .andExpect(status().isOk())
