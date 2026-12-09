@@ -3,6 +3,7 @@ package com.weather.chatbot.component;
 import com.weather.chatbot.client.WeatherPlatformClient;
 import com.weather.chatbot.constant.ExplainTexts;
 import com.weather.chatbot.constant.IntentTypes;
+import com.weather.chatbot.constant.SimulationModes;
 import com.weather.chatbot.model.ChatConversation;
 import com.weather.chatbot.model.ChatMessage;
 import com.weather.chatbot.model.PendingSimulationAction;
@@ -270,6 +271,7 @@ public class RuleBasedResponder {
             }
             return rejected;
         }
+        proposal.action().setMode(parsed.sustained() ? SimulationModes.SUSTAINED : SimulationModes.SHOCK);
         return new AssistantBuildResult(proposal.message(),
                 Map.of("regionCode", proposal.action().getRegionCode(), "understoodBy", parsed.understoodBy()),
                 proposal.action());

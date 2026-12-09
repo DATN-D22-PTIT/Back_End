@@ -98,6 +98,7 @@ public class LocalAgent {
         String placeText = place.isEmpty() ? null : place;
         Map<String, Double> adjustments = new LinkedHashMap<>();
         Integer hours = null;
+        boolean sustained = false;
         IntentFallbackParser.TimeScope scope = null;
         String sessionId = null;
         String intent;
@@ -129,6 +130,7 @@ public class LocalAgent {
                     }
                 }
                 hours = args.path("hours").isInt() ? args.path("hours").asInt() : null;
+                sustained = args.path("sustained").asBoolean(false);
             }
             case AgentTools.EXPLAIN_SIMULATION -> {
                 intent = IntentTypes.SIMULATION_EXPLAIN;
@@ -140,7 +142,7 @@ public class LocalAgent {
             }
         }
         return Optional.of(new QueryUnderstanding.ParsedQuery(intent, scope, null, placeText, sessionId, hours, adjustments,
-                UNDERSTOOD_BY));
+                UNDERSTOOD_BY, sustained));
     }
 
     /** Địa danh phải thật sự có trong câu hỏi / hội thoại (chặn model tự điền địa điểm). */

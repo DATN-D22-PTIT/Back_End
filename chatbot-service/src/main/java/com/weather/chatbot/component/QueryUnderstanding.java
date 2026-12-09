@@ -51,11 +51,11 @@ public class QueryUnderstanding {
 
     /**
      * Kết quả phân tích. place: tỉnh nhận ra được; placeText: địa danh khác (xã, thành phố...) cần tra tiếp;
-     * timeScope / hours null nếu không nói.
+     * timeScope / hours null nếu không nói. sustained: kịch bản mô phỏng muốn duy trì thay đổi suốt thời gian mô phỏng.
      */
     public record ParsedQuery(String intent, IntentFallbackParser.TimeScope timeScope, ProvinceGazetteer.Place place,
                               String placeText, String sessionId, Integer hours, Map<String, Double> adjustments,
-                              String understoodBy) {
+                              String understoodBy, boolean sustained) {
     }
 
     public ParsedQuery understand(String message, Context context) {
@@ -136,7 +136,7 @@ public class QueryUnderstanding {
             hours = hours != null ? hours : context.hours();
         }
         return new ParsedQuery(intent, timeScope, place.orElse(null), placeText, parser.extractSessionId(message), hours,
-                adjustments, understoodBy);
+                adjustments, understoodBy, parser.asksSustained(message));
     }
 
     /** Địa danh LLM trả về phải thật sự có trong câu (chặn LLM tự điền địa điểm). */

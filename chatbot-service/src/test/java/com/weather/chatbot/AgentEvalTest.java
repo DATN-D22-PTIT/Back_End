@@ -290,6 +290,9 @@ class AgentEvalTest {
             if (!expectedKeys.contains("hours") && args.path("hours").isNumber() && args.path("hours").asInt() != 24) {
                 return "tự thêm số giờ";
             }
+            if (!expectedKeys.contains("sustained") && args.path("sustained").asBoolean(false)) {
+                return "tự bật chế độ duy trì";
+            }
         }
         return null;
     }

@@ -83,6 +83,12 @@ public class IntentFallbackParser {
     }
 
     /** Câu hỏi về mức thay đổi / chênh lệch ("gió và độ ẩm thay đổi như nào", "kết quả ra sao"). */
+    /** Người dùng muốn thay đổi được duy trì suốt thời gian mô phỏng (chế độ SUSTAINED), không chỉ áp một lần lúc bắt đầu. */
+    public boolean asksSustained(String message) {
+        return containsAny(" " + TextUtils.words(message) + " ", " duy tri ", " lien tuc ", " suot ", " giu nguyen ",
+                " sustained ", " throughout ", " the whole ");
+    }
+
     public boolean asksAboutChange(String message) {
         return containsAny(" " + TextUtils.words(message) + " ", " thay doi ", " chenh ", " khac ", " so voi ",
                 " ket qua ", " anh huong ", " tang bao nhieu ", " giam bao nhieu ");
