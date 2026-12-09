@@ -105,8 +105,10 @@ Module dùng chung: `commons` (ApiResponse, AppException, i18n), `security-commo
 4. ai-engine: `cd ai-engine && .venv/Scripts/python -m app` (lần đầu tạo venv: xem `ai-engine/README.md` mục 2).
 5. Frontend: trong repo FE `npm install` rồi `npm run dev -- --port 5174`, mở http://localhost:5174 (dùng `localhost`, không dùng
    `127.0.0.1`). Vite chạy nền bởi agent thường tự tắt sau ~2 giờ.
-6. Biến môi trường quan trọng (đầy đủ: README gốc mục "Cấu hình & biến môi trường", `.env.example`): `JWT_SECRET` (dev có mặc
-   định trong yml; trên máy chủ dự án đã đặt giá trị ngẫu nhiên bằng biến người dùng từ 9/12 – đổi thì mọi token cũ hết hiệu lực), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FRONTEND_URL` (**phải đúng cổng FE**, vd. `http://localhost:5174`),
+6. Biến môi trường quan trọng (đầy đủ: README gốc mục "Cấu hình & biến môi trường", `.env.example`): `JWT_SECRET` (**bắt buộc**
+   từ 9/12: khóa mặc định trong yml là công khai, service không khởi động với nó – `JwtSecretGuard` / gateway – trừ khi
+   `JWT_ALLOW_DEFAULT_SECRET=true`, chỉ máy dev; `.run/` và test Maven đã bật sẵn. Trên máy chủ dự án đã đặt giá trị ngẫu nhiên
+   bằng biến người dùng – đổi thì mọi token cũ hết hiệu lực), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FRONTEND_URL` (**phải đúng cổng FE**, vd. `http://localhost:5174`),
    `GOOGLE_ALLOWED_AUDIENCES` (tùy chọn, app iOS), `AI_ENGINE_URL`. Trên máy chủ dự án 3 biến Google / FRONTEND_URL đã đặt bằng
    `setx` (registry `HKCU\Environment`) – IntelliJ / terminal mở trước đó phải mở lại mới thấy.
 7. Kiểm tra nhanh: `GET http://localhost:8080/api/v1/forecast/hourly?locationId=01&hours=1` → 200;
@@ -124,7 +126,7 @@ Module dùng chung: `commons` (ApiResponse, AppException, i18n), `security-commo
 | M6 Tài khoản | ✅ | Hồ sơ, đổi mật khẩu, vai trò (admin), tùy chọn lưu theo tài khoản, thông báo, lịch sử hoạt động (của mình + toàn hệ thống cho admin) |
 | SSO Google | ✅ | Web: chuyển hướng OAuth2. Mobile: `POST /api/v1/auth/oauth2/google/token {idToken}` (authen-service/README.md) |
 
-Kiểm thử (9/12): backend **413 test** (gateway 12, authen 33, hazelcast 10, service1 178, service2 106, simulation 25, chatbot 49, trong đó 3 test đo / xuất dữ liệu cần bật riêng), pytest
+Kiểm thử (9/12): backend **414 test** (gateway 13, authen 33, hazelcast 10, service1 178, service2 106, simulation 25, chatbot 49, trong đó 3 test đo / xuất dữ liệu cần bật riêng), pytest
 ai-engine 38 + ai-training 28 (chạy `..\ai-engine\.venv\Scripts\python -m pytest` trong `ai-training/`), FE build OK (FE không
 có unit test). Chatbot đã push 2/12 (agent, chuẩn khí tượng có nguồn, tách `ChatServiceImpl` thành `RuleBasedResponder` / `SimulationActionRunner` / `PlatformData`).
 

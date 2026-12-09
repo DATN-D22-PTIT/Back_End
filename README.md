@@ -562,8 +562,9 @@ Bearer <accessToken>` khi đã đăng nhập. Phản hồi bọc `{ success, cod
   đầy đủ kèm giải thích ở `.env.example` (copy thành `.env`, file này đã nằm trong `.gitignore`).
   Ở môi trường thật bắt buộc đặt `JWT_SECRET` và client secret SSO.
 - Spring Boot **không tự đọc** `.env`: nạp vào shell trước khi chạy `java -jar` (Git Bash / Linux: `set -a; . ./.env; set +a`)
-  hoặc khai báo trong Run Configuration / EnvFile của IDE. Không nạp thì service chạy bằng giá trị mặc định dev
-  (kể cả `JWT_SECRET` mẫu công khai).
+  hoặc khai báo trong Run Configuration / EnvFile của IDE. Không đặt `JWT_SECRET` thì service **không khởi động** (khóa mặc
+  định trong yml công khai trên GitHub, `JwtSecretGuard`), trừ khi đặt `JWT_ALLOW_DEFAULT_SECRET=true` – chỉ cho máy dev
+  (các cấu hình `.run/` của IntelliJ và test Maven đã bật sẵn).
 - Biến đặt nhưng để **trống** (`JWT_SECRET=`) không lấy giá trị mặc định mà ghi đè bằng chuỗi rỗng: chỉ đặt khi có giá trị thật.
 - Không dùng `SERVER_PORT` chung: Spring Boot áp biến này cho mọi service. Đổi cổng một service: `--server.port=<cổng>`.
 - Tham số tinh chỉnh khác (`app.*`) và giá trị mặc định nằm trong `config/*Properties` của từng service; đổi khi chạy bằng
@@ -572,10 +573,12 @@ Bearer <accessToken>` khi đã đăng nhập. Phản hồi bọc `{ success, cod
 | Biến | Dùng ở | Ý nghĩa |
 |---|---|---|
 | `CONFIG_SERVER_URL`, `EUREKA_URL` | api-gateway, authen-service, hazelcast-service, service1, service2, simulation-service | Config server, Eureka |
+| `EUREKA_INSTANCE_IP_ADDRESS` | mọi service đăng ký Eureka (biến chuẩn của Spring, không cần khai báo trong yml) | IP service khai báo với Eureka. Không đặt = Eureka tự dò IP (máy có card mạng ảo / VPN có thể dò ra IP của card đó). Chạy nhiều máy hoặc dò sai IP: đặt IP nội bộ của từng máy |
 | `AUTH_MONGODB_URI`, `WEATHER_MONGODB_URI` | authen-service; service1, service2, simulation-service, ai-engine | MongoDB `weather_auth_db`, `weather_db` |
 | `FRONTEND_URL` | authen-service | URL cụ thể của FE để redirect sau SSO |
 | `CORS_ALLOWED_ORIGIN_PATTERNS` | api-gateway | Origin được gọi API (mẫu, hỗ trợ cổng `[*]`) |
-| `JWT_SECRET` | authen-service, api-gateway, service1, service2, hazelcast-service, simulation-service | Khóa ký JWT (tối thiểu 32 byte), giống nhau ở mọi service: authen-service ký, các service còn lại kiểm tra |
+| `JWT_SECRET` | authen-service, api-gateway, service1, service2, hazelcast-service, simulation-service, chatbot-service | Khóa ký JWT (tối thiểu 32 byte, ngẫu nhiên), giống nhau ở mọi service: authen-service ký, các service còn lại kiểm tra. **Bắt buộc**: còn khóa mặc định thì service không khởi động |
+| `JWT_ALLOW_DEFAULT_SECRET` | như trên | `true` = cho dùng khóa mặc định công khai trong yml. **Chỉ máy dev / test**, không đặt ở production |
 | `AI_ENGINE_URL`, `AI_ENGINE_API_KEY` | simulation-service (ai-engine đọc `AI_ENGINE_API_KEY`) | Địa chỉ ai-engine (mặc định `http://localhost:8090`); khóa API tùy chọn (để trống = tắt) |
 | `FIREBASE_CREDENTIALS_FILE`, `FIREBASE_PROJECT_ID`, `FCM_ANDROID_CHANNEL_ID`, `PUSH_ENABLED` | service1 | Thông báo đẩy tới app mobile: đường dẫn file khóa service account Firebase (**không commit**; trống = không gửi), mục "App mobile" |
 | `GOOGLE_*`, `MICROSOFT_*` | authen-service | Client SSO (cách tạo và đặt: mục "Đăng nhập Google (SSO)" bên dưới); `GOOGLE_ALLOWED_AUDIENCES`: client ID được chấp nhận cho đăng nhập Google từ app mobile (trống = client Web) |
