@@ -126,7 +126,7 @@ Module dùng chung: `commons` (ApiResponse, AppException, i18n), `security-commo
 | M6 Tài khoản | ✅ | Hồ sơ, đổi mật khẩu, vai trò (admin), tùy chọn lưu theo tài khoản, thông báo, lịch sử hoạt động (của mình + toàn hệ thống cho admin) |
 | SSO Google | ✅ | Web: chuyển hướng OAuth2. Mobile: `POST /api/v1/auth/oauth2/google/token {idToken}` (authen-service/README.md) |
 
-Kiểm thử (9/12): backend **414 test** (gateway 13, authen 33, hazelcast 10, service1 178, service2 106, simulation 25, chatbot 49, trong đó 3 test đo / xuất dữ liệu cần bật riêng), pytest
+Kiểm thử (9/12): backend **416 test** (gateway 13, authen 35, hazelcast 10, service1 178, service2 106, simulation 25, chatbot 49, trong đó 3 test đo / xuất dữ liệu cần bật riêng), pytest
 ai-engine 38 + ai-training 28 (chạy `..\ai-engine\.venv\Scripts\python -m pytest` trong `ai-training/`), FE build OK (FE không
 có unit test). Chatbot đã push 2/12 (agent, chuẩn khí tượng có nguồn, tách `ChatServiceImpl` thành `RuleBasedResponder` / `SimulationActionRunner` / `PlatformData`).
 
@@ -294,7 +294,10 @@ mô phỏng đã train xong và DEPLOYED (mục B). Phương án đã chốt:
 - **Chatbot (2026-11-11)**: LLM tự chạy (Qwen2.5-3B + QLoRA + Ollama), **không dùng API trả phí**; LLM không tự tạo số liệu
   (mục 5F). Làm sau khi có model mô phỏng.
 - `simulation-service` (Java) + `ai-engine` (Python) tách riêng; M3 + M5 ở simulation-service.
-- Quy ước mã lỗi 403 / 401 ở mục 1.3.
+- Quy ước mã lỗi 403 / 401 ở mục 1.3. Ngoại lệ có sẵn: giới hạn số lần (OTP, và từ 9/12 đăng nhập mật khẩu sai 5 lần liên tiếp
+  → khóa 15 phút) trả **429** (`auth.otp.tooManyAttempts`, `auth.login.tooManyAttempts`) – app mobile cần xử lý.
+- **Bảo mật production (9/12)**: `JWT_SECRET` bắt buộc (mục 3.6); OTP chỉ trả trong response khi `SMS_PROVIDER=console` **và**
+  `SMS_EXPOSE_OTP=true` (mặc định tắt, `.run/` bật sẵn) – production dùng `twilio`.
 - Gió lưu và trả theo **m/s** (service2, M3, M5, ai-engine); FE tự đổi đơn vị theo tùy chọn người dùng.
 - `weather_grid_data` giữ 365 ngày; `forecast_archive` giữ lâu dài; quan trắc nạp bù tối đa 30 ngày.
 

@@ -4,6 +4,15 @@ Port 8084, Eureka `AUTHEN-SERVICE`, MongoDB `weather_auth_db` (`AUTH_MONGODB_URI
 SSO, quản trị người dùng, nhật ký, mã lỗi token): README gốc của repo (mục "authen-service: ..." và "Mã lỗi xác thực"). File này
 ghi phần lịch sử hoạt động của chính người dùng (UC6.6) và đăng nhập Google từ app mobile.
 
+## Chống dò mật khẩu và OTP (9/12)
+
+- `POST /api/v1/auth/login`: sai mật khẩu **5 lần liên tiếp** (`app.login.max-failed-attempts`) thì khóa đăng nhập bằng mật khẩu
+  **15 phút** (`app.login.lock-seconds`): lần sai thứ 5 và mọi lần đăng nhập (kể cả đúng mật khẩu) trong thời gian khóa trả
+  **429** `auth.login.tooManyAttempts` ("thử lại sau {n} phút"), như giới hạn OTP. Đăng nhập đúng thì bộ đếm về 0. Bộ đếm /
+  thời điểm khóa lưu ở `user_credentials.failedAttempts` / `lockedUntil`. Đăng nhập SSO / OTP không bị ảnh hưởng.
+- `POST /api/v1/auth/otp/send`: chỉ trả `devOtp` khi `SMS_PROVIDER=console` **và** `SMS_EXPOSE_OTP=true` (mặc định tắt từ 9/12;
+  `.run/` của IntelliJ và test bật sẵn). Production phải dùng `SMS_PROVIDER=twilio`.
+
 ## Lịch sử hoạt động của tôi (UC6.6) – `GET /api/v1/auth/me/audit-logs`
 
 Bắt buộc access token (thiếu / sai -> 401 `error.unauthorized`, hết hạn -> 403 `auth.token.expired`). Chỉ trả nhật ký

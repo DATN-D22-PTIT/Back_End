@@ -582,7 +582,8 @@ Bearer <accessToken>` khi đã đăng nhập. Phản hồi bọc `{ success, cod
 | `AI_ENGINE_URL`, `AI_ENGINE_API_KEY` | simulation-service (ai-engine đọc `AI_ENGINE_API_KEY`) | Địa chỉ ai-engine (mặc định `http://localhost:8090`); khóa API tùy chọn (để trống = tắt) |
 | `FIREBASE_CREDENTIALS_FILE`, `FIREBASE_PROJECT_ID`, `FCM_ANDROID_CHANNEL_ID`, `PUSH_ENABLED` | service1 | Thông báo đẩy tới app mobile: đường dẫn file khóa service account Firebase (**không commit**; trống = không gửi), mục "App mobile" |
 | `GOOGLE_*`, `MICROSOFT_*` | authen-service | Client SSO (cách tạo và đặt: mục "Đăng nhập Google (SSO)" bên dưới); `GOOGLE_ALLOWED_AUDIENCES`: client ID được chấp nhận cho đăng nhập Google từ app mobile (trống = client Web) |
-| `SMS_PROVIDER`, `TWILIO_*` | authen-service | Gửi OTP (`console` / `twilio`) |
+| `SMS_PROVIDER`, `TWILIO_*` | authen-service | Gửi OTP (`console` / `twilio`). Production phải dùng `twilio` (console chỉ in mã ra log) |
+| `SMS_EXPOSE_OTP` | authen-service | `true` = trả mã OTP trong response `/auth/otp/send` (`devOtp`) khi `SMS_PROVIDER=console`, để thử trên máy dev. Mặc định tắt; **không bật ở production** (ai cũng đăng nhập được bằng SĐT người khác). `.run/` đã bật sẵn |
 | `HZ_CLUSTER_NAME`, `HZ_MEMBERS`, `HZ_PORT` | hazelcast-service (member), service1 (client) | Cụm Hazelcast |
 | `HZ_INSTANCE_NAME`, `HZ_PUBLIC_ADDRESS` | hazelcast-service | Tên instance, địa chỉ quảng bá cho client |
 | `HAZELCAST_ENABLED`, `PHOTON_ENABLED`, `NOMINATIM_ENABLED`, `WEATHER_SCHEDULER_ENABLED`, `NOMINATIM_USER_AGENT` | service1 | Bật / tắt cache cụm, nguồn geocode, mọi job nạp dữ liệu (thời tiết, biển, bão, lũ); User-Agent gọi nguồn ngoài |
