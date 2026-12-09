@@ -15,7 +15,9 @@ import com.weather.service1.util.TimeUtils;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Chuyển ảnh chụp thời tiết ({@link WeatherSnapshotEntry} / {@link WeatherMetrics}) -> DTO trả về: giá trị lớp bản đồ
@@ -27,7 +29,7 @@ public class WeatherSnapshotMapper {
 
     /**
      * Giá trị lớp tại một tỉnh / xã: value theo metricField của lớp; lớp gió kèm hướng gió và u / v (m/s), lớp gió giật kèm
-     * hướng gió, lớp mưa kèm xác suất mưa.
+     * hướng gió, lớp mưa kèm xác suất mưa; mọi lớp kèm chỉ số đi kèm theo WeatherLayers.EXTRAS.
      */
     public LayerValuesResponse.LayerValue toLayerValue(String code, String layerKey, String metricField, WeatherMetrics m,
                                                        double lat, double lon) {
@@ -52,7 +54,14 @@ public class WeatherSnapshotMapper {
         if (layerKey.equals(WeatherLayers.RAIN)) {
             probability = m.precipitationProbability();
         }
-        return new LayerValuesResponse.LayerValue(code, v, dir, u, vv, probability, lat, lon);
+        Map<String, Double> extra = new LinkedHashMap<>();
+        for (String field : WeatherLayers.EXTRAS.getOrDefault(layerKey, List.of())) {
+            Double x = m.value(field);
+            if (x != null) {
+                extra.put(field, x);
+            }
+        }
+        return new LayerValuesResponse.LayerValue(code, v, dir, u, vv, probability, lat, lon, extra);
     }
 
     /**

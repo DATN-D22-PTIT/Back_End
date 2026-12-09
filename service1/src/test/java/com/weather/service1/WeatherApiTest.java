@@ -97,7 +97,9 @@ class WeatherApiTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.data.values[0].code").value("01"))
                 .andExpect(jsonPath("$.data.values[0].value").value(30.5))
                 .andExpect(jsonPath("$.data.values[0].lat").exists())
-                .andExpect(jsonPath("$.data.values[0].u").doesNotExist());
+                .andExpect(jsonPath("$.data.values[0].u").doesNotExist())
+                // Chỉ số đi kèm của lớp nhiệt độ (WeatherLayers.EXTRAS): cảm giác như.
+                .andExpect(jsonPath("$.data.values[0].extra.feelsLike").value(35.0));
         // Gió 36 km/h (10 m/s) thổi từ hướng đông (90°): u = -10, v = 0.
         mvc.perform(get("/api/v1/map/weather").param("layer", "wind"))
                 .andExpect(status().isOk())
@@ -110,7 +112,8 @@ class WeatherApiTest extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.metricField").value("precipitation"))
                 .andExpect(jsonPath("$.data.values[0].value").value(1.2))
-                .andExpect(jsonPath("$.data.values[0].probability").value(60.0));
+                .andExpect(jsonPath("$.data.values[0].probability").value(60.0))
+                .andExpect(jsonPath("$.data.values[0].extra").doesNotExist());
         mvc.perform(get("/api/v1/map/weather/all"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.stale").value(false))
