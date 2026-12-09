@@ -6,6 +6,9 @@
     <option name="VM_PARAMETERS" value="-Djava.net.preferIPv4Stack=true" />
     <module name="service-registry" />
     <shortenClasspath name="ARGS_FILE" />
+    <envs>
+      <env name="JWT_ALLOW_DEFAULT_SECRET" value="true" />
+    </envs>
     <method v="2">
       <option name="Make" enabled="true" />
     </method>

@@ -66,7 +66,7 @@ class GatewayRouteConfigTest {
                     assertThat(ctx).hasNotFailed();
                     security = ctx.getBean(GatewaySecurityProperties.class);
                 });
-        filter = new JwtAuthGlobalFilter(security, SECRET, ISSUER,
+        filter = new JwtAuthGlobalFilter(security, SECRET, false, ISSUER,
                 new GatewayMessages(GatewayI18nConfig.createMessageSource(), new GatewayI18nProperties("vi", List.of("vi", "en"))));
     }
 

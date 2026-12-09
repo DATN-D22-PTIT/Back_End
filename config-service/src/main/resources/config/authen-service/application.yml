@@ -53,6 +53,8 @@ eureka:
 jwt:
   # HS256 yêu cầu tối thiểu 32 byte. Đổi giá trị này ở môi trường thật (biến môi trường JWT_SECRET).
   secret: ${JWT_SECRET:WEATHER_FORECAST_SECRET_KEY_CHANGE_ME_2026_AT_LEAST_32_BYTES}
+  # Khóa mặc định trên là công khai: service không khởi động với nó trừ khi JWT_ALLOW_DEFAULT_SECRET=true (chỉ máy dev).
+  allow-default-secret: ${JWT_ALLOW_DEFAULT_SECRET:false}
   access-token-expiration: 900
   refresh-token-expiration: 604800
 

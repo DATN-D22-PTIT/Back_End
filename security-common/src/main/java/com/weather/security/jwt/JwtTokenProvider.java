@@ -29,9 +29,7 @@ public class JwtTokenProvider {
     private final SecretKey key;
 
     public JwtTokenProvider(JwtProperties properties) {
-        if (properties.getSecret() == null || properties.getSecret().getBytes(StandardCharsets.UTF_8).length < 32) {
-            throw new IllegalStateException("jwt.secret must be at least 32 bytes");
-        }
+        JwtSecretGuard.requireSafe(properties.getSecret(), properties.isAllowDefaultSecret());
         this.properties = properties;
         this.key = Keys.hmacShaKeyFor(properties.getSecret().getBytes(StandardCharsets.UTF_8));
     }

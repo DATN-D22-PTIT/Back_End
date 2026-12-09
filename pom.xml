@@ -60,4 +60,21 @@
             </dependency>
         </dependencies>
     </dependencyManagement>
+
+    <build>
+        <pluginManagement>
+            <plugins>
+                <!-- Test chạy với khóa JWT mặc định trong yml (JwtSecretGuard chặn khóa này khi chạy thật). -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-surefire-plugin</artifactId>
+                    <configuration>
+                        <environmentVariables>
+                            <JWT_ALLOW_DEFAULT_SECRET>true</JWT_ALLOW_DEFAULT_SECRET>
+                        </environmentVariables>
+                    </configuration>
+                </plugin>
+            </plugins>
+        </pluginManagement>
+    </build>
 </project>

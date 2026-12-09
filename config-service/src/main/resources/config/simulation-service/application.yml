@@ -39,6 +39,8 @@ logging:
 # Kiểm tra JWT (security-common): mọi API yêu cầu RESEARCHER / ADMIN (ghi Module 5: ADMIN).
 jwt:
   secret: ${JWT_SECRET:WEATHER_FORECAST_SECRET_KEY_CHANGE_ME_2026_AT_LEAST_32_BYTES}
+  # Khóa mặc định trên là công khai: service không khởi động với nó trừ khi JWT_ALLOW_DEFAULT_SECRET=true (chỉ máy dev).
+  allow-default-secret: ${JWT_ALLOW_DEFAULT_SECRET:false}
   issuer: weather-forecast-authen
 
 app:

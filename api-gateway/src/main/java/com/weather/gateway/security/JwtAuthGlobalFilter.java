@@ -43,6 +43,8 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
     public static final String HEADER_USER_ROLES = "X-User-Roles";
 
     private static final String BEARER_PREFIX = "Bearer ";
+    /** Khóa mặc định trong yml (công khai trên GitHub), chỉ dùng khi bật jwt.allow-default-secret. */
+    static final String DEFAULT_DEV_SECRET = "WEATHER_FORECAST_SECRET_KEY_CHANGE_ME_2026_AT_LEAST_32_BYTES";
 
     private final AntPathMatcher pathMatcher = new AntPathMatcher();
     private final GatewaySecurityProperties properties;
@@ -52,10 +54,16 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
 
     public JwtAuthGlobalFilter(GatewaySecurityProperties properties,
                                @Value("${jwt.secret}") String secret,
+                               @Value("${jwt.allow-default-secret:false}") boolean allowDefaultSecret,
                                @Value("${jwt.issuer:weather-forecast-authen}") String issuer,
                                GatewayMessages messages) {
         this.properties = properties;
         this.messages = messages;
+        // Như JwtSecretGuard của security-common (gateway chạy WebFlux nên không dùng module đó): chặn khóa mặc định công khai.
+        if (DEFAULT_DEV_SECRET.equals(secret) && !allowDefaultSecret) {
+            throw new IllegalStateException("jwt.secret is the public default key: set JWT_SECRET (random, >= 32 bytes), "
+                    + "or JWT_ALLOW_DEFAULT_SECRET=true on a development machine only");
+        }
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.issuer = issuer;
     }

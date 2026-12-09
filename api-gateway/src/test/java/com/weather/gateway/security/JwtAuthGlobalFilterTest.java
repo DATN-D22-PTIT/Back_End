@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class JwtAuthGlobalFilterTest {
 
@@ -30,9 +31,20 @@ class JwtAuthGlobalFilterTest {
 
     private final JwtAuthGlobalFilter filter = new JwtAuthGlobalFilter(
             new GatewaySecurityProperties(List.of("/api/v1/auth/**", "/api/v1/map/**", "/api/v1/geo/**"), List.of("/api/v1/auth/**")),
-            SECRET, ISSUER,
+            SECRET, false, ISSUER,
             new GatewayMessages(GatewayI18nConfig.createMessageSource(),
                     new GatewayI18nProperties("vi", List.of("vi", "en"))));
+
+    @Test
+    void defaultPublicSecretIsRejectedUnlessAllowed() {
+        GatewayMessages messages = new GatewayMessages(GatewayI18nConfig.createMessageSource(),
+                new GatewayI18nProperties("vi", List.of("vi", "en")));
+        GatewaySecurityProperties security = new GatewaySecurityProperties(List.of(), List.of());
+        assertThatThrownBy(() -> new JwtAuthGlobalFilter(security, JwtAuthGlobalFilter.DEFAULT_DEV_SECRET, false, ISSUER,
+                messages)).isInstanceOf(IllegalStateException.class);
+        assertThat(new JwtAuthGlobalFilter(security, JwtAuthGlobalFilter.DEFAULT_DEV_SECRET, true, ISSUER, messages))
+                .isNotNull();
+    }
 
     @Test
     void publicPathWithValidTokenForwardsIdentity() {
