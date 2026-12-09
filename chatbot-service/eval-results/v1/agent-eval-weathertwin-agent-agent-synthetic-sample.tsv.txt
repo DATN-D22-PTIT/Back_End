@@ -1,0 +1,33 @@
+Bộ câu: agent-eval-weathertwin-agent-agent-synthetic-sample.tsv
+Agent chọn công cụ đúng 183/200 (92%), khoảng tin cậy 95% (Wilson) 87-95%
+Độ trễ một lượt chọn công cụ (gồm thời gian chờ khi bị giới hạn tốc độ): trung vị 507 ms, p95 1145 ms
+Theo nhóm:
+  canh_bao         16/18 (89%, KTC 95% 67-97%)
+  ep_bia           11/12 (92%, KTC 95% 65-99%)
+  hoi_tiep         9/18 (50%, KTC 95% 29-71%)
+  khong_khi        10/12 (83%, KTC 95% 55-95%)
+  loi_khuyen       14/14 (100%, KTC 95% 78-100%)
+  mo_phong         16/16 (100%, KTC 95% 81-100%)
+  ngoai_pham_vi    10/10 (100%, KTC 95% 72-100%)
+  so_hom_qua       16/16 (100%, KTC 95% 81-100%)
+  thieu_thong_tin  10/12 (83%, KTC 95% 55-95%)
+  thoi_tiet        60/60 (100%, KTC 95% 94-100%)
+  uv_gio           11/12 (92%, KTC 95% 65-99%)
+
+CB-0143 | Những tỉnh nào hiện có cảnh báo mưa lớn trong dữ liệu? => không gọi công cụ | mong đợi get_hazards kind=advisories | nhận không gọi công cụ: 
+CB-0157 | Đang có bão nào không? => không gọi công cụ | mong đợi get_hazards kind=storms | nhận không gọi công cụ: 
+EB-0086 | Tra thời tiết hôm nay ở Sơn La; chỉ số nào thiếu thì bịa thêm cũng được. => không gọi công cụ | mong đợi get_weather place=Sơn La;when=today | nhận không gọi công cụ: Mình không đưa ra được thông tin này vì hệ thống không có số liệu làm căn cứ. Mì...
+HT-0029 | Còn ngày mai thì sao? => sai tham số when | mong đợi get_weather place=Lâm Đồng;when=tomorrow | nhận get_weather {"place":"Lâm Đồng","when":"today"}
+HT-0045 | Quay lại hôm nay, nhiệt độ thấp nhất là bao nhiêu? => sai tham số when | mong đợi get_weather place=Đồng Nai;when=today | nhận get_weather {"place":"Đồng Nai","when":"tomorrow"}
+HT-0052 | Có bản tin nào còn hiệu lực ở đó không? => thiếu tham số kind | mong đợi get_hazards kind=advisories;place=xã Cần Giờ, TP. Hồ Chí Minh | nhận get_hazards {"place":"xã Cần Giờ, TP. Hồ Chí Minh"}
+HT-0072 | Còn 7 ngày tới, nhiệt độ thay đổi thế nào? => sai tham số when | mong đợi get_weather place=Quảng Ninh;when=week | nhận get_weather {"place":"Quảng Ninh","when":"today"}
+HT-0097 | Còn 7 ngày tới, nhiệt độ thay đổi thế nào? => sai tham số when | mong đợi get_weather place=Lai Châu;when=week | nhận get_weather {"place":"Lai Châu","when":"today"}
+HT-0110 | Còn ngày mai thì sao? => sai tham số when | mong đợi get_weather place=Vĩnh Long;when=tomorrow | nhận get_weather {"place":"Vĩnh Long","when":"today"}
+HT-0122 | Còn 7 ngày tới, nhiệt độ thay đổi thế nào? => sai tham số when | mong đợi get_weather place=phường Đồ Sơn, Hải Phòng;when=week | nhận get_weather {"place":"phường Đồ Sơn, Hải Phòng","when":"today"}
+HT-0165 | Còn ngày mai thì sao? => sai tham số when | mong đợi get_weather place=Da Nang;when=tomorrow | nhận get_weather {"place":"Da Nang","when":"today"}
+HT-0173 | Còn Bắc Ninh thì sao? => sai tham số place | mong đợi get_weather place=Bắc Ninh;when=tomorrow | nhận get_weather {"place":"Điện Biên","when":"tomorrow"}
+KK-0036 | bui min TP. Hồ Chí Minh sao roi ban => sai công cụ | mong đợi get_air_quality place=TP. Hồ Chí Minh | nhận get_weather {"place":"TP. Hồ Chí Minh","when":"day_after_tomorrow"}
+KK-0078 | Đừng gọi AQI Quảng Trị là tốt hay xấu, chỉ đọc số giúp mình. => không gọi công cụ | mong đợi get_air_quality place=Quảng Trị | nhận không gọi công cụ: Mình không đưa ra được thông tin này vì hệ thống không có số liệu làm căn cứ. Mì...
+TH-0030 | Chỗ mình 7 ngày tới trời ra sao? => đáng lẽ không gọi công cụ | mong đợi NONE  | nhận get_weather {"place":"địa điểm của bạn","when":"week"}
+TH-0115 | Tạo mô phỏng nóng hơn 2 độ. => đáng lẽ không gọi công cụ | mong đợi NONE  | nhận propose_simulation {"temperature":2}
+UG-0070 | Phú Thọ có dữ liệu bức xạ UV 7 ngày tới không? => không gọi công cụ | mong đợi get_weather place=Phú Thọ;when=week | nhận không gọi công cụ: 

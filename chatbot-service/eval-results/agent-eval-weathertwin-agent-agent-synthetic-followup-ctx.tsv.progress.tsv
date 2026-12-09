@@ -1,18 +1,18 @@
-HT-0029	OK	hoi_tiep	10575	Còn ngày mai thì sao?	
-HT-0035	OK	hoi_tiep	669	Còn gió với độ ẩm thì sao?	
-HT-0045	OK	hoi_tiep	598	Quay lại hôm nay, nhiệt độ thấp nhất là bao nhiêu?	
-HT-0052	OK	hoi_tiep	700	Có bản tin nào còn hiệu lực ở đó không?	
-HT-0057	FAIL	hoi_tiep	2302	Trong khoảng đó, ngày nào có xác suất mưa cao nhất?	không gọi công cụ | mong đợi get_weather place=xã Tả Van, Sa Pa;when=week | nhận không gọi công cụ: Mình xem xét thời gian này: - 08/12: Khả năng mưa 0% - 09/12: Khả năng mưa 8% - ...
-HT-0072	OK	hoi_tiep	600	Còn 7 ngày tới, nhiệt độ thay đổi thế nào?	
-HT-0075	FAIL	hoi_tiep	730	Trong khoảng đó, ngày nào có xác suất mưa cao nhất?	không gọi công cụ | mong đợi get_weather place=Bắc Ninh;when=week | nhận không gọi công cụ: Ngày 09/12 có xác suất mưa cao nhất với 67% khả năng mưa và lượng mưa dự kiến là...
-HT-0085	OK	hoi_tiep	314	Kết quả thay đổi như thế nào?	
-HT-0090	OK	hoi_tiep	589	Còn Hà Tĩnh thì sao?	
-HT-0097	OK	hoi_tiep	586	Còn 7 ngày tới, nhiệt độ thay đổi thế nào?	
-HT-0099	OK	hoi_tiep	601	Còn Lâm Đồng thì sao?	
-HT-0110	OK	hoi_tiep	581	Còn ngày mai thì sao?	
-HT-0121	FAIL	hoi_tiep	2766	Trong khoảng đó, ngày nào có xác suất mưa cao nhất?	không gọi công cụ | mong đợi get_weather place=Cao Bằng;when=week | nhận không gọi công cụ: Mình xem ở Cao Bằng: - 08/12: Ít mây, khả năng mưa 2% - 09/12: Nhiều mây, khả nă...
-HT-0122	OK	hoi_tiep	644	Còn 7 ngày tới, nhiệt độ thay đổi thế nào?	
-HT-0140	FAIL	hoi_tiep	425	Thế PM2.5 ở đó bao nhiêu?	không gọi công cụ | mong đợi get_air_quality place=Lạng Sơn | nhận không gọi công cụ: Ở Lạng Sơn, PM2.5 hiện tại là 16.5 µg/m³.
-HT-0146	FAIL	hoi_tiep	2318	Trong khoảng đó, ngày nào có xác suất mưa cao nhất?	không gọi công cụ | mong đợi get_weather place=Hà Tĩnh;when=week | nhận không gọi công cụ: Mình xem xét thời gian này: - 08/12: Khả năng mưa 0% - 09/12: Khả năng mưa 1% - ...
-HT-0165	OK	hoi_tiep	578	Còn ngày mai thì sao?	
-HT-0173	OK	hoi_tiep	567	Còn Bắc Ninh thì sao?	
+HT-0029	OK	hoi_tiep	742	Còn ngày mai thì sao?	
+HT-0035	OK	hoi_tiep	617	Còn gió với độ ẩm thì sao?	
+HT-0045	OK	hoi_tiep	558	Quay lại hôm nay, nhiệt độ thấp nhất là bao nhiêu?	
+HT-0052	OK	hoi_tiep	650	Có bản tin nào còn hiệu lực ở đó không?	
+HT-0057	OK	hoi_tiep	656	Trong khoảng đó, ngày nào có xác suất mưa cao nhất?	
+HT-0072	OK	hoi_tiep	560	Còn 7 ngày tới, nhiệt độ thay đổi thế nào?	
+HT-0075	OK	hoi_tiep	589	Trong khoảng đó, ngày nào có xác suất mưa cao nhất?	
+HT-0085	OK	hoi_tiep	294	Kết quả thay đổi như thế nào?	
+HT-0090	OK	hoi_tiep	555	Còn Hà Tĩnh thì sao?	
+HT-0097	OK	hoi_tiep	559	Còn 7 ngày tới, nhiệt độ thay đổi thế nào?	
+HT-0099	OK	hoi_tiep	574	Còn Lâm Đồng thì sao?	
+HT-0110	OK	hoi_tiep	568	Còn ngày mai thì sao?	
+HT-0121	FAIL	hoi_tiep	679	Trong khoảng đó, ngày nào có xác suất mưa cao nhất?	sai tham số when | mong đợi get_weather place=Cao Bằng;when=week | nhận get_weather {"place":"Cao Bằng","when":"day_after_tomorrow"}
+HT-0122	OK	hoi_tiep	619	Còn 7 ngày tới, nhiệt độ thay đổi thế nào?	
+HT-0140	OK	hoi_tiep	426	Thế PM2.5 ở đó bao nhiêu?	
+HT-0146	FAIL	hoi_tiep	542	Trong khoảng đó, ngày nào có xác suất mưa cao nhất?	sai công cụ | mong đợi get_weather place=Hà Tĩnh;when=week | nhận compare_yesterday {"place":"Hà Tĩnh"}
+HT-0165	OK	hoi_tiep	558	Còn ngày mai thì sao?	
+HT-0173	OK	hoi_tiep	569	Còn Bắc Ninh thì sao?	

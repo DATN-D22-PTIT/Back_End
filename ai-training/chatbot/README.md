@@ -103,6 +103,29 @@ Lưu ý khi đưa vào báo cáo:
 - Câu test là câu tổng hợp cùng nguồn với câu train (khác họ mẫu câu); chưa đo trên câu hỏi thật của người dùng
   (`agent-real-template.tsv`).
 
+## Kết quả bản 2 (9/12/2026)
+
+**Huấn luyện bản 2** (9/12/2026): dữ liệu `data/` hiện tại (có câu bot trong ngữ cảnh + câu `sustained`; train 946, val 114),
+Colab T4, cùng notebook / tham số với bản 1 (2 epoch, 238 bước). Nạp vào Ollama tên `weathertwin-agent` (bản 1 giữ lại tên
+`weathertwin-agent-v1`, file `weathertwin-agent-v1-Q4_K_M.gguf`, không commit). Chưa ghi loss / thời gian train của bản 2.
+
+Đo cùng ngày, cùng cách chấm (sau khi tính `hours` bỏ trống = 24 giờ mặc định), cùng điều kiện như bản 1 (dữ liệu tổng hợp do AI
+sinh, nhãn dự kiến chưa có người độc lập duyệt; người đo: tác giả; mỗi bộ đo một lần; KTC 95% Wilson):
+
+| Bộ đo | Bản 1 | Bản 2 |
+|---|---|---|
+| 200 câu (`agent-synthetic-sample.tsv`) | 183/200 (92%), KTC 87–95% | 181/200 (91%), KTC 86–94% |
+| 18 câu hỏi tiếp có câu bot (`followup-ctx`) | 13/18 (72%), KTC 49–88% | **16/18 (89%)**, KTC 67–97% |
+| 16 câu duy trì (`sustained`, cụm chưa thấy khi train) | 15/16 (94%), KTC 72–99% | 14/16 (88%), KTC 64–97% |
+| Trung vị độ trễ (bộ 200 câu, RTX 3050 4 GB) | – | 0,48 s |
+
+Đọc kết quả: bản 2 tốt hơn ở câu hỏi tiếp khi ngữ cảnh có câu bot (đúng như chatbot thật), các bộ khác chênh 1–2 câu, nằm trong
+khoảng tin cậy chồng nhau nên **không kết luận được bản nào hơn** ở các bộ đó. Nhóm hỏi tiếp của bộ 200 câu (ngữ cảnh không có
+câu bot, khác chatbot thật) bản 2 8/18. Hai câu `sustained` bản 2 bỏ sót đều có cụm "liên tục" / "duy trì": `LocalAgent` vẫn bật
+SUSTAINED theo từ khóa của luồng luật (`IntentFallbackParser.asksSustained`), nên trong chatbot hai câu này ra đúng; số đo trên là
+của riêng model. Chatbot dùng bản 2 từ 9/12. Kết quả bản 1: `chatbot-service/eval-results/v1/`, bản 1 với model tên
+`weathertwin-agent-v1` (bộ followup-ctx đo lại cùng ngày): `eval-results/agent-eval-weathertwin-agent-v1-*`.
+
 ## Giấy phép
 
 Qwen2.5-3B-Instruct dùng **Qwen RESEARCH LICENSE AGREEMENT** (theo `ollama show qwen2.5:3b --modelfile`): dùng cho nghiên cứu,

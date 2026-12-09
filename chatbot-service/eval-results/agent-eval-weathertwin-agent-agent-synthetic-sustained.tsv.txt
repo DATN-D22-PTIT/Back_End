@@ -1,7 +1,8 @@
 Bộ câu: agent-eval-weathertwin-agent-agent-synthetic-sustained.tsv
-Agent chọn công cụ đúng 15/16 (94%), khoảng tin cậy 95% (Wilson) 72-99%
-Độ trễ một lượt chọn công cụ (gồm thời gian chờ khi bị giới hạn tốc độ): trung vị 729 ms, p95 1111 ms
+Agent chọn công cụ đúng 14/16 (88%), khoảng tin cậy 95% (Wilson) 64-97%
+Độ trễ một lượt chọn công cụ (gồm thời gian chờ khi bị giới hạn tốc độ): trung vị 738 ms, p95 942 ms
 Theo nhóm:
-  mo_phong         15/16 (94%, KTC 95% 72-99%)
+  mo_phong         14/16 (88%, KTC 95% 64-97%)
 
-MP-0064-SE | Đề xuất kịch bản tại Quảng Trị: mưa tăng 50% và tốc độ gió giảm một nửa trong 2 ngày và cho thay đổi kéo dài liên tục từ đầu đến cuối thì kết quả thế nào? => thiếu tham số sustained | mong đợi propose_simulation place=Quảng Trị;precipitation=50;windSpeed=-50;hours=48;sustained=true | nhận propose_simulation {"hours":48,"place":"Quảng Trị","precipitation":50,"windSpeed":-50}
+MP-0036-SE | Nếu Điện Biên nóng thêm 2 độ thì sao, và cho thay đổi kéo dài liên tục từ đầu đến cuối? => thiếu tham số sustained | mong đợi propose_simulation place=Điện Biên;temperature=2;sustained=true | nhận propose_simulation {"place":"Điện Biên","temperature":2}
+MP-0138-SE | Đề xuất kịch bản tại Đồng Nai: áp suất tăng 2 hPa trong 2 ngày theo kiểu duy trì chứ không chỉ áp lúc đầu thì kết quả thế nào? => thiếu tham số sustained | mong đợi propose_simulation place=Đồng Nai;pressure=2;hours=48;sustained=true | nhận propose_simulation {"place":"Đồng Nai","pressure":2,"hours":48}

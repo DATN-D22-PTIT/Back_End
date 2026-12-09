@@ -214,8 +214,9 @@ không có trong hội thoại bị bỏ; số liệu / câu trả lời do lu�
 trên 200 câu test: fine-tune 180/200 (90%), Qwen gốc 110/200 (55%), Groq 157/183 (86%, còn 17 câu chưa đo). Phát hiện: bộ 2.000 câu
 thiếu câu bot trả lời trong ngữ cảnh câu hỏi tiếp → đã bổ sung câu trả lời **thật** của hệ thống (`ContextReplyExportTest`,
 `context_replies.tsv`) vào dữ liệu và bộ đo `agent-synthetic-followup-ctx.tsv` (fine-tune 13/18, Groq 13/18, Qwen gốc 1/18).
-**Chờ người dùng train lại bản 2 trên Colab** với `data/` mới (đã có câu bot + 97 câu chế độ duy trì `sustained`, 9/12), rồi
-`ollama create` lại và đo lại ba bộ (`sample`, `followup-ctx`, `sustained`). **9/12: người dùng chọn dùng model của mình thay Groq** –
+**Bản 2 đã train (9/12)** trên `data/` mới (có câu bot + 97 câu `sustained`) và đang dùng (Ollama `weathertwin-agent`; bản 1 =
+`weathertwin-agent-v1`): 200 câu 181/200, hỏi tiếp có câu bot 16/18 (bản 1 13/18), `sustained` 14/16 (bảng ở ai-training/chatbot
+README). **9/12: người dùng chọn dùng model của mình thay Groq** –
 trên máy chủ dự án đặt biến người dùng `LLM_ENABLED=false` (chatbot không gọi Groq; chọn công cụ bằng `LocalAgent`, câu trả lời
 do luồng luật). Bật lại Groq: xóa biến đó rồi khởi động lại chatbot-service. Luồng luật / `LocalAgent` cũng đặt `mode` SUSTAINED
 cho thẻ mô phỏng (luật: câu có "duy trì / liên tục / suốt / giữ nguyên"; `LocalAgent`: tham số `sustained`). Đo lại bản 1 (9/12):
