@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.weather.chatbot.client.WeatherPlatformClient;
 import com.weather.chatbot.constant.AgentTools;
 import com.weather.chatbot.constant.IntentTypes;
-import com.weather.chatbot.constant.SimulationModes;
 import com.weather.chatbot.model.PendingSimulationAction;
 import com.weather.security.jwt.JwtUserPrincipal;
 import lombok.RequiredArgsConstructor;
@@ -161,13 +160,13 @@ public class AgentToolExecutor {
             }
         }
         Integer hours = args.path("hours").isInt() ? args.path("hours").asInt() : null;
-        SimulationProposer.Proposal proposal = proposer.propose(user, found.get(), adjustments, hours, bearer, locale);
+        boolean sustained = args.path("sustained").asBoolean(false);
+        SimulationProposer.Proposal proposal = proposer.propose(user, found.get(), adjustments, hours, sustained, bearer,
+                locale);
         if (proposal.action() == null) {
             return error(IntentTypes.SIMULATION_PROPOSE, proposal.message() == null ? "Thiếu địa điểm." : proposal.message());
         }
         PendingSimulationAction a = proposal.action();
-        boolean sustained = args.path("sustained").asBoolean(false);
-        a.setMode(sustained ? SimulationModes.SUSTAINED : SimulationModes.SHOCK);
         Map<String, Object> content = new LinkedHashMap<>();
         content.put("đã tạo thẻ xác nhận", true);
         content.put("khu vực", a.getRegionName());

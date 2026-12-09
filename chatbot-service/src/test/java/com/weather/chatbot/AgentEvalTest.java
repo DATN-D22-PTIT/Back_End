@@ -7,6 +7,7 @@ import com.weather.chatbot.client.OllamaClient;
 import com.weather.chatbot.client.impl.LlmClientImpl;
 import com.weather.chatbot.client.impl.OllamaClientImpl;
 import com.weather.chatbot.component.AgentPrompt;
+import com.weather.chatbot.component.SimulationProposer;
 import com.weather.chatbot.config.AppProperties;
 import com.weather.chatbot.config.HttpClientConfig;
 import com.weather.chatbot.constant.AgentTools;
@@ -275,6 +276,11 @@ class AgentEvalTest {
             expectedKeys.add(kv[0]);
             JsonNode actual = args.path(kv[0]);
             if (actual.isMissingNode() || actual.isNull()) {
+                // Bỏ trống số giờ = mặc định của hệ thống (SimulationProposer.DEFAULT_HOURS): kết quả như ghi rõ.
+                if ("hours".equals(kv[0]) && AgentTools.PROPOSE_SIMULATION.equals(expectedTool)
+                        && Integer.parseInt(kv[1]) == SimulationProposer.DEFAULT_HOURS) {
+                    continue;
+                }
                 return "thiếu tham số " + kv[0];
             }
             if (!matches(kv[0], kv[1], actual)) {

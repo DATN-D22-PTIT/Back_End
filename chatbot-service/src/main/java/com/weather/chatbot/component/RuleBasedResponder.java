@@ -3,7 +3,6 @@ package com.weather.chatbot.component;
 import com.weather.chatbot.client.WeatherPlatformClient;
 import com.weather.chatbot.constant.ExplainTexts;
 import com.weather.chatbot.constant.IntentTypes;
-import com.weather.chatbot.constant.SimulationModes;
 import com.weather.chatbot.model.ChatConversation;
 import com.weather.chatbot.model.ChatMessage;
 import com.weather.chatbot.model.PendingSimulationAction;
@@ -72,7 +71,7 @@ public class RuleBasedResponder {
     private QueryUnderstanding.Context contextOf(ChatConversation c) {
         return new QueryUnderstanding.Context(c.getLastIntent(),
                 c.getLastTimeScope() == null ? null : IntentFallbackParser.TimeScope.valueOf(c.getLastTimeScope()),
-                c.getLastAdjustments(), c.getLastHours());
+                c.getLastAdjustments(), c.getLastHours(), c.getLastSustained());
     }
 
     private void remember(ChatConversation c, QueryUnderstanding.ParsedQuery parsed, ProvinceGazetteer.Place said) {
@@ -88,6 +87,7 @@ public class RuleBasedResponder {
         c.setLastTimeScope(parsed.timeScope() == null ? null : parsed.timeScope().name());
         c.setLastAdjustments(parsed.adjustments().isEmpty() ? null : parsed.adjustments());
         c.setLastHours(parsed.hours());
+        c.setLastSustained(parsed.sustained() ? Boolean.TRUE : null);
     }
 
     /** Địa điểm nói trong câu này: tỉnh nhận ra sẵn, hoặc tra service2 theo địa danh; null nếu không có. */
@@ -260,7 +260,7 @@ public class RuleBasedResponder {
                                                           String bearerToken,
                                                           String locale) {
         SimulationProposer.Proposal proposal = proposer.propose(user, place, parsed.adjustments(), parsed.hours(),
-                bearerToken, locale);
+                parsed.sustained(), bearerToken, locale);
         if (proposal.needsPlace()) {
             return askPlace(parsed, locale);
         }
@@ -271,7 +271,6 @@ public class RuleBasedResponder {
             }
             return rejected;
         }
-        proposal.action().setMode(parsed.sustained() ? SimulationModes.SUSTAINED : SimulationModes.SHOCK);
         return new AssistantBuildResult(proposal.message(),
                 Map.of("regionCode", proposal.action().getRegionCode(), "understoodBy", parsed.understoodBy()),
                 proposal.action());

@@ -57,7 +57,7 @@ class UnderstandingEvalTest {
             String[] c = line.split("\\|");
             String previous = LABELS.entrySet().stream().filter(e -> e.getValue().equals(c[1]))
                     .map(Map.Entry::getKey).findFirst().orElse(null);
-            var parsed = understanding.understand(c[2], new QueryUnderstanding.Context(previous, null, null, null));
+            var parsed = understanding.understand(c[2], new QueryUnderstanding.Context(previous, null, null, null, null));
 
             boolean intentOk = c[3].equals(LABELS.get(parsed.intent()));
             boolean timeOk = "SIMULATE".equals(c[3]) || parsed.timeScope() == TIMES.get(c[4]);

@@ -104,6 +104,7 @@ public class ChatServiceImpl implements ChatService {
         if (outcome.metadata().containsKey(RuleBasedResponder.REJECTED_HOURS) || outcome.pendingAction() != null) {
             conversation.setLastHours(null);
             conversation.setLastAdjustments(null);
+            conversation.setLastSustained(null);
         }
 
         ChatMessage assistantMessage = messageRepository.save(ChatMessage.builder()

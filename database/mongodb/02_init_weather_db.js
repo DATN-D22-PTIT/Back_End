@@ -881,6 +881,7 @@ define('chat_conversations', schema(['userId', 'createdAt', 'updatedAt'], {
   lastRegionName: STR_N,
   lastAdjustments: OBJ_N,
   lastHours: { bsonType: ['int', 'long', 'null'] },
+  lastSustained: { bsonType: ['bool', 'null'] },
   createdAt: DATE,
   updatedAt: DATE
 }), [

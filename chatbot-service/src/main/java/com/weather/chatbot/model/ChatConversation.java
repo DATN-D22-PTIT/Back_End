@@ -42,6 +42,9 @@ public class ChatConversation {
 
     private Integer lastHours;
 
+    /** Kịch bản đang hỏi dở muốn duy trì thay đổi suốt thời gian mô phỏng (null = không). */
+    private Boolean lastSustained;
+
     private Instant createdAt;
 
     private Instant updatedAt;

@@ -702,6 +702,7 @@ erDiagram
         string lastRegionName
         object lastAdjustments
         int lastHours
+        bool lastSustained
         date createdAt
         date updatedAt "TTL 7 ngày"
     }

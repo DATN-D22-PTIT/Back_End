@@ -2,6 +2,7 @@ package com.weather.chatbot.component;
 
 import com.weather.chatbot.client.WeatherPlatformClient;
 import com.weather.chatbot.constant.ChatRoles;
+import com.weather.chatbot.constant.SimulationModes;
 import com.weather.chatbot.model.PendingSimulationAction;
 import com.weather.security.jwt.JwtUserPrincipal;
 import lombok.RequiredArgsConstructor;
@@ -19,7 +20,8 @@ import java.util.Map;
 public class SimulationProposer {
 
     public static final String ACTION_RUN_SIMULATION = "RUN_SIMULATION";
-    private static final int DEFAULT_HOURS = 24;
+    /** Thời lượng khi người dùng không nói số giờ. */
+    public static final int DEFAULT_HOURS = 24;
 
     private final WeatherPlatformClient platformClient;
     private final ProvinceGazetteer gazetteer;
@@ -37,8 +39,9 @@ public class SimulationProposer {
                 && user.roles().stream().anyMatch(r -> "ADMIN".equalsIgnoreCase(r) || "RESEARCHER".equalsIgnoreCase(r));
     }
 
+    /** sustained: duy trì thay đổi suốt thời gian mô phỏng (SUSTAINED), ngược lại áp một lần lúc bắt đầu (SHOCK). */
     public Proposal propose(JwtUserPrincipal user, ProvinceGazetteer.Place place, Map<String, Double> adjustments,
-                            Integer requestedHours, String bearerToken, String locale) {
+                            Integer requestedHours, boolean sustained, String bearerToken, String locale) {
         if (!canRun(user)) {
             return new Proposal(composer.text("chat.reply.sim.forbidden", locale), null, false, null);
         }
@@ -76,9 +79,11 @@ public class SimulationProposer {
                 .regionName(regionName)
                 .horizonHours(hours)
                 .modifications(new LinkedHashMap<>(adjustments))
+                .mode(sustained ? SimulationModes.SUSTAINED : SimulationModes.SHOCK)
                 .build();
         String summary = composer.text("chat.reply.sim.summary", locale, regionName, place.provinceCode(), hours,
-                adjustments);
+                adjustments, composer.text(sustained ? "chat.reply.sim.mode.sustained" : "chat.reply.sim.mode.shock",
+                        locale));
         return new Proposal(summary, action, false, null);
     }
 }

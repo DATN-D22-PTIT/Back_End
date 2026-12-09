@@ -42,10 +42,10 @@ public class QueryUnderstanding {
 
     /** Chủ đề và thông số còn nhớ từ lượt trước (mọi trường có thể null). */
     public record Context(String intent, IntentFallbackParser.TimeScope timeScope, Map<String, Double> adjustments,
-                          Integer hours) {
+                          Integer hours, Boolean sustained) {
 
         public static Context empty() {
-            return new Context(null, null, null, null);
+            return new Context(null, null, null, null, null);
         }
     }
 
@@ -64,6 +64,7 @@ public class QueryUnderstanding {
         Optional<IntentFallbackParser.TimeScope> time = parser.detectTimeScope(message);
         Map<String, Double> adjustments = parser.extractAdjustments(message);
         Integer hours = parser.extractHours(message).orElse(null);
+        boolean sustained = parser.asksSustained(message);
 
         String words = TextUtils.words(message);
         boolean followUp = context.intent() != null && !IntentTypes.GENERAL_HELP.equals(context.intent())
@@ -134,9 +135,10 @@ public class QueryUnderstanding {
                 adjustments = new LinkedHashMap<>(context.adjustments());
             }
             hours = hours != null ? hours : context.hours();
+            sustained = sustained || Boolean.TRUE.equals(context.sustained());
         }
         return new ParsedQuery(intent, timeScope, place.orElse(null), placeText, parser.extractSessionId(message), hours,
-                adjustments, understoodBy, parser.asksSustained(message));
+                adjustments, understoodBy, sustained);
     }
 
     /** Địa danh LLM trả về phải thật sự có trong câu (chặn LLM tự điền địa điểm). */
