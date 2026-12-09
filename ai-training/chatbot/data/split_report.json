@@ -4,12 +4,17 @@
   "valFraction": 0.1,
   "rows": 2000,
   "test": 200,
-  "val": 100,
-  "train": 863,
+  "val": 114,
+  "train": 946,
   "droppedSameFamilyAsTest": 837,
   "families": 655,
   "contextReplies": 180,
   "followupCases": 18,
+  "sustainedVariants": {
+    "train": 83,
+    "val": 14
+  },
+  "sustainedCases": 16,
   "byGroup": {
     "train": {
       "thoi_tiet": 212,
@@ -22,7 +27,7 @@
       "loi_khuyen": 84,
       "ngoai_pham_vi": 81,
       "ep_bia": 80,
-      "mo_phong": 83
+      "mo_phong": 166
     },
     "val": {
       "thoi_tiet": 15,
@@ -35,7 +40,7 @@
       "loi_khuyen": 5,
       "ngoai_pham_vi": 9,
       "ep_bia": 9,
-      "mo_phong": 14
+      "mo_phong": 28
     },
     "test": {
       "thoi_tiet": 60,

@@ -30,6 +30,15 @@ ngữ cảnh) sau khi thay địa danh của nhãn bằng `<P>` và mọi số b
 - val ≈ 10% số họ còn lại, chọn theo từng nhóm (nhóm nào cũng có). Kết quả: **train 863, val 100, test 200**
   (`data/split_report.json` có số theo nhóm).
 
+### Chế độ duy trì `sustained` (thêm 9/12/2026)
+
+Bộ 2.000 câu có trước tham số `sustained` của `propose_simulation` nên không có câu nào nói "duy trì". `prepare_data.py` sinh thêm
+cho **mỗi câu mô phỏng (không có ngữ cảnh) của train / val** một biến thể ghép cụm duy trì (`SUSTAINED_TRAIN`, 4 cụm) với nhãn
+`sustained=true`, đặt cùng tập với câu gốc; câu gốc giữ nguyên (không nói = áp một lần). Chạy 9/12: **+83 câu train, +14 câu val**
+(train 946, val 114, test 200 không đổi). Bộ đo riêng `chatbot-service/src/test/resources/agent-synthetic-sustained.tsv`: 16 câu
+mô phỏng của tập test ghép cụm **khác** (`SUSTAINED_EVAL`, không có trong train). `AgentEvalTest` chấm sai nếu model tự bật
+`sustained` khi câu không đòi.
+
 ### Đích của câu NONE (không gọi công cụ)
 
 File gốc không có câu trả lời mẫu cho 320 câu NONE, nên dùng (lựa chọn của nhóm) câu mẫu i18n của chatbot-service, xuất trong
@@ -80,7 +89,13 @@ Lưu ý khi đưa vào báo cáo:
 - Nhóm hỏi tiếp trên bộ 200 câu (ngữ cảnh không có câu bot) bị đo thấp hơn thực tế với cả ba model; dùng bộ `followup-ctx`.
 - Trên `followup-ctx`, các câu "sai" còn lại phần lớn là model trả lời thẳng từ số liệu đã có trong câu bot trước thay vì gọi lại
   công cụ (nhãn bộ dữ liệu luôn đòi gọi công cụ). Trong chatbot, `LocalAgent` bỏ mọi văn bản tự do nên câu đó lùi về luồng luật.
-- Bản 1 train trên dữ liệu chưa có câu bot trong ngữ cảnh; **bản 2** (train lại trên `data/` hiện tại, đã có câu bot) chưa chạy.
+- Bản 1 train trên dữ liệu chưa có câu bot trong ngữ cảnh; **bản 2** (train lại trên `data/` hiện tại, đã có câu bot và câu
+  `sustained`) chưa chạy.
+- **Đo lại bản 1 ngày 9/12** với `agent-spec.json` mới (công cụ có `sustained`, cách chấm thêm lỗi "tự bật duy trì"): 200 câu
+  **179/200 (90%)**, KTC 84–93% (mô phỏng 12/16: cả 4 câu sai đều thiếu `hours=24` – 24 giờ cũng là mặc định của hệ thống, nhưng
+  cách chấm đòi ghi rõ); bộ `sustained` **15/16 (94%)**, KTC 72–99% (bản 1 chưa học `sustained`, chỉ dựa mô tả tham số; 1 câu
+  thiếu `sustained`). Không câu nào tự bật duy trì. Model có nhiệt độ thấp nhưng không tất định: nhóm hỏi tiếp 9/18 (lần 8/12:
+  11/18). Kết quả cũ chuyển vào `chatbot-service/eval-results/v1-spec-cu/`.
 - Câu test là câu tổng hợp cùng nguồn với câu train (khác họ mẫu câu); chưa đo trên câu hỏi thật của người dùng
   (`agent-real-template.tsv`).
 

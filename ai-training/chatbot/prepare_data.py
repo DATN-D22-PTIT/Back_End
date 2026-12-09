@@ -16,6 +16,11 @@ Chia tập (theo khuyến nghị trong chính file 2.000 câu: chia theo họ m�
 agent-spec.json): hỏi địa điểm, ngoài phạm vi, hỏi hai địa điểm, hỏi thời gian, từ chối bịa (NONE_REPLIES). Agent cục bộ của
 chatbot-service (LocalAgent) chỉ chấp nhận đúng các câu này. Đây là lựa chọn của nhóm, ghi trong README.
 
+Chế độ duy trì (sustained, thêm 9/12/2026): file 2.000 câu có trước tham số này nên không có câu nào. Mỗi câu mô phỏng của
+train / val sinh thêm một biến thể có cụm "duy trì / giữ nguyên ... suốt thời gian mô phỏng" (SUSTAINED_TRAIN) với nhãn
+sustained=true, cùng tập với câu gốc; câu gốc giữ nguyên (không nói = áp một lần). Tập test 200 câu không đổi. Bộ đo riêng
+agent-synthetic-sustained.tsv: các câu mô phỏng của tập test ghép cụm KHÁC (SUSTAINED_EVAL, không có trong train).
+
 Chạy: python -m chatbot.prepare_data (trong ai-training/) -> chatbot/data/{train,val,test}.jsonl + split_report.json
 """
 import collections
@@ -38,6 +43,21 @@ CONTEXT_QUESTIONS = HERE / 'context_questions.txt'
 CONTEXT_REPLIES = HERE / 'context_replies.tsv'
 # Bộ đo riêng cho câu hỏi tiếp có câu bot trả lời trong ngữ cảnh (cùng câu hỏi tiếp của mẫu 200 câu).
 FOLLOWUP_TSV = RES / 'agent-synthetic-followup-ctx.tsv'
+
+# Bộ đo chế độ duy trì (câu mô phỏng của tập test + cụm chưa thấy khi train).
+SUSTAINED_TSV = RES / 'agent-synthetic-sustained.tsv'
+
+# Cụm "duy trì" ghép vào câu mô phỏng của train / val; bộ đo dùng cụm khác để đo khả năng khái quát.
+SUSTAINED_TRAIN = [
+    'và giữ nguyên thay đổi đó suốt thời gian mô phỏng',
+    'duy trì mức thay đổi đó liên tục',
+    'giữ thay đổi này suốt cả quá trình',
+    'với thay đổi được duy trì suốt thời gian chạy',
+]
+SUSTAINED_EVAL = [
+    'và cho thay đổi kéo dài liên tục từ đầu đến cuối',
+    'theo kiểu duy trì chứ không chỉ áp lúc đầu',
+]
 
 SEED = 20261203
 VAL_FRACTION = 0.10
@@ -137,6 +157,40 @@ def to_example(row, spec, context_replies=None):
     return {'id': row['id'], 'group': row['group'], 'messages': messages}
 
 
+def with_sustained(row, phrase, suffix):
+    """Biến thể có cụm duy trì: chèn trước "thì kết quả thế nào?" (nếu có), nếu không thì nối vào cuối câu."""
+    q = row['question']
+    tail = ' thì kết quả thế nào?'
+    if q.endswith(tail):
+        q = q[:-len(tail)] + ' ' + phrase + tail
+    else:
+        q = q.rstrip(' ?.') + ', ' + phrase + '?'
+    args = dict(row['args'], sustained=True)
+    label = '%s(%s)' % (row['tool'], json.dumps(args, ensure_ascii=False))
+    return dict(row, id=row['id'] + suffix, question=q, args=args, label=label)
+
+
+def sustained_variants(part, seed=SEED):
+    rnd = random.Random(seed)
+    return [with_sustained(r, rnd.choice(SUSTAINED_TRAIN), '-S') for r in part
+            if r['tool'] == 'propose_simulation' and not r['history']]
+
+
+def write_sustained_cases(test, path=SUSTAINED_TSV):
+    """Câu mô phỏng của tập test + cụm duy trì chưa thấy khi train; định dạng như agent-synthetic-sample.tsv."""
+    lines = ['# Bộ đo chế độ duy trì (sustained): câu mô phỏng của agent-synthetic-sample.tsv ghép cụm duy trì không có trong '
+             'dữ liệu train. Sinh bởi ai-training/chatbot/prepare_data.py, đừng sửa tay. Cột: lịch sử|câu hỏi|công cụ|tham số|nhóm|id']
+    rnd = random.Random(SEED + 1)
+    for r in test:
+        if r['tool'] != 'propose_simulation' or r['history']:
+            continue
+        v = with_sustained(r, rnd.choice(SUSTAINED_EVAL), '-SE')
+        params = ';'.join('%s=%s' % (k, str(val).lower() if isinstance(val, bool) else val) for k, val in v['args'].items())
+        lines.append('|'.join(['-', v['question'], v['tool'], params, v['group'], v['id']]))
+    path.write_text('\n'.join(lines) + '\n', encoding='utf-8', newline='\n')
+    return len(lines) - 1
+
+
 def split(rows, test_ids, seed=SEED, val_fraction=VAL_FRACTION):
     test = [r for r in rows if r['id'] in test_ids]
     test_families = {family(r) for r in test}
@@ -205,17 +259,21 @@ def main():
             raise SystemExit('Câu trả lời ngữ cảnh chứa | hoặc ~ (ký tự phân cách của bộ đo): ' + reply[:80])
     test_ids = read_sample_ids(SAMPLE_TSV)
     train, val, test, leaked = split(rows, test_ids)
+    train_s, val_s = sustained_variants(train), sustained_variants(val)
+    train, val = train + train_s, val + val_s
     OUT.mkdir(exist_ok=True)
     for name, part in (('train', train), ('val', val), ('test', test)):
         with io.open(OUT / (name + '.jsonl'), 'w', encoding='utf-8', newline='\n') as f:
             for r in part:
                 f.write(json.dumps(to_example(r, spec, context_replies), ensure_ascii=False) + '\n')
     followup = write_followup_cases(test, context_replies) if context_replies else 0
+    sustained_cases = write_sustained_cases(test)
     report = {
         'source': SOURCE_MD.name, 'seed': SEED, 'valFraction': VAL_FRACTION, 'rows': len(rows),
         'test': len(test), 'val': len(val), 'train': len(train), 'droppedSameFamilyAsTest': leaked,
         'families': len({family(r) for r in rows}),
         'contextReplies': len(context_replies), 'followupCases': followup,
+        'sustainedVariants': {'train': len(train_s), 'val': len(val_s)}, 'sustainedCases': sustained_cases,
         'byGroup': {name: dict(collections.Counter(r['group'] for r in part))
                     for name, part in (('train', train), ('val', val), ('test', test))},
         'note': 'Dữ liệu tổng hợp do AI sinh, nhãn dự kiến chưa có người độc lập duyệt.',

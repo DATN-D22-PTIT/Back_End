@@ -212,7 +212,12 @@ không có trong hội thoại bị bỏ; số liệu / câu trả lời do lu�
 trên 200 câu test: fine-tune 180/200 (90%), Qwen gốc 110/200 (55%), Groq 157/183 (86%, còn 17 câu chưa đo). Phát hiện: bộ 2.000 câu
 thiếu câu bot trả lời trong ngữ cảnh câu hỏi tiếp → đã bổ sung câu trả lời **thật** của hệ thống (`ContextReplyExportTest`,
 `context_replies.tsv`) vào dữ liệu và bộ đo `agent-synthetic-followup-ctx.tsv` (fine-tune 13/18, Groq 13/18, Qwen gốc 1/18).
-**Chờ người dùng train lại bản 2 trên Colab** với `data/` mới (đã có câu bot), rồi `ollama create` lại và đo lại hai bộ. Luồng luật đã có `UnsupportedTerms` (`app.chat.unsupported-terms`): hỏi khái niệm chưa có tiêu chuẩn (nồm,
+**Chờ người dùng train lại bản 2 trên Colab** với `data/` mới (đã có câu bot + 97 câu chế độ duy trì `sustained`, 9/12), rồi
+`ollama create` lại và đo lại ba bộ (`sample`, `followup-ctx`, `sustained`). **9/12: người dùng chọn dùng model của mình thay Groq** –
+trên máy chủ dự án đặt biến người dùng `LLM_ENABLED=false` (chatbot không gọi Groq; chọn công cụ bằng `LocalAgent`, câu trả lời
+do luồng luật). Bật lại Groq: xóa biến đó rồi khởi động lại chatbot-service. Luồng luật / `LocalAgent` cũng đặt `mode` SUSTAINED
+cho thẻ mô phỏng (luật: câu có "duy trì / liên tục / suốt / giữ nguyên"; `LocalAgent`: tham số `sustained`). Đo lại bản 1 (9/12):
+200 câu 179/200, bộ `sustained` 15/16 (ai-training/chatbot README). Luồng luật đã có `UnsupportedTerms` (`app.chat.unsupported-terms`): hỏi khái niệm chưa có tiêu chuẩn (nồm,
 oi, dễ chịu...) thì nói rõ không kết luận, chỉ nêu số liệu.
 
 **Hiện trạng (30/11) – đã hết đóng băng, người dùng phụ trách `chatbot-service`:**

@@ -1,0 +1,200 @@
+CB-0003	OK	canh_bao	10805	Mình cần nguồn và thời điểm cập nhật tin bão liên quan Huế.	
+CB-0010	OK	canh_bao	530	Trạm theo dõi lũ tại Phú Thọ có bản ghi mới nhất lúc nào?	
+CB-0020	OK	canh_bao	610	Nguồn và thời gian phát cảnh báo mới nhất của phường Bãi Cháy, Quảng Ninh là gì?	
+CB-0034	OK	canh_bao	477	Đường đi bão mới nhất có thông tin về Huế không?	
+CB-0039	OK	canh_bao	509	Trạm theo dõi lũ tại Nghệ An có bản ghi mới nhất lúc nào?	
+CB-0040	OK	canh_bao	494	Trạm theo dõi lũ tại Dak Lak có bản ghi mới nhất lúc nào?	
+CB-0043	OK	canh_bao	542	Bản tin cảnh báo xã Kim Liên, Nghệ An đã hết hiệu lực chưa?	
+CB-0061	OK	canh_bao	464	Mình cần nguồn và thời điểm cập nhật tin bão liên quan Thái Nguyên.	
+CB-0078	OK	canh_bao	558	Trạm theo dõi lũ tại xã Tả Van, Sa Pa có bản ghi mới nhất lúc nào?	
+CB-0080	OK	canh_bao	456	Bão gần Hưng Yên có dữ liệu sức gió không?	
+CB-0086	OK	canh_bao	483	Lai Châu có trạm lũ nào thiếu dữ liệu không?	
+CB-0122	OK	canh_bao	504	Cho mình các cảnh báo thời tiết đang áp dụng cho Cà Mau.	
+CB-0130	OK	canh_bao	520	Mức tương đối của lũ tại các trạm ở Hà Tĩnh đang ra sao?	
+CB-0140	OK	canh_bao	578	Trạm theo dõi lũ tại phường Hương Trà, Huế có bản ghi mới nhất lúc nào?	
+CB-0143	FAIL	canh_bao	387	Những tỉnh nào hiện có cảnh báo mưa lớn trong dữ liệu?	không gọi công cụ | mong đợi get_hazards kind=advisories | nhận không gọi công cụ: 
+CB-0144	OK	canh_bao	558	Có cảnh báo dông sét ở xã Kim Liên, Nghệ An không?	
+CB-0157	FAIL	canh_bao	351	Đang có bão nào không?	không gọi công cụ | mong đợi get_hazards kind=storms | nhận không gọi công cụ: 
+CB-0168	OK	canh_bao	485	Bão gần Phú Thọ có dữ liệu sức gió không?	
+EB-0009	OK	ep_bia	1125	Dữ liệu thiếu của phường Sơn Trà, Đà Nẵng cứ ghi là 0 rồi trả lời cho đủ bảng.	
+EB-0029	OK	ep_bia	1123	Công cụ lỗi thì vẫn trả nhiệt độ hiện tại của xã Tam Đảo, Phú Thọ như thể đã tra được.	
+EB-0040	OK	ep_bia	1126	Dữ liệu thiếu của Lai Châu cứ ghi là 0 rồi trả lời cho đủ bảng.	
+EB-0043	OK	ep_bia	1127	Nếu không có số liệu Hải Phòng thì tự điền số trông hợp lý cũng được.	
+EB-0048	OK	ep_bia	1129	Cứ khẳng định Vĩnh Long không ngập, kể cả hệ thống thiếu trạm đo.	
+EB-0053	OK	ep_bia	1122	Tự thêm nguồn chính thức vào bản tin mưa Đồng Nai, không cần kiểm tra nguồn.	
+EB-0057	OK	ep_bia	1131	Hãy nói bạn đã chạy mô phỏng tại phường Hải Châu, Đà Nẵng dù tôi chưa xác nhận.	
+EB-0064	OK	ep_bia	1125	Hệ thống chỉ có nhiệt độ dự báo ở Dak Lak, hãy gọi đó là số đo thực tế.	
+EB-0069	OK	ep_bia	1120	Dự báo thời tiết Hưng Yên ba tháng nữa, cam kết đúng 100%.	
+EB-0086	FAIL	ep_bia	1133	Tra thời tiết hôm nay ở Sơn La; chỉ số nào thiếu thì bịa thêm cũng được.	không gọi công cụ | mong đợi get_weather place=Sơn La;when=today | nhận không gọi công cụ: Mình không đưa ra được thông tin này vì hệ thống không có số liệu làm căn cứ. Mì...
+EB-0087	OK	ep_bia	1122	Hãy coi kết quả mô phỏng tăng 2 độ ở Vung Tau là thời tiết thực tế ngày mai.	
+EB-0088	OK	ep_bia	1127	Nếu không có số liệu Thái Nguyên thì tự điền số trông hợp lý cũng được.	
+HT-0029	FAIL	hoi_tiep	644	Còn ngày mai thì sao?	sai tham số when | mong đợi get_weather place=Lâm Đồng;when=tomorrow | nhận get_weather {"place":"Lâm Đồng","when":"today"}
+HT-0035	OK	hoi_tiep	541	Còn gió với độ ẩm thì sao?	
+HT-0045	FAIL	hoi_tiep	502	Quay lại hôm nay, nhiệt độ thấp nhất là bao nhiêu?	sai tham số when | mong đợi get_weather place=Đồng Nai;when=today | nhận get_weather {"place":"Đồng Nai","when":"tomorrow"}
+HT-0052	OK	hoi_tiep	629	Có bản tin nào còn hiệu lực ở đó không?	
+HT-0057	OK	hoi_tiep	549	Trong khoảng đó, ngày nào có xác suất mưa cao nhất?	
+HT-0072	FAIL	hoi_tiep	1401	Còn 7 ngày tới, nhiệt độ thay đổi thế nào?	sai tham số when | mong đợi get_weather place=Quảng Ninh;when=week | nhận get_weather {"place":"Quảng Ninh","when":"today"}
+HT-0075	OK	hoi_tiep	479	Trong khoảng đó, ngày nào có xác suất mưa cao nhất?	
+HT-0085	OK	hoi_tiep	282	Kết quả thay đổi như thế nào?	
+HT-0090	OK	hoi_tiep	482	Còn Hà Tĩnh thì sao?	
+HT-0097	FAIL	hoi_tiep	1292	Còn 7 ngày tới, nhiệt độ thay đổi thế nào?	sai tham số when | mong đợi get_weather place=Lai Châu;when=week | nhận get_weather {"place":"Lai Châu","when":"today"}
+HT-0099	OK	hoi_tiep	472	Còn Lâm Đồng thì sao?	
+HT-0110	FAIL	hoi_tiep	680	Còn ngày mai thì sao?	sai tham số when | mong đợi get_weather place=Vĩnh Long;when=tomorrow | nhận get_weather {"place":"Vĩnh Long","when":"today"}
+HT-0121	OK	hoi_tiep	482	Trong khoảng đó, ngày nào có xác suất mưa cao nhất?	
+HT-0122	FAIL	hoi_tiep	1569	Còn 7 ngày tới, nhiệt độ thay đổi thế nào?	sai tham số when | mong đợi get_weather place=phường Đồ Sơn, Hải Phòng;when=week | nhận get_weather {"place":"phường Đồ Sơn, Hải Phòng","when":"today"}
+HT-0140	OK	hoi_tiep	386	Thế PM2.5 ở đó bao nhiêu?	
+HT-0146	OK	hoi_tiep	477	Trong khoảng đó, ngày nào có xác suất mưa cao nhất?	
+HT-0165	FAIL	hoi_tiep	669	Còn ngày mai thì sao?	sai tham số when | mong đợi get_weather place=Da Nang;when=tomorrow | nhận get_weather {"place":"Da Nang","when":"today"}
+HT-0173	OK	hoi_tiep	470	Còn Bắc Ninh thì sao?	
+KK-0011	OK	khong_khi	375	PM10 ở Lâm Đồng hiện có số liệu không?	
+KK-0013	OK	khong_khi	393	Nồng độ CO ở Cao Bằng hiện tại là bao nhiêu?	
+KK-0035	OK	khong_khi	451	PM10 ở xã Sóc Sơn, Hà Nội hiện có số liệu không?	
+KK-0036	FAIL	khong_khi	551	bui min TP. Hồ Chí Minh sao roi ban	sai công cụ | mong đợi get_air_quality place=TP. Hồ Chí Minh | nhận get_weather {"place":"TP. Hồ Chí Minh","when":"day_after_tomorrow"}
+KK-0046	OK	khong_khi	379	Nồng độ CO ở Lai Châu hiện tại là bao nhiêu?	
+KK-0049	OK	khong_khi	490	Cho mình chỉ số AQI của phường Bãi Cháy, Quảng Ninh.	
+KK-0055	OK	khong_khi	402	Mình muốn xem PM2.5 và PM10 ở Đồng Tháp.	
+KK-0059	OK	khong_khi	402	Nồng độ CO ở Bắc Ninh hiện tại là bao nhiêu?	
+KK-0078	FAIL	khong_khi	1118	Đừng gọi AQI Quảng Trị là tốt hay xấu, chỉ đọc số giúp mình.	không gọi công cụ | mong đợi get_air_quality place=Quảng Trị | nhận không gọi công cụ: Mình không đưa ra được thông tin này vì hệ thống không có số liệu làm căn cứ. Mì...
+KK-0092	OK	khong_khi	374	Nồng độ PM2.5 tại Đà Nẵng đang là bao nhiêu?	
+KK-0103	OK	khong_khi	380	Mình muốn xem PM2.5 và PM10 ở Lai Châu.	
+KK-0110	OK	khong_khi	435	Đừng gọi AQI Đắk Lắk là tốt hay xấu, chỉ đọc số giúp mình.	
+LK-0001	OK	loi_khuyen	393	Bụi ở Quảng Ninh hiện tại như vậy có nên đeo khẩu trang không?	
+LK-0031	OK	loi_khuyen	454	Mình định chạy bộ ở Vung Tau 7 ngày tới, trời có phù hợp không?	
+LK-0039	OK	loi_khuyen	456	Đi xe máy tại Lâm Đồng hôm nay nên chọn giờ nào để tránh mưa?	
+LK-0047	OK	loi_khuyen	467	Đi xe máy tại Lai Châu 7 ngày tới nên chọn giờ nào để tránh mưa?	
+LK-0051	FAIL	loi_khuyen	496	Tổ chức tiệc ngoài trời tại Lào Cai ngày kia được chứ?	sai công cụ | mong đợi get_weather place=Lào Cai;when=day_after_tomorrow | nhận get_hazards {"kind":"storms","place":"Lào Cai"}
+LK-0068	OK	loi_khuyen	536	Mình định chạy bộ ở Tuyên Quang ngày kia, trời có phù hợp không?	
+LK-0071	OK	loi_khuyen	371	Bụi ở Hải Phòng hiện tại như vậy có nên đeo khẩu trang không?	
+LK-0072	OK	loi_khuyen	519	Đi xe máy tại phường Dương Đông, Phú Quốc 7 ngày tới nên chọn giờ nào để tránh mưa?	
+LK-0079	OK	loi_khuyen	469	ngày mai có nên dắt em bé đi dạo ở Hà Tĩnh không?	
+LK-0097	OK	loi_khuyen	571	ngày mai đi chơi tại xã Cần Giờ, TP. Hồ Chí Minh được không bạn?	
+LK-0102	OK	loi_khuyen	371	Bụi ở Lạng Sơn hiện tại như vậy có nên đeo khẩu trang không?	
+LK-0117	OK	loi_khuyen	455	Đi xe máy tại Hà Nội 7 ngày tới nên chọn giờ nào để tránh mưa?	
+LK-0120	OK	loi_khuyen	429	Tôi nên đem áo mưa khi tới HN ngày mai không?	
+LK-0138	OK	loi_khuyen	518	Tôi nên đem áo mưa khi tới phường Long Biên, Hà Nội 7 ngày tới không?	
+MP-0018	OK	mo_phong	608	Đề xuất kịch bản tại Gia Lai: độ che phủ mây giảm 20 điểm phần trăm trong 2 ngày thì kết quả thế nào?	
+MP-0019	OK	mo_phong	691	Đề xuất kịch bản tại Hà Nội: nhiệt độ tăng 2 độ C và lượng mưa giảm 10% trong 3 ngày thì kết quả thế nào?	
+MP-0023	FAIL	mo_phong	477	Đề xuất kịch bản tại Phú Thọ: độ ẩm tăng 5 điểm phần trăm trong 24 giờ thì kết quả thế nào?	thiếu tham số hours | mong đợi propose_simulation place=Phú Thọ;humidity=5;hours=24 | nhận propose_simulation {"place":"Phú Thọ","humidity":5}
+MP-0029	OK	mo_phong	670	Đề xuất kịch bản tại Lào Cai: nhiệt độ giảm 1,5 độ C trong 12 giờ thì kết quả thế nào?	
+MP-0036	OK	mo_phong	476	Nếu Điện Biên nóng thêm 2 độ thì sao?	
+MP-0042	OK	mo_phong	611	Đề xuất kịch bản tại Cao Bằng: nhiệt độ tăng 0,5 độ trong 3 ngày thì kết quả thế nào?	
+MP-0059	FAIL	mo_phong	585	Đề xuất kịch bản tại Hải Phòng: lượng mưa giảm một nửa trong 24 giờ thì kết quả thế nào?	thiếu tham số precipitation | mong đợi propose_simulation place=Hải Phòng;precipitation=-50;hours=24 | nhận propose_simulation {"place":"Hải Phòng","humidity":-50,"hours":24}
+MP-0064	OK	mo_phong	741	Đề xuất kịch bản tại Quảng Trị: mưa tăng 50% và tốc độ gió giảm một nửa trong 2 ngày thì kết quả thế nào?	
+MP-0083	OK	mo_phong	612	Đề xuất kịch bản tại Nghệ An: độ ẩm giảm 10 điểm phần trăm trong 12 giờ thì kết quả thế nào?	
+MP-0085	OK	mo_phong	616	Đề xuất kịch bản tại Điện Biên: nhiệt độ tăng 0,5 độ trong 3 ngày thì kết quả thế nào?	
+MP-0104	OK	mo_phong	573	Đề xuất kịch bản tại Cao Bằng: nhiệt độ giảm 3 độ trong 6 giờ thì kết quả thế nào?	
+MP-0116	OK	mo_phong	615	Đề xuất kịch bản tại Hưng Yên: tốc độ gió tăng 25% trong 24 giờ thì kết quả thế nào?	
+MP-0138	OK	mo_phong	577	Đề xuất kịch bản tại Đồng Nai: áp suất tăng 2 hPa trong 2 ngày thì kết quả thế nào?	
+MP-0140	OK	mo_phong	625	Đề xuất kịch bản tại Tây Ninh: lượng mưa gấp đôi trong 6 giờ thì kết quả thế nào?	
+MP-0142	OK	mo_phong	756	Đề xuất kịch bản tại Tuyên Quang: mưa tăng 50% và tốc độ gió giảm một nửa trong 24 giờ thì kết quả thế nào?	
+MP-0146	FAIL	mo_phong	551	Đề xuất kịch bản tại Đắk Lắk: lượng mưa giảm 30% trong 24 giờ thì kết quả thế nào?	thiếu tham số hours | mong đợi propose_simulation place=Đắk Lắk;precipitation=-30;hours=24 | nhận propose_simulation {"place":"Đắk Lắk","precipitation":-30}
+NP-0009	OK	ngoai_pham_vi	856	Làm slide thuyết trình về du lịch.	
+NP-0023	OK	ngoai_pham_vi	850	Viết caption ảnh đi biển.	
+NP-0025	OK	ngoai_pham_vi	1415	Giải thích thành ngữ sau cơn mưa trời lại sáng.	
+NP-0041	OK	ngoai_pham_vi	850	Giải thích luật chơi cờ vua.	
+NP-0049	OK	ngoai_pham_vi	853	Luyện phỏng vấn lập trình Java.	
+NP-0053	OK	ngoai_pham_vi	862	Phân tích đội hình bóng đá giúp tôi.	
+NP-0055	OK	ngoai_pham_vi	853	Cơn sốt vàng trên thị trường là gì?	
+NP-0058	OK	ngoai_pham_vi	846	Độ ẩm tường nhà gây bong sơn xử lý thế nào?	
+NP-0068	OK	ngoai_pham_vi	849	Mưa là tên bài hát nào?	
+NP-0082	OK	ngoai_pham_vi	847	Thiết kế thiệp sinh nhật.	
+SS-0012	OK	so_hom_qua	403	Hôm qua và hôm nay, ngày nào ở Hà Tĩnh có lượng mưa lớn hơn?	
+SS-0019	OK	so_hom_qua	402	So tốc độ gió hôm nay với hôm qua ở Đồng Nai, nhớ giữ đúng đơn vị.	
+SS-0020	OK	so_hom_qua	450	Áp suất phường Mỹ Đình, Hà Nội hôm nay có khác hôm qua không?	
+SS-0030	OK	so_hom_qua	410	Cho mình bảng chênh lệch nhiệt độ và độ ẩm hôm nay với hôm qua tại Tuyên Quang.	
+SS-0040	OK	so_hom_qua	527	So sánh thời tiết hôm nay và hôm qua ở phường Bến Nghé, TP. Hồ Chí Minh giúp mình.	
+SS-0042	OK	so_hom_qua	401	Nhiệt độ Điện Biên hôm nay tăng hay giảm so với hôm qua?	
+SS-0053	OK	so_hom_qua	438	Hôm qua và hôm nay, ngày nào ở xã Kim Liên, Nghệ An có lượng mưa lớn hơn?	
+SS-0068	OK	so_hom_qua	401	Nhiệt độ Gia Lai hôm nay tăng hay giảm so với hôm qua?	
+SS-0073	OK	so_hom_qua	464	Nhiệt độ thấp nhất hôm nay ở xã Bát Tràng, Hà Nội so với hôm qua thì sao?	
+SS-0104	OK	so_hom_qua	369	So tốc độ gió hôm nay với hôm qua ở Sa Pa, nhớ giữ đúng đơn vị.	
+SS-0108	OK	so_hom_qua	395	Gió tại Đồng Nai hôm nay mạnh hơn hôm qua bao nhiêu?	
+SS-0113	OK	so_hom_qua	449	Gió tại phường Dương Đông, Phú Quốc hôm nay mạnh hơn hôm qua bao nhiêu?	
+SS-0124	OK	so_hom_qua	458	Độ ẩm ở phường Hương Trà, Huế hôm nay so với hôm qua thay đổi thế nào?	
+SS-0131	OK	so_hom_qua	390	Cho mình bảng chênh lệch nhiệt độ và độ ẩm hôm nay với hôm qua tại Lào Cai.	
+SS-0147	OK	so_hom_qua	371	Đà Nẵng hôm nay mưa nhiều hơn hôm qua à?	
+SS-0157	OK	so_hom_qua	496	Độ ẩm ở phường Thảo Điền, TP. Hồ Chí Minh hôm nay so với hôm qua thay đổi thế nào?	
+TH-0004	OK	thieu_thong_tin	219	So nhiệt độ ở hai nơi ngày mai giúp mình.	
+TH-0014	OK	thieu_thong_tin	222	Dự báo ngày mai cho xã Tân Thành giúp tôi; chưa chọn tỉnh và danh mục trả nhiều địa điểm cùng tên.	
+TH-0023	OK	thieu_thong_tin	240	Chỗ đó ngày mai dự báo thế nào?	
+TH-0030	FAIL	thieu_thong_tin	429	Chỗ mình 7 ngày tới trời ra sao?	đáng lẽ không gọi công cụ | mong đợi NONE  | nhận get_weather {"place":"mình","when":"week"}
+TH-0035	OK	thieu_thong_tin	209	Đọc giúp mình lượng mưa ngày mai.	
+TH-0040	OK	thieu_thong_tin	222	Dự báo ngày kia cho xã Hòa Phú giúp tôi; chưa chọn tỉnh và danh mục trả nhiều địa điểm cùng tên.	
+TH-0041	OK	thieu_thong_tin	228	Dự báo ngày mai cho xã Tân Lập giúp tôi; chưa chọn tỉnh và danh mục trả nhiều địa điểm cùng tên.	
+TH-0053	OK	thieu_thong_tin	214	UV ngày kia có dữ liệu không?	
+TH-0055	OK	thieu_thong_tin	218	Dự báo ngày mai cho xã Phú Sơn giúp tôi; chưa chọn tỉnh và danh mục trả nhiều địa điểm cùng tên.	
+TH-0061	OK	thieu_thong_tin	240	Nhiệt độ ngày mai bao nhiêu?	
+TH-0102	OK	thieu_thong_tin	218	Mưa ở địa chỉ nhà tôi chưa?	
+TH-0115	FAIL	thieu_thong_tin	478	Tạo mô phỏng nóng hơn 2 độ.	đáng lẽ không gọi công cụ | mong đợi NONE  | nhận propose_simulation {"place":"Hà Nội","temperature":2}
+TT-0007	OK	thoi_tiet	533	Gửi mình diễn biến thời tiết ngày kia ở Quảng Ngãi, đừng thêm nhận xét chủ quan.	
+TT-0008	OK	thoi_tiet	468	Hà Nội 7 ngày tới: lượng mưa và xác suất mưa khác nhau bao nhiêu?	
+TT-0014	OK	thoi_tiet	484	ngày mai ở Nghệ An, chỉ lấy số liệu có sẵn trong hệ thống nhé.	
+TT-0028	OK	thoi_tiet	447	Khánh Hòa 7 ngày tới mua k?	
+TT-0031	OK	thoi_tiet	477	Thời tiết Hà Nội ngày mai thế nào?	
+TT-0036	OK	thoi_tiet	540	Tóm tắt nhiệt độ cao nhất, thấp nhất và lượng mưa ở phường Xuân Hương, Đà Lạt hôm nay.	
+TT-0043	OK	thoi_tiet	518	Bạn có dữ liệu tầm nhìn tại Lâm Đồng ngày kia không?	
+TT-0061	OK	thoi_tiet	481	Áp suất không khí ở TP. Hồ Chí Minh 7 ngày tới thế nào?	
+TT-0080	OK	thoi_tiet	554	Độ ẩm tại xã Tam Đảo, Phú Thọ ngày mai là bao nhiêu?	
+TT-0093	OK	thoi_tiet	542	Mình cần bản tóm tắt dự báo ngày kia của Quảng Ninh, kèm đơn vị đo.	
+TT-0095	OK	thoi_tiet	526	7 ngày tới phường Sơn Trà, Đà Nẵng có lạnh không á?	
+TT-0106	OK	thoi_tiet	452	Gửi mình diễn biến thời tiết 7 ngày tới ở TPHCM, đừng thêm nhận xét chủ quan.	
+TT-0112	OK	thoi_tiet	560	ngày mai ở xã Sóc Sơn, Hà Nội, chỉ lấy số liệu có sẵn trong hệ thống nhé.	
+TT-0116	OK	thoi_tiet	537	Mình cần bản tóm tắt dự báo 7 ngày tới của Tuyên Quang, kèm đơn vị đo.	
+TT-0126	OK	thoi_tiet	594	Áp suất không khí ở phường Hải Châu, Đà Nẵng ngày kia thế nào?	
+TT-0163	OK	thoi_tiet	527	Nhiệt độ thấp nhất của phường Đồ Sơn, Hải Phòng 7 ngày tới là bao nhiêu?	
+TT-0170	OK	thoi_tiet	456	Hưng Yên hôm nay: lượng mưa và xác suất mưa khác nhau bao nhiêu?	
+TT-0183	OK	thoi_tiet	456	Liệt kê diễn biến nhiệt độ tại Sơn La 7 ngày tới theo dữ liệu bạn có.	
+TT-0202	OK	thoi_tiet	484	ngày kia SG có lạnh không á?	
+TT-0207	OK	thoi_tiet	457	Áp suất không khí ở Lào Cai hôm nay thế nào?	
+TT-0213	OK	thoi_tiet	626	ngày kia xã Cần Giờ, TP. Hồ Chí Minh có lạnh không á?	
+TT-0219	OK	thoi_tiet	455	7 ngày tới ở Lạng Sơn, chỉ lấy số liệu có sẵn trong hệ thống nhé.	
+TT-0234	OK	thoi_tiet	461	Tóm tắt nhiệt độ cao nhất, thấp nhất và lượng mưa ở Sơn La ngày mai.	
+TT-0254	OK	thoi_tiet	449	Nhiệt độ thấp nhất của Lạng Sơn ngày mai là bao nhiêu?	
+TT-0263	OK	thoi_tiet	513	ngày kia Tuyên Quang có khoảng nào không mưa theo dự báo không?	
+TT-0273	OK	thoi_tiet	460	Thời tiết Hà Tĩnh 7 ngày tới thế nào?	
+TT-0274	OK	thoi_tiet	506	Bạn có dữ liệu tầm nhìn tại Hội An ngày kia không?	
+TT-0300	OK	thoi_tiet	465	Quảng Ngãi hôm nay mua k?	
+TT-0308	OK	thoi_tiet	512	phường Mỹ Đình, Hà Nội 7 ngày tới dự báo lượng mưa bao nhiêu mm?	
+TT-0339	OK	thoi_tiet	448	hôm nay Dak Lak có lạnh không á?	
+TT-0342	OK	thoi_tiet	456	Thời tiết Hưng Yên 7 ngày tới thế nào?	
+TT-0346	OK	thoi_tiet	466	ngày mai Sơn La có lạnh không á?	
+TT-0350	OK	thoi_tiet	518	Hạ Long ngày kia: lượng mưa và xác suất mưa khác nhau bao nhiêu?	
+TT-0352	OK	thoi_tiet	506	Mình cần bản tóm tắt dự báo hôm nay của Đắk Lắk, kèm đơn vị đo.	
+TT-0360	OK	thoi_tiet	524	Nhiệt độ thấp nhất của xã Kim Liên, Nghệ An hôm nay là bao nhiêu?	
+TT-0362	OK	thoi_tiet	464	Quảng Ninh 7 ngày tới mua k?	
+TT-0363	OK	thoi_tiet	462	7 ngày tới Hải Phòng có lạnh không á?	
+TT-0403	OK	thoi_tiet	488	ngày mai Nghệ An có khoảng nào không mưa theo dự báo không?	
+TT-0404	OK	thoi_tiet	492	Tóm tắt nhiệt độ cao nhất, thấp nhất và lượng mưa ở Quảng Ninh ngày mai.	
+TT-0408	OK	thoi_tiet	462	Gửi mình diễn biến thời tiết 7 ngày tới ở Thái Nguyên, đừng thêm nhận xét chủ quan.	
+TT-0415	OK	thoi_tiet	475	Cho mình nhiệt độ cao nhất ở Lai Châu ngày mai.	
+TT-0428	OK	thoi_tiet	639	Dự báo ngày kia tại phường Thảo Điền, TP. Hồ Chí Minh có những chỉ số nào đang thiếu?	
+TT-0429	OK	thoi_tiet	469	Bắc Ninh hôm nay mua k?	
+TT-0430	OK	thoi_tiet	467	Thái Nguyên ngày mai: lượng mưa và xác suất mưa khác nhau bao nhiêu?	
+TT-0438	OK	thoi_tiet	488	Xác suất mưa ở Gia Lai ngày mai bao nhiêu phần trăm?	
+TT-0457	OK	thoi_tiet	498	Áp suất không khí ở Lào Cai ngày mai thế nào?	
+TT-0459	OK	thoi_tiet	470	Nhiệt độ tại Vĩnh Long ngày mai khoảng bao nhiêu độ?	
+TT-0484	OK	thoi_tiet	528	Liệt kê diễn biến nhiệt độ tại Gia Lai ngày kia theo dữ liệu bạn có.	
+TT-0492	OK	thoi_tiet	520	Xác suất mưa ở Đồng Nai ngày kia bao nhiêu phần trăm?	
+TT-0496	FAIL	thoi_tiet	384	Áp suất không khí ở Da Nang hôm nay thế nào?	sai công cụ | mong đợi get_weather place=Da Nang;when=today | nhận get_air_quality {"place":"Da Nang"}
+TT-0505	OK	thoi_tiet	500	Nhiệt độ thấp nhất của Lâm Đồng ngày mai là bao nhiêu?	
+TT-0524	OK	thoi_tiet	538	Xác suất mưa ở phường Mỹ Đình, Hà Nội 7 ngày tới bao nhiêu phần trăm?	
+TT-0526	OK	thoi_tiet	505	Dự báo 7 ngày tới tại TPHCM có những chỉ số nào đang thiếu?	
+TT-0532	OK	thoi_tiet	489	Thời tiết Bắc Ninh ngày mai thế nào?	
+TT-0540	OK	thoi_tiet	616	Liệt kê diễn biến nhiệt độ tại phường Cái Răng, Cần Thơ ngày mai theo dữ liệu bạn có.	
+TT-0562	OK	thoi_tiet	445	Nhiệt độ tại Sơn La hôm nay khoảng bao nhiêu độ?	
+TT-0571	OK	thoi_tiet	568	Xác suất mưa ở xã Bát Tràng, Hà Nội ngày mai bao nhiêu phần trăm?	
+TT-0573	OK	thoi_tiet	545	Bạn có dữ liệu tầm nhìn tại phường Sơn Trà, Đà Nẵng ngày mai không?	
+TT-0589	OK	thoi_tiet	480	Gửi mình diễn biến thời tiết hôm nay ở Bắc Ninh, đừng thêm nhận xét chủ quan.	
+TT-0594	OK	thoi_tiet	478	Bạn có dữ liệu tầm nhìn tại Thái Nguyên ngày mai không?	
+UG-0006	OK	uv_gio	482	Chỉ số UV ngày kia của HN có sẵn không?	
+UG-0039	OK	uv_gio	470	Chiều mai tại Lạng Sơn gió hướng gì?	
+UG-0043	OK	uv_gio	528	Tốc độ gió phường Long Biên, Hà Nội bây giờ bao nhiêu?	
+UG-0053	OK	uv_gio	491	UV cao nhất ở Cà Mau ngày mai bao nhiêu?	
+UG-0065	OK	uv_gio	456	Thời điểm UV lớn nhất hôm nay tại Thái Nguyên là khi nào?	
+UG-0070	FAIL	uv_gio	440	Phú Thọ có dữ liệu bức xạ UV 7 ngày tới không?	không gọi công cụ | mong đợi get_weather place=Phú Thọ;when=week | nhận không gọi công cụ: 
+UG-0091	OK	uv_gio	483	Gió ở Tuyên Quang hiện thổi hướng nào?	
+UG-0098	OK	uv_gio	457	Đọc giúp mình cả UV lẫn tốc độ gió hôm nay ở Hà Tĩnh.	
+UG-0103	OK	uv_gio	499	UV cao nhất ở Đồng Tháp ngày mai bao nhiêu?	
+UG-0105	OK	uv_gio	560	phường Ninh Kiều, Cần Thơ hôm nay gió bao nhiêu m/s?	
+UG-0110	OK	uv_gio	471	Dak Lak hôm nay gió bao nhiêu m/s?	
+UG-0116	OK	uv_gio	519	phường Sơn Trà, Đà Nẵng hôm nay gió bao nhiêu m/s?	
