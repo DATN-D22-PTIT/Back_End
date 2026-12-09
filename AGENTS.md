@@ -126,7 +126,7 @@ Module dùng chung: `commons` (ApiResponse, AppException, i18n), `security-commo
 | M6 Tài khoản | ✅ | Hồ sơ, đổi mật khẩu, vai trò (admin), tùy chọn lưu theo tài khoản, thông báo, lịch sử hoạt động (của mình + toàn hệ thống cho admin) |
 | SSO Google | ✅ | Web: chuyển hướng OAuth2. Mobile: `POST /api/v1/auth/oauth2/google/token {idToken}` (authen-service/README.md) |
 
-Kiểm thử (9/12): backend **416 test** (gateway 13, authen 35, hazelcast 10, service1 178, service2 106, simulation 25, chatbot 49, trong đó 3 test đo / xuất dữ liệu cần bật riêng), pytest
+Kiểm thử (9/12): backend **418 test** (gateway 13, authen 35, hazelcast 10, service1 178, service2 108, simulation 25, chatbot 49, trong đó 3 test đo / xuất dữ liệu cần bật riêng), pytest
 ai-engine 38 + ai-training 28 (chạy `..\ai-engine\.venv\Scripts\python -m pytest` trong `ai-training/`), FE build OK (FE không
 có unit test). Chatbot đã push 2/12 (agent, chuẩn khí tượng có nguồn, tách `ChatServiceImpl` thành `RuleBasedResponder` / `SimulationActionRunner` / `PlatformData`).
 
@@ -280,7 +280,10 @@ mô phỏng đã train xong và DEPLOYED (mục B). Phương án đã chốt:
   khuyên). Tab "Đối chiếu hôm qua" của FE chỉ nêu chênh lệch số, bỏ ngưỡng tự đặt và câu khuyên. Chatbot: thẻ xác nhận mô
   phỏng có `mode` (SHOCK / SUSTAINED), hỏi kết quả phiên được cho mọi tỉnh. DB thật đã dọn: `category` của bão, `metrics.thunderRisk`,
   collection rỗng `weather_db.legacy_boundaries` / `audit_logs`.
-- Trang Dự báo dùng **giao diện của datlt**, chỉ thêm chi tiết khi bấm; trang Mô phỏng (2 thẻ) và Dữ liệu & AI (5 thẻ) giữ giao
+- Trang Dự báo dùng **giao diện của datlt**, chỉ thêm chi tiết khi bấm (9/12, người dùng yêu cầu: thanh thẻ nền kính dễ đọc,
+  biểu đồ diễn biến 9 chỉ số tương tác được – gió có mũi tên hướng từng giờ + gió giật, nhiệt độ có cảm giác như –, thẻ Mặt
+  trời & Mặt trăng có giờ trăng mọc / lặn (bỏ "giờ vàng": chưa có nguồn), thẻ Biển & sóng, Nông nghiệp; lưới ô "Chi tiết" đã
+  thử rồi bỏ theo ý người dùng); tooltip tỉnh / xã trang Bản đồ kèm chỉ số đi kèm (`extra` của `/map/weather`); trang Mô phỏng (2 thẻ) và Dữ liệu & AI (5 thẻ) giữ giao
   diện hiện tại.
 - Không có model giả / baseline: chưa có model thì không chạy mô phỏng.
 - **Phân vai (2026-11-05)**: trang chủ (Bản đồ) + trang Dự báo = dự báo thời tiết chính từ Open-Meteo, **không dùng AI**;
