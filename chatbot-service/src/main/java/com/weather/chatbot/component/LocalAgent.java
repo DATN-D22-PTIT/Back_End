@@ -46,6 +46,7 @@ public class LocalAgent {
     private final ReplyComposer composer;
     private final AppProperties props;
     private final ObjectMapper objectMapper;
+    private final IntentFallbackParser parser;
 
     /** Empty nếu tắt, không phải tiếng Việt (model chỉ học tiếng Việt), Ollama / model chưa có, hoặc model trả gì khác. */
     public Optional<Reading> read(List<ChatMessage> history, String question, String locale) {
@@ -74,7 +75,7 @@ public class LocalAgent {
             return replyKey(turn.get().content()).map(key -> new Reading(null, key));
         }
         LlmClient.ToolCall call = turn.get().toolCalls().get(0);
-        return parse(call.name(), arguments(call.arguments()), context.toString()).map(p -> new Reading(p, null));
+        return parse(call.name(), arguments(call.arguments()), context.toString(), question).map(p -> new Reading(p, null));
     }
 
     /** Khóa câu mẫu nếu văn bản của model đúng là một câu mẫu (so theo chữ, bỏ dấu câu / khoảng trắng). */
@@ -89,7 +90,7 @@ public class LocalAgent {
         return Optional.empty();
     }
 
-    private Optional<QueryUnderstanding.ParsedQuery> parse(String tool, JsonNode args, String context) {
+    private Optional<QueryUnderstanding.ParsedQuery> parse(String tool, JsonNode args, String context, String question) {
         String place = text(args, "place");
         if (!place.isEmpty() && !appearsIn(place, context)) {
             log.debug("Agent cục bộ đưa địa danh '{}' không có trong hội thoại, bỏ", place);
@@ -130,7 +131,8 @@ public class LocalAgent {
                     }
                 }
                 hours = args.path("hours").isInt() ? args.path("hours").asInt() : null;
-                sustained = args.path("sustained").asBoolean(false);
+                // Model bỏ sót nhưng câu nói rõ "duy trì / liên tục / giữ nguyên..." thì vẫn là SUSTAINED (cùng luật với luồng luật).
+                sustained = args.path("sustained").asBoolean(false) || parser.asksSustained(question);
             }
             case AgentTools.EXPLAIN_SIMULATION -> {
                 intent = IntentTypes.SIMULATION_EXPLAIN;
