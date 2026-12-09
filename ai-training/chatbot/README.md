@@ -96,6 +96,10 @@ Lưu ý khi đưa vào báo cáo:
   cách chấm đòi ghi rõ); bộ `sustained` **15/16 (94%)**, KTC 72–99% (bản 1 chưa học `sustained`, chỉ dựa mô tả tham số; 1 câu
   thiếu `sustained`). Không câu nào tự bật duy trì. Model có nhiệt độ thấp nhưng không tất định: nhóm hỏi tiếp 9/18 (lần 8/12:
   11/18). Kết quả cũ chuyển vào `chatbot-service/eval-results/v1-spec-cu/`.
+- **Đổi cách chấm (9/12, người dùng đồng ý)**: model bỏ trống `hours` khi nhãn là 24 giờ được tính đúng, vì 24 giờ là mặc định
+  của hệ thống (`SimulationProposer.DEFAULT_HOURS`) nên thẻ mô phỏng giống hệt. Bản 1 chấm lại: 200 câu **183/200 (92%)**, KTC
+  87–95% (mô phỏng 16/16, hỏi tiếp 9/18); bộ `sustained` 15/16. Kết quả theo cách chấm cũ ở `eval-results/v1-cham-hours-cu/`.
+  Các số Groq / Qwen gốc trong bảng trên vẫn theo cách chấm cũ; so sánh với bản 2 phải chấm lại cùng cách.
 - Câu test là câu tổng hợp cùng nguồn với câu train (khác họ mẫu câu); chưa đo trên câu hỏi thật của người dùng
   (`agent-real-template.tsv`).
 

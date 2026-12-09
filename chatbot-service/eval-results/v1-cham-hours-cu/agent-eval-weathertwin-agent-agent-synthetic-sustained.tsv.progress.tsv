@@ -1,0 +1,16 @@
+MP-0018-SE	OK	mo_phong	9417	Đề xuất kịch bản tại Gia Lai: độ che phủ mây giảm 20 điểm phần trăm trong 2 ngày theo kiểu duy trì chứ không chỉ áp lúc đầu thì kết quả thế nào?	
+MP-0019-SE	OK	mo_phong	870	Đề xuất kịch bản tại Hà Nội: nhiệt độ tăng 2 độ C và lượng mưa giảm 10% trong 3 ngày và cho thay đổi kéo dài liên tục từ đầu đến cuối thì kết quả thế nào?	
+MP-0023-SE	OK	mo_phong	729	Đề xuất kịch bản tại Phú Thọ: độ ẩm tăng 5 điểm phần trăm trong 24 giờ theo kiểu duy trì chứ không chỉ áp lúc đầu thì kết quả thế nào?	
+MP-0029-SE	OK	mo_phong	812	Đề xuất kịch bản tại Lào Cai: nhiệt độ giảm 1,5 độ C trong 12 giờ và cho thay đổi kéo dài liên tục từ đầu đến cuối thì kết quả thế nào?	
+MP-0036-SE	OK	mo_phong	630	Nếu Điện Biên nóng thêm 2 độ thì sao, và cho thay đổi kéo dài liên tục từ đầu đến cuối?	
+MP-0042-SE	OK	mo_phong	769	Đề xuất kịch bản tại Cao Bằng: nhiệt độ tăng 0,5 độ trong 3 ngày và cho thay đổi kéo dài liên tục từ đầu đến cuối thì kết quả thế nào?	
+MP-0059-SE	OK	mo_phong	753	Đề xuất kịch bản tại Hải Phòng: lượng mưa giảm một nửa trong 24 giờ và cho thay đổi kéo dài liên tục từ đầu đến cuối thì kết quả thế nào?	
+MP-0064-SE	FAIL	mo_phong	782	Đề xuất kịch bản tại Quảng Trị: mưa tăng 50% và tốc độ gió giảm một nửa trong 2 ngày và cho thay đổi kéo dài liên tục từ đầu đến cuối thì kết quả thế nào?	thiếu tham số sustained | mong đợi propose_simulation place=Quảng Trị;precipitation=50;windSpeed=-50;hours=48;sustained=true | nhận propose_simulation {"place":"Quảng Trị","precipitation":50,"windSpeed":-50,"hours":48}
+MP-0083-SE	OK	mo_phong	726	Đề xuất kịch bản tại Nghệ An: độ ẩm giảm 10 điểm phần trăm trong 12 giờ theo kiểu duy trì chứ không chỉ áp lúc đầu thì kết quả thế nào?	
+MP-0085-SE	OK	mo_phong	754	Đề xuất kịch bản tại Điện Biên: nhiệt độ tăng 0,5 độ trong 3 ngày và cho thay đổi kéo dài liên tục từ đầu đến cuối thì kết quả thế nào?	
+MP-0104-SE	OK	mo_phong	706	Đề xuất kịch bản tại Cao Bằng: nhiệt độ giảm 3 độ trong 6 giờ theo kiểu duy trì chứ không chỉ áp lúc đầu thì kết quả thế nào?	
+MP-0116-SE	OK	mo_phong	743	Đề xuất kịch bản tại Hưng Yên: tốc độ gió tăng 25% trong 24 giờ và cho thay đổi kéo dài liên tục từ đầu đến cuối thì kết quả thế nào?	
+MP-0138-SE	OK	mo_phong	735	Đề xuất kịch bản tại Đồng Nai: áp suất tăng 2 hPa trong 2 ngày theo kiểu duy trì chứ không chỉ áp lúc đầu thì kết quả thế nào?	
+MP-0140-SE	OK	mo_phong	787	Đề xuất kịch bản tại Tây Ninh: lượng mưa gấp đôi trong 6 giờ và cho thay đổi kéo dài liên tục từ đầu đến cuối thì kết quả thế nào?	
+MP-0142-SE	OK	mo_phong	880	Đề xuất kịch bản tại Tuyên Quang: mưa tăng 50% và tốc độ gió giảm một nửa trong 24 giờ theo kiểu duy trì chứ không chỉ áp lúc đầu thì kết quả thế nào?	
+MP-0146-SE	OK	mo_phong	769	Đề xuất kịch bản tại Đắk Lắk: lượng mưa giảm 30% trong 24 giờ và cho thay đổi kéo dài liên tục từ đầu đến cuối thì kết quả thế nào?	

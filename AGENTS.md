@@ -124,7 +124,7 @@ Module dùng chung: `commons` (ApiResponse, AppException, i18n), `security-commo
 | M6 Tài khoản | ✅ | Hồ sơ, đổi mật khẩu, vai trò (admin), tùy chọn lưu theo tài khoản, thông báo, lịch sử hoạt động (của mình + toàn hệ thống cho admin) |
 | SSO Google | ✅ | Web: chuyển hướng OAuth2. Mobile: `POST /api/v1/auth/oauth2/google/token {idToken}` (authen-service/README.md) |
 
-Kiểm thử (9/12): backend **411 test** (gateway 12, authen 33, hazelcast 10, service1 178, service2 106, simulation 25, chatbot 47, trong đó 3 test đo / xuất dữ liệu cần bật riêng), pytest
+Kiểm thử (9/12): backend **413 test** (gateway 12, authen 33, hazelcast 10, service1 178, service2 106, simulation 25, chatbot 49, trong đó 3 test đo / xuất dữ liệu cần bật riêng), pytest
 ai-engine 38 + ai-training 28 (chạy `..\ai-engine\.venv\Scripts\python -m pytest` trong `ai-training/`), FE build OK (FE không
 có unit test). Chatbot đã push 2/12 (agent, chuẩn khí tượng có nguồn, tách `ChatServiceImpl` thành `RuleBasedResponder` / `SimulationActionRunner` / `PlatformData`).
 
@@ -217,7 +217,9 @@ thiếu câu bot trả lời trong ngữ cảnh câu hỏi tiếp → đã bổ 
 trên máy chủ dự án đặt biến người dùng `LLM_ENABLED=false` (chatbot không gọi Groq; chọn công cụ bằng `LocalAgent`, câu trả lời
 do luồng luật). Bật lại Groq: xóa biến đó rồi khởi động lại chatbot-service. Luồng luật / `LocalAgent` cũng đặt `mode` SUSTAINED
 cho thẻ mô phỏng (luật: câu có "duy trì / liên tục / suốt / giữ nguyên"; `LocalAgent`: tham số `sustained`). Đo lại bản 1 (9/12):
-200 câu 179/200, bộ `sustained` 15/16 (ai-training/chatbot README). Luồng luật đã có `UnsupportedTerms` (`app.chat.unsupported-terms`): hỏi khái niệm chưa có tiêu chuẩn (nồm,
+200 câu 179/200, bộ `sustained` 15/16; sau khi chấm `hours` bỏ trống = 24 giờ mặc định là đúng: 183/200 (ai-training/chatbot
+README). Ngữ cảnh hội thoại nhớ cả chế độ duy trì (`lastSustained`) khi bot hỏi lại thông tin còn thiếu; câu tóm tắt thẻ có
+dòng "Cách áp"; "suốt" đứng một mình (vd. "trong suốt 48 giờ") không còn bật SUSTAINED. Luồng luật đã có `UnsupportedTerms` (`app.chat.unsupported-terms`): hỏi khái niệm chưa có tiêu chuẩn (nồm,
 oi, dễ chịu...) thì nói rõ không kết luận, chỉ nêu số liệu.
 
 **Hiện trạng (30/11) – đã hết đóng băng, người dùng phụ trách `chatbot-service`:**
