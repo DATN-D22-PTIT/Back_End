@@ -58,8 +58,10 @@ public record DailyForecastResponse(
 
     /**
      * Mặt Trăng lúc 12:00 địa phương: phase 0..1 (0 trăng mới, 0.5 trăng tròn), illumination 0..1,
-     * key NEW | WAXING_CRESCENT | FIRST_QUARTER | WAXING_GIBBOUS | FULL | WANING_GIBBOUS | LAST_QUARTER | WANING_CRESCENT.
+     * key NEW | WAXING_CRESCENT | FIRST_QUARTER | WAXING_GIBBOUS | FULL | WANING_GIBBOUS | LAST_QUARTER | WANING_CRESCENT;
+     * moonrise / moonset: giờ trăng mọc / lặn trong ngày tại tâm địa điểm (ISO, giờ địa phương), null nếu hôm đó trăng không
+     * mọc / không lặn hoặc địa điểm chưa có tọa độ.
      */
-    public record Moon(Double phase, Double illumination, String key) {
+    public record Moon(Double phase, Double illumination, String key, String moonrise, String moonset) {
     }
 }

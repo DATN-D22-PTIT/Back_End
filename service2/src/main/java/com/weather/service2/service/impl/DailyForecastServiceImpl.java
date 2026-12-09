@@ -71,7 +71,7 @@ public class DailyForecastServiceImpl implements DailyForecastService {
             DailyMetrics m = e.metrics();
             Integer conditionCode = representativeCondition(hourly, date, zone, m);
             Double dominantWind = dominantWind(hourly, date, zone, m);
-            items.add(mapper.toDailyItem(e, conditionCode, dominantWind, zone));
+            items.add(mapper.toDailyItem(e, conditionCode, dominantWind, zone, boundary.getCentroid()));
         }
 
         List<String> warnings = new ArrayList<>();

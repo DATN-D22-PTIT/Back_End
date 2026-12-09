@@ -10,11 +10,14 @@ import com.weather.service2.model.DailyForecastSnapshot;
 import com.weather.service2.model.DailyMetrics;
 import com.weather.service2.model.HourlyForecastSnapshot;
 import com.weather.service2.model.WeatherMetrics;
+import com.weather.service2.util.AstronomyUtils;
 import com.weather.service2.util.TimeUtils;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.mongodb.core.geo.GeoJsonPoint;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
@@ -98,15 +101,22 @@ public class ForecastMapper {
 
     /**
      * Một ngày của ảnh chụp -> DailyItem. {@code weatherCode} (trạng thái đại diện 06-18 giờ) và {@code windDirection}
-     * (trung bình vector theo giờ) do service tính từ ảnh chụp giờ rồi truyền vào.
+     * (trung bình vector theo giờ) do service tính từ ảnh chụp giờ rồi truyền vào. {@code centroid} (tâm địa điểm, có thể
+     * null) dùng tính giờ trăng mọc / lặn.
      */
     public DailyForecastResponse.DailyItem toDailyItem(DailyForecastSnapshot.Entry e, Integer weatherCode,
-                                                       Double windDirection, ZoneId zone) {
+                                                       Double windDirection, ZoneId zone, GeoJsonPoint centroid) {
         DailyMetrics m = e.metrics() == null ? NO_DAILY_METRICS : e.metrics();
-        DailyForecastResponse.Moon moon = m.moonPhase() == null && m.moonIllumination() == null && m.moonPhaseKey() == null
+        Instant[] riseSet = centroid == null || e.date() == null
+                ? new Instant[]{null, null}
+                : AstronomyUtils.moonRiseSet(LocalDate.parse(e.date()), zone, centroid.getY(), centroid.getX());
+        boolean noMoon = m.moonPhase() == null && m.moonIllumination() == null && m.moonPhaseKey() == null
+                && riseSet[0] == null && riseSet[1] == null;
+        DailyForecastResponse.Moon moon = noMoon
                 ? null
                 : new DailyForecastResponse.Moon(m.moonPhase(), m.moonIllumination(),
-                m.moonPhaseKey() == null ? null : m.moonPhaseKey().name());
+                m.moonPhaseKey() == null ? null : m.moonPhaseKey().name(),
+                TimeUtils.iso(riseSet[0], zone), TimeUtils.iso(riseSet[1], zone));
         return new DailyForecastResponse.DailyItem(
                 e.date(),
                 conditions.resolve(weatherCode),

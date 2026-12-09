@@ -88,7 +88,8 @@ public class WeatherHistoryServiceImpl implements WeatherHistoryService {
                     derivation.observedDaily(day.getKey(), zone, hours, condition));
             entries.add(entry);
             items.add(mapper.toDailyItem(entry, condition,
-                    WindVector.averageDirection(hours.stream().map(WeatherMetrics::windDirection).toList()), zone));
+                    WindVector.averageDirection(hours.stream().map(WeatherMetrics::windDirection).toList()), zone,
+                    boundary.getCentroid()));
         }
         ForecastMeta meta = ForecastMeta.days(range.days(), items.size(),
                 warnings(items.isEmpty(), items.size() < range.days(), observed.fromParent()), false);
