@@ -243,6 +243,12 @@ public class AppProperties {
         private Duration provinceSlot = Duration.ofMinutes(15);
         private Duration gridForecastSlot = Duration.ofHours(3);
         /**
+         * Lượt job tỉnh / dự báo lưới thất bại (nguồn mất kết nối) thì chạy lại sau job-retry-delay, tối đa job-retries lần và chỉ
+         * trong cùng lượt (slot) - không chờ tới lượt sau. 0 = không chạy lại.
+         */
+        private int jobRetries = 2;
+        private Duration jobRetryDelay = Duration.ofMinutes(3);
+        /**
          * Số giờ dự báo tới (tính cả giờ hiện tại) job lưới lấy về. Dài hơn timeline-hours ít nhất một chu kỳ job (3 giờ) để
          * giữa hai lượt thanh thời gian vẫn đủ timeline-hours giờ; không tốn thêm hạn mức (dưới 14 ngày tính như nhau).
          */

@@ -410,6 +410,10 @@ Gói miễn phí: **10.000 lượt / ngày** (thêm 5.000 / giờ, 600 / phút),
 | Quan trắc (archive, 6 giờ) | service2 | 4 lượt | 34 × 2 | 272 |
 | **Tổng** | | | | **≈ 8.370 + 25,6 × N** (AQ ~300); tối đa ~9.290 + 25,6 × N khi AQ đủ 34 tỉnh mỗi giờ; +470 trong 4 ngày đầu |
 
+Lượt job tỉnh / lưới thất bại (Open-Meteo mất kết nối) được chạy lại sau `app.weather.job-retry-delay` (3 phút), tối đa
+`app.weather.job-retries` (2) lần trong cùng lượt. Request không kết nối được thì nguồn không tính lượt; chỉ phát sinh thêm khi một
+phần request của lượt đã thành công (job lưới: tối đa ~2 × 160 lượt mỗi lần hỏng).
+
 Job lưới mỗi giờ trước đây (139 × 24 = 3.336 lượt / ngày) đã bỏ. Khi cần dư địa: giảm job tỉnh xuống 30 phút (−1.728),
 tăng `app.air-quality.cache-ttl`, hoặc giãn `app.flood.threshold-cron`. Dò tọa độ trạm sông (một lần, 07/10/2026) dùng ~1.280 lượt.
 

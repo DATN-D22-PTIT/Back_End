@@ -24,6 +24,8 @@ import org.springframework.stereotype.Component;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
@@ -41,7 +43,8 @@ import java.util.function.Supplier;
  * Khi khởi động: ghi grid_points rồi chạy một lượt nạp bất đồng bộ (không chặn startup), bỏ qua nguồn có dữ liệu còn mới.
  * Mỗi lượt được giành qua {@link JobLockManager} theo khung slot của job (phải bằng chu kỳ cron), nên chạy nhiều instance cũng
  * chỉ gọi nguồn ngoài một lần mỗi lượt. Nguồn bị quản trị viên tắt (weather_data_sources.status = INACTIVE) thì job của nguồn đó
- * bỏ lượt (ghi log INFO, không giành khóa, không ghi gì). Tắt toàn bộ: {@code --app.weather.scheduler-enabled=false}; chỉ tắt
+ * bỏ lượt (ghi log INFO, không giành khóa, không ghi gì). Lượt job tỉnh / dự báo lưới thất bại được chạy lại tối đa
+ * app.weather.job-retries lần trong cùng lượt. Tắt toàn bộ: {@code --app.weather.scheduler-enabled=false}; chỉ tắt
  * lượt khi khởi động:
  * {@code --app.weather.startup-fetch=false}.
  */
@@ -91,9 +94,11 @@ public class WeatherScheduler implements ApplicationRunner {
         if (props.isSchedulerEnabled() && props.isStartupFetch()) {
             executor.execute(() -> {
                 startup(WeatherDataSource.OPEN_METEO, MongoCollections.REGION_WEATHER_CURRENT, WeatherJobs.PROVINCE_CURRENT,
-                        props.getProvinceSlot(), ingestion::latestProvinceUpdate, ingestion::runProvinceJob);
+                        props.getProvinceSlot(), ingestion::latestProvinceUpdate,
+                        () -> runWithRetry(WeatherJobs.PROVINCE_CURRENT, props.getProvinceSlot(), ingestion::runProvinceJob));
                 startup(WeatherDataSource.OPEN_METEO, MongoCollections.WEATHER_GRID_FORECAST, WeatherJobs.GRID_FORECAST,
-                        props.getGridForecastSlot(), ingestion::latestGridForecastIssue, ingestion::runGridForecastJob);
+                        props.getGridForecastSlot(), ingestion::latestGridForecastIssue,
+                        () -> runWithRetry(WeatherJobs.GRID_FORECAST, props.getGridForecastSlot(), ingestion::runGridForecastJob));
                 startup(WeatherDataSource.OPEN_METEO_MARINE, MongoCollections.MARINE_FORECASTS, WeatherJobs.MARINE_FORECAST,
                         app.getMarine().getSlot(), marine::latestIssue, marine::runRefreshJob);
                 startup(WeatherDataSource.GDACS, MongoCollections.TROPICAL_CYCLONES, WeatherJobs.STORM_TRACKS,
@@ -110,7 +115,7 @@ public class WeatherScheduler implements ApplicationRunner {
     public void provinceJob() {
         if (props.isSchedulerEnabled() && sourceActive(WeatherDataSource.OPEN_METEO, WeatherJobs.PROVINCE_CURRENT)
                 && jobLockManager.tryAcquire(WeatherJobs.PROVINCE_CURRENT, props.getProvinceSlot(), Instant.now())) {
-            ingestion.runProvinceJob();
+            runWithRetry(WeatherJobs.PROVINCE_CURRENT, props.getProvinceSlot(), ingestion::runProvinceJob);
         }
     }
 
@@ -118,7 +123,7 @@ public class WeatherScheduler implements ApplicationRunner {
     public void gridForecastJob() {
         if (props.isSchedulerEnabled() && sourceActive(WeatherDataSource.OPEN_METEO, WeatherJobs.GRID_FORECAST)
                 && jobLockManager.tryAcquire(WeatherJobs.GRID_FORECAST, props.getGridForecastSlot(), Instant.now())) {
-            ingestion.runGridForecastJob();
+            runWithRetry(WeatherJobs.GRID_FORECAST, props.getGridForecastSlot(), ingestion::runGridForecastJob);
         }
     }
 
@@ -159,6 +164,34 @@ public class WeatherScheduler implements ApplicationRunner {
                 app.getNotification().getDailySummarySlot(), Instant.now())) {
             notifications.dispatchDailySummaries();
         }
+    }
+
+    /** Chạy job Open-Meteo (lượt đã giành); thất bại (0 bản ghi) thì hẹn chạy lại, xem {@link #scheduleRetry}. */
+    private int runWithRetry(String job, Duration slot, IntSupplier run) {
+        Instant slotStart = JobLockManager.slotStart(slot, Instant.now());
+        int written = run.getAsInt();
+        if (written == 0) {
+            scheduleRetry(job, slot, slotStart, run, 1);
+        }
+        return written;
+    }
+
+    /**
+     * Hẹn chạy lại lần {@code attempt} sau app.weather.job-retry-delay, tối đa app.weather.job-retries lần. Chờ ngoài luồng lịch
+     * (không chặn job khác). Đã sang lượt sau (lượt đó tự chạy theo cron) hoặc nguồn vừa bị tắt thì thôi.
+     */
+    private void scheduleRetry(String job, Duration slot, Instant slotStart, IntSupplier run, int attempt) {
+        if (attempt > props.getJobRetries()) {
+            return;
+        }
+        log.info("Job {} thất bại, chạy lại lần {}/{} sau {} giây", job, attempt, props.getJobRetries(),
+                props.getJobRetryDelay().toSeconds());
+        CompletableFuture.delayedExecutor(props.getJobRetryDelay().toMillis(), TimeUnit.MILLISECONDS, executor).execute(() -> {
+            if (JobLockManager.slotStart(slot, Instant.now()).equals(slotStart)
+                    && sourceActive(WeatherDataSource.OPEN_METEO, job) && run.getAsInt() == 0) {
+                scheduleRetry(job, slot, slotStart, run, attempt + 1);
+            }
+        });
     }
 
     /**

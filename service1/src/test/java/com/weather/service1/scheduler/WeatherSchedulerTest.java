@@ -14,11 +14,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.task.SyncTaskExecutor;
 
+import java.time.Duration;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -39,6 +43,10 @@ class WeatherSchedulerTest {
     void setUp() {
         AppProperties props = new AppProperties();
         props.getWeather().setSchedulerEnabled(true);
+        props.getWeather().setJobRetries(2);
+        props.getWeather().setJobRetryDelay(Duration.ofMillis(20));
+        // Lượt dài để test không rơi đúng lúc đổi lượt.
+        props.getWeather().setProvinceSlot(Duration.ofDays(3650));
         scheduler = new WeatherScheduler(ingestion, advisories, marine, storms, floods, mock(GridService.class), notifications,
                 props, new SyncTaskExecutor(), locks, guard);
         when(locks.tryAcquire(anyString(), any(), any())).thenReturn(true);
@@ -69,8 +77,37 @@ class WeatherSchedulerTest {
     }
 
     @Test
+    void failedJobIsRetriedUntilItSucceeds() {
+        when(ingestion.runProvinceJob()).thenReturn(0, 36);
+
+        scheduler.provinceJob();
+
+        verify(ingestion, after(400).times(2)).runProvinceJob();
+        verify(locks, times(1)).tryAcquire(anyString(), any(), any());
+    }
+
+    @Test
+    void retriesAreBounded() {
+        when(ingestion.runProvinceJob()).thenReturn(0);
+
+        scheduler.provinceJob();
+
+        verify(ingestion, after(400).times(3)).runProvinceJob();
+    }
+
+    @Test
+    void alreadyRunningJobIsNotRetried() {
+        when(ingestion.runProvinceJob()).thenReturn(-1);
+
+        scheduler.provinceJob();
+
+        verify(ingestion, after(200).times(1)).runProvinceJob();
+    }
+
+    @Test
     void activeSourceRunsNormally() {
         when(guard.isInactive(anyString())).thenReturn(false);
+        when(ingestion.runProvinceJob()).thenReturn(36);
         when(marine.runRefreshJob()).thenReturn(3);
 
         scheduler.provinceJob();

@@ -126,6 +126,9 @@ app:
     # Độ dài một lượt (khóa job_locks, cửa sổ "dữ liệu còn mới" khi khởi động): PHẢI bằng chu kỳ của cron tương ứng.
     province-slot: 15m
     grid-forecast-slot: 3h
+    # Lượt job tỉnh / lưới thất bại (Open-Meteo mất kết nối): chạy lại sau job-retry-delay, tối đa job-retries lần trong cùng lượt.
+    job-retries: 2
+    job-retry-delay: 3m
     # Job lưới lấy 48 giờ (dư một chu kỳ job) để thanh thời gian luôn đủ timeline-hours giờ giữa hai lượt.
     grid-forecast-hours: 48
     grid-forecast-past-hours: 1
