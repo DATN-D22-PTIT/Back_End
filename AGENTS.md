@@ -178,6 +178,10 @@ dự báo, luồng mô phỏng, thuật toán, đánh giá; mục 4: các bướ
    +2 °C, baseline 2026-12-07 18:00 UTC, một lần chạy): SHOCK +1,04 / +0,45 / +0,31 / +0,14 °C ở 6 / 24 / 48 / 72 h (khớp số sau
    hiệu chỉnh); SUSTAINED +2,00 mọi hạn, 4 tỉnh lân cận 42–82 km +1,88…+1,99; không điều chỉnh = baseline. Báo cáo:
    `ai-training/runs/simulation_checks_unet_{shock,sustained}/` (không commit), số liệu ghi ở ai-training README bước 6b.
+   **10/12**: `SUSTAINED` chỉ giữ chỉ số được điều chỉnh (`_sustain` / `_SUSTAINED_VARIABLES` trong `unet_emulator.py`), chỉ số khác
+   do model tính – trước đó mọi biến bề mặt bị giữ nên độ ẩm, mây, gió... ở vùng kịch bản luôn trùng dự báo gốc (phiên chạy trước
+   10/12 vẫn là số cũ, muốn số mới thì chạy lại). FE trang kết quả: mở sẵn chỉ số đã chỉnh + chế độ chênh lệch, tỉnh kịch bản và
+   tỉnh đổi nhiều lên đầu, ghi "Không đổi", thang màu theo chênh lệch thật.
 6. Sau đó (khi được yêu cầu): ablation trên model thắng (bỏ t−6 h, bỏ tầng cao, bỏ giai đoạn 2). Dữ liệu lịch sử dài cho
    tỉnh (đánh giá): `training.data.backfill_openmeteo_archive` (tốn hạn mức Open-Meteo – hỏi trước).
 
