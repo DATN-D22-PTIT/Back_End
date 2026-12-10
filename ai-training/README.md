@@ -71,9 +71,9 @@ Open-Meteo, **không dùng AI**. Model AI **chỉ** phục vụ trang **Mô ph�
    (nóng hơn → áp thấp hơn, gió đổi…). Không điều chỉnh gì thì kết quả trùng đúng baseline.
 
 Hai kiểu kịch bản (`mode`): **cú sốc ban đầu** (`SHOCK`, mặc định) — thay đổi áp tại `t0`, sau đó khí quyển tự tiến triển
-(ảnh hưởng lan ra và yếu dần); **duy trì suốt H giờ** (`SUSTAINED`, 8/12) — sau mỗi bước cuộn, biến bề mặt của bản kịch bản
-được kéo về (bản đối chứng + thay đổi) theo trọng số phủ của vùng điều chỉnh (1 trong lõi, tắt dần ra ngoài), ngoài vùng
-model tự lan truyền. simulation-service gửi đủ 34 tỉnh (chỉ tỉnh của kịch bản bị điều chỉnh) nên có kết quả cho mọi tỉnh;
+(ảnh hưởng lan ra và yếu dần); **duy trì suốt H giờ** (`SUSTAINED`, 8/12) — sau mỗi bước cuộn, **chỉ số được điều chỉnh** của bản
+kịch bản được kéo về (bản đối chứng + thay đổi) theo trọng số phủ của vùng điều chỉnh (1 trong lõi, tắt dần ra ngoài); các chỉ
+số khác và ngoài vùng do model tự tính (trước 10/12 mọi biến bề mặt đều bị giữ nên chỉ số khác luôn trùng dự báo gốc). simulation-service gửi đủ 34 tỉnh (chỉ tỉnh của kịch bản bị điều chỉnh) nên có kết quả cho mọi tỉnh;
 chỉ tỉnh có điều chỉnh khác 0 được trải ra lưới (9/12), tỉnh không điều chỉnh không "chặn" vùng điều chỉnh – đúng như lúc hiệu
 chỉnh tham số (bước 6b).
 
@@ -276,6 +276,9 @@ lần chạy, một thời điểm bắt đầu – không phải thống kê), 
 - `SHOCK`: +1,04 / +0,10 / +0,45 / +0,31 / +0,14 °C; tỉ lệ (+2) / (+1) 1,96 / 1,67 / 2,05 / 2,07 / 2,0; 4 tỉnh lân cận
   (42–82 km) cùng độ lớn;
 - `SUSTAINED`: +2,00 ở mọi hạn tại Hà Nội; lân cận +1,88…+1,99 (giảm theo khoảng cách); tỉ lệ (+2) / (+1) đúng 2,0.
+- `SUSTAINED` sau khi chỉ giữ chỉ số được điều chỉnh (10/12, baseline bắt đầu 2026-12-09 18:00 UTC, một lần chạy): nhiệt độ Hà Nội
+  vẫn +2,00 ở mọi hạn, lân cận +1,89…+1,99; chỉ số khác tại Hà Nội ở +6 / +12 / +24 / +48 h: độ ẩm −3,9 / −4,3 / −7,8 / −8,7 %,
+  gió +0,20 / +0,26 / +0,30 / +0,27 m/s, áp suất −0,22 / −0,14 / −0,02 / +0,21 hPa. `SHOCK` không đổi.
 Báo cáo: `runs/simulation_checks_unet_{shock,sustained}/` (không commit).
 
 **Bước 7 – đưa lên server**: tải thư mục artifact về, chép vào `ai-engine/artifacts/weathertwin-1.0.0` trên máy chạy

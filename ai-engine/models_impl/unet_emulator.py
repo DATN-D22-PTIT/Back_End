@@ -54,9 +54,11 @@ from models_impl.emulator_core import (
     PointSampler,
     apply_metric_perturbation,
     climatology_slot,
+    dewpoint,
     gaussian_analysis,
     metrics_from_state,
     observations_to_state,
+    relative_humidity,
     series_value,
     spread_point_values,
     to_datetime64,
@@ -69,6 +71,9 @@ _RATIO_EPS = {"precipitation": 0.05, "windSpeed": 0.3}
 _RATIO_MAX = 10.0
 _BOUNDS = {"humidity": (0.0, 100.0), "cloudCover": (0.0, 100.0), "precipitation": (0.0, None), "windSpeed": (0.0, None)}
 _DECIMALS = 2
+# Biến bề mặt được giữ theo từng chỉ số điều chỉnh khi SUSTAINED (độ ẩm: điểm sương, tính riêng trong _sustain).
+_SUSTAINED_VARIABLES = {"temperature": ("t2m",), "windSpeed": ("u10", "v10"), "precipitation": ("tp",),
+                        "pressure": ("msl",), "cloudCover": ("tcc",)}
 
 
 class UNetEmulator(WeatherModel):
@@ -203,13 +208,13 @@ class UNetEmulator(WeatherModel):
 
         after_step = None
         if req.mode == SimulationMode.SUSTAINED:
-            # Duy trì điều chỉnh suốt thời gian mô phỏng: sau mỗi bước, kéo các biến bề mặt của thành viên kịch bản về
-            # (thành viên đối chứng + điều chỉnh) theo trọng số phủ w (1 trong lõi vùng kịch bản, tắt dần ra ngoài
-            # giống trường điều chỉnh); ngoài vùng model tự lan truyền.
+            # Duy trì điều chỉnh suốt thời gian mô phỏng: sau mỗi bước, chỉ kéo chỉ số ĐƯỢC ĐIỀU CHỈNH của thành viên kịch bản
+            # về (thành viên đối chứng + điều chỉnh) theo trọng số phủ của chỉ số đó (1 trong lõi vùng kịch bản, tắt dần ra
+            # ngoài giống trường điều chỉnh); các chỉ số khác và ngoài vùng do model tự tính.
             mask = (s_values != 0).astype(np.float64)
-            weight = spread_point_values(self.grid_lat, self.grid_lon, s_lat, s_lon, mask, s_radii, decays,
-                                         self.perturbation_blend_km).max(axis=0)
-            after_step = self._sustain(perturbation, np.clip(weight, 0.0, 1.0))
+            weights = spread_point_values(self.grid_lat, self.grid_lon, s_lat, s_lon, mask, s_radii, decays,
+                                          self.perturbation_blend_km)
+            after_step = self._sustain(perturbation, {k: np.clip(weights[i], 0.0, 1.0) for i, k in enumerate(keys)})
 
         n_steps = int(math.ceil(leads.max() / self.step_hours)) if leads.size else 0
         traj = self.stepper.rollout(self.net, np.stack([prev, pert_prev]), np.stack([curr, pert_curr]), t0,
@@ -274,14 +279,23 @@ class UNetEmulator(WeatherModel):
             return [self.perturbation_radius_km] * len(areas)
         return [math.sqrt(a / math.pi) if a else self.perturbation_radius_km for a in areas]
 
-    def _sustain(self, perturbation: dict[str, np.ndarray], weight: np.ndarray):
-        """Hàm gọi sau mỗi bước cuộn (state (2, C, H, W): [đối chứng, kịch bản]) cho chế độ SUSTAINED."""
-        idx = [self.normalizer.index[v] for v in SURFACE_VARIABLES]
+    def _sustain(self, perturbation: dict[str, np.ndarray], weights: dict[str, np.ndarray]):
+        """Hàm gọi sau mỗi bước cuộn (state (2, C, H, W): [đối chứng, kịch bản]) cho chế độ SUSTAINED. weights: trọng số phủ
+        (H, W) theo chỉ số được điều chỉnh; chỉ số không điều chỉnh giữ nguyên giá trị model tính."""
+        index = self.normalizer.index
+        pinned = {v: weights[k] for k, variables in _SUSTAINED_VARIABLES.items() if k in weights for v in variables}
 
         def after_step(state: np.ndarray) -> np.ndarray:
             target = self._perturb(state[0], perturbation)
             out = state.copy()
-            out[1, idx] = state[1, idx] + weight * (target[idx] - state[1, idx])
+            for var, weight in pinned.items():
+                c = index[var]
+                out[1, c] = state[1, c] + weight * (target[c] - state[1, c])
+            if "humidity" in weights:
+                # Độ ẩm tương đối phụ thuộc nhiệt độ của chính bản kịch bản -> tính lại điểm sương từ độ ẩm đích.
+                t, d = index["t2m"], index["d2m"]
+                goal = dewpoint(out[1, t], relative_humidity(target[t], target[d]))
+                out[1, d] = state[1, d] + weights["humidity"] * (goal - state[1, d])
             out[1] = self.normalizer.clamp_physical(out[1])
             return out
 

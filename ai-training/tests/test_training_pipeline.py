@@ -134,6 +134,19 @@ def test_registered_emulator_is_served(artifact, mongo_db, make_settings, make_c
         assert s_results["79"][i]["temp"] == pytest.approx(31.0 + 0.2 * i + 4.0, abs=0.6)
     assert client.post("/v1/simulate", json={**body, "mode": "OTHER"}).status_code == 422
 
+    # SUSTAINED chỉ giữ chỉ số được điều chỉnh: chỉ số khác do model tính (không bị khóa bằng baseline).
+    def effect(params, metric, i):
+        res = client.post("/v1/simulate", json={**body, "mode": "SUSTAINED", "adjustments": {"global": params}}).json()
+        hours = {r["regionCode"]: r["hours"] for r in res["results"]}["01"]
+        base = client.post("/v1/simulate", json={**body, "adjustments": {"global": {}}}).json()
+        base_hours = {r["regionCode"]: r["hours"] for r in base["results"]}["01"]
+        return hours[i][metric] - base_hours[i][metric]
+
+    assert effect({"temperature": 4}, "temp", 6) == pytest.approx(4.0, abs=0.1)
+    assert any(abs(effect({"temperature": 4}, m, 6)) > 0 for m in ("humidity", "pressure", "windSpeed", "cloudCover"))
+    assert effect({"humidity": -10}, "humidity", 6) == pytest.approx(-10.0, abs=1.0)
+    assert effect({"pressure": -3}, "pressure", 6) == pytest.approx(-3.0, abs=0.1)
+
     # Không điều chỉnh -> trùng baseline; thiếu baseline một giờ -> null giờ đó.
     plain = {**body, "adjustments": {"global": {}}}
     plain["regions"] = [{**HANOI, "baseline": _baseline()[:-1]}]
