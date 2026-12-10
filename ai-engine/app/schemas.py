@@ -127,6 +127,14 @@ class SimulationMode(str, Enum):
     SUSTAINED = "SUSTAINED"
 
 
+class EventForcing(_Base):
+    """Mô phỏng trên một đợt thời tiết có thật (GET /v1/events): strength = độ mạnh của khối không khí phía Bắc so với thực
+    tế (1 = như thật, 0 = không có khối khí này, tức trung bình nhiều năm; 1.5 = lệch khỏi trung bình nhiều hơn 50%)."""
+
+    id: str = Field(min_length=1)
+    strength: float = Field(ge=0, le=2)
+
+
 class SimulateRequest(_Base):
     sessionId: Optional[str] = None
     modelVersionId: Optional[str] = None
@@ -136,6 +144,8 @@ class SimulateRequest(_Base):
     regions: list[SimulateRegion] = Field(min_length=1)
     adjustments: Adjustments = Field(default_factory=Adjustments)
     mode: SimulationMode = SimulationMode.SHOCK
+    # Có event: trạng thái ban đầu lấy từ đợt thời tiết (không dùng adjustments / mode); start phải trùng lúc bắt đầu đợt.
+    event: Optional[EventForcing] = None
 
     @field_validator("start")
     @classmethod
@@ -153,6 +163,18 @@ class PredictionResponse(_Base):
 
     modelVersionId: str
     results: list[RegionResult]
+    # Chỉ khi mô phỏng theo đợt thời tiết: model tự tái hiện đợt đó (độ mạnh như thật), để so với số liệu thực tế.
+    replay: Optional[list[RegionResult]] = None
+
+
+class WeatherEventInfo(_Base):
+    """Một đợt thời tiết có thật dùng được cho mô phỏng. type: COLD_SURGE (không khí lạnh)."""
+
+    id: str
+    type: str
+    start: datetime
+    hours: int
+    source: Optional[str] = None
 
 
 class LoadedModelInfo(_Base):

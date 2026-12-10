@@ -97,11 +97,11 @@ class ModelRegistry:
         candidates.sort(key=lambda m: (m.meta.status == STATUS_DEPLOYED, m.deployed_at or epoch), reverse=True)
         return candidates[0]
 
-    def run(self, loaded: LoadedModel, method: str, request: Any) -> Any:
-        """Gọi simulate trên model (tuần tự theo model), quy lỗi về EngineError."""
+    def run(self, loaded: LoadedModel, method: str, *args: Any) -> Any:
+        """Gọi simulate / simulate_event trên model (tuần tự theo model), quy lỗi về EngineError."""
         with loaded.lock:
             try:
-                return getattr(loaded.model, method)(request)
+                return getattr(loaded.model, method)(*args)
             except NotImplementedError as exc:
                 raise ModelUnavailableError(str(exc) or f"Model không hỗ trợ {method}") from exc
             except EngineError:

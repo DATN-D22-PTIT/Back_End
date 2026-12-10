@@ -143,7 +143,7 @@ tích dựa trên ERA5), không phải số đo của trạm khí tượng.
 1. (Đã chốt 2026-11-11) Vùng tính toán mở rộng 0–35°N, 90–130°E + tầng 850 / 500 hPa; tính cần thiết chứng minh bằng thí
    nghiệm kích thước vùng ở mục 1.7.
 2. (Đã làm 8/12) Kiểu kịch bản "duy trì suốt H giờ" (`mode: SUSTAINED`) bên cạnh "cú sốc ban đầu" (mục 1.3).
-3. **Bản đồ ban đầu từ phân tích GFS** (NOAA, 0,25°, 6 giờ / lần) thay cho khí hậu + nội suy từ 34 tỉnh: twin đồng bộ với
+3. (Đã làm 10/12 cho **đợt đã qua**, dùng ERA5 – mục 4 "Mô phỏng trên đợt thời tiết có thật") **Bản đồ ban đầu từ phân tích GFS** (NOAA, 0,25°, 6 giờ / lần) thay cho khí hậu + nội suy từ 34 tỉnh: twin đồng bộ với
    thời tiết thật nên thay đổi lan theo gió thật của hôm đó (thuộc hướng "trạng thái sống" từng được hoãn).
 4. **Trả và hiển thị bản đồ thay đổi** (lưới, theo từng giờ) (kết quả cả 34 tỉnh: đã làm 8/12), nhập "đặt giá trị" (vd. 25 °C) bên
    cạnh "tăng / giảm", áp thay đổi theo đúng ranh giới tỉnh (đổi giao diện trang Mô phỏng: cần người dùng duyệt).
@@ -300,6 +300,33 @@ ngoài đời). Cách so và chỉ số chính (dự báo mới phát hành, h�
 công thức nhạt dần không dùng AI** ở mọi dòng; tại 4 tỉnh lân cận không có số đo, không khác dự báo gốc một cách rõ rệt. Vì vậy
 trang Mô phỏng chỉ là công cụ thử giả định (what-if), **không** được giới thiệu là giúp dự báo chính xác hơn. Các mẫu cùng đợt /
 cùng ngày không độc lập, chỉ có 11–13 ngày trong ba tháng cuối năm. Dữ liệu thô: `runs/nudge_eval/nudge.json` (không commit).
+
+**Mô phỏng trên đợt thời tiết có thật** (10/12, `configs/events.yaml`, `training/build_events.py`) – phần chính của trang Mô phỏng:
+"nếu khối không khí lạnh phía Bắc mạnh hơn / yếu hơn / không có thì các tỉnh lạnh khác đi bao nhiêu". Không train lại model.
+Tạo dữ liệu (đọc ARCO-ERA5 công khai trên Google Cloud, không cần tài khoản; ERA5 chậm khoảng một tuần nên chỉ có đợt đã qua):
+```powershell
+..\ai-engine\.venv\Scripts\python -m training.build_events --artifact ../ai-engine/artifacts/weathertwin-unet-1.0.0   # -> ../ai-engine/artifacts/events/<id>/ (~1,8 MB / đợt, không commit)
+```
+Ba đợt chọn từ `observed_weather_history` 4/10 – 9/12/2026: ba lần nhiệt độ trung bình 15 tỉnh miền Bắc giảm nhanh nhất trong 48 giờ.
+(a) Model tái hiện đợt, nhiệt độ trung bình 15 tỉnh miền Bắc sau 48 giờ (°C), "thực tế" là ERA5:
+
+| Bắt đầu (giờ VN) | ERA5 | Dựng từ 34 tỉnh (cách cũ) | Dựng từ bản đồ ERA5 đầy đủ |
+|---|---|---|---|
+| 01h 8/11 | 14,0 | 20,4 | 18,2 |
+| 01h 18/11 | 16,4 | 20,2 | 17,7 |
+| 01h 24/11 | 14,4 | 18,7 | 15,0 |
+
+RMSE từng tỉnh ngày 1 / 2 / 3: bản đồ đầy đủ 0,9 / 2,4 / 3,4; dựng từ 34 tỉnh 2,1 / 4,4 / 5,1; khí hậu 3,1 / 4,7 / 4,8 °C. Chỉ có bề mặt,
+không có tầng cao thì kém như dựng từ 34 tỉnh.
+(b) Đổi độ mạnh khối khí, ảnh hưởng tới nhiệt độ trung bình 15 tỉnh miền Bắc sau 48 giờ (3 đợt theo thứ tự trên): không có khối khí
++4,0 / +4,9 / +4,8 °C; mạnh hơn 50% −1,25 / −2,0 / −1,95 °C. Đối chứng: đổi vùng phía nam 8°N thì miền Bắc thay đổi dưới 0,2 °C.
+(c) Số tỉnh rét hại (trung bình ngày < 13 °C), thực tế (Open-Meteo) → mạnh hơn 50%: 9/11 1→1, 10/11 1→2, 19/11 0→1, 20/11 2→4,
+25/11 2→5, 26/11 1→4. Bản tái hiện "như thật" của model cho **0 tỉnh** ở cả 6 ngày (thực tế 0–2), tức model hụt rét hại khi tự chạy;
+kịch bản lấy số thực tế làm nền rồi cộng phần thay đổi nên không mang theo sai lệch này.
+(d) MAE nhiệt độ của bản tái hiện so với Open-Meteo (34 tỉnh × 72 giờ = 2.448 mẫu / đợt): 2,30 / 1,89 / 1,37 °C, sai lệch trung bình
++1,97 / +1,17 / +0,57 °C (gồm cả chênh lệch sẵn giữa ERA5 và Open-Meteo).
+Giới hạn: chỉ 3 đợt, một mùa; các mẫu cùng đợt không độc lập; không có số liệu thật để kiểm chứng phần "nếu khác đi"; sau khoảng 60 giờ
+kết quả nhiễu; chưa thử với mưa lớn; không phải dự báo và không làm dự báo chính xác hơn.
 
 **Bước 7 – đưa lên server**: tải thư mục artifact về, chép vào `ai-engine/artifacts/weathertwin-1.0.0` trên máy chạy
 ai-engine; cài torch (CPU là đủ: một bước mô phỏng chỉ vài chục mili giây).

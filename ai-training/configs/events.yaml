@@ -1,0 +1,11 @@
+# Các đợt thời tiết có thật cho trang Mô phỏng (training.build_events). start: giờ UTC, trùng mốc 00/06/12/18 của model.
+# Chọn từ observed_weather_history 4/10 - 9/12/2026: ba lần nhiệt độ trung bình 15 tỉnh miền Bắc giảm nhanh nhất trong 48 giờ.
+forcing:
+  # Khối khí được đổi độ mạnh: từ 24°N (phía Bắc mọi tỉnh Việt Nam) trọng số tăng dần, đủ 1 từ 26°N trở lên.
+  latZero: 24.0
+  latFull: 26.0
+hours: 72
+events:
+  - {id: cold-surge-2026-11-07, type: COLD_SURGE, start: "2026-11-07T18:00:00Z"}
+  - {id: cold-surge-2026-11-17, type: COLD_SURGE, start: "2026-11-17T18:00:00Z"}
+  - {id: cold-surge-2026-11-23, type: COLD_SURGE, start: "2026-11-23T18:00:00Z"}

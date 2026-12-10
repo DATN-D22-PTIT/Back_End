@@ -10,7 +10,7 @@ from app import __version__
 from app.errors import UnauthorizedError
 from app.inference import InferenceService
 from app.registry import ModelRegistry
-from app.schemas import HealthResponse, PredictionResponse, SimulateRequest
+from app.schemas import HealthResponse, PredictionResponse, SimulateRequest, WeatherEventInfo
 
 # Header khóa nội bộ (chỉ kiểm tra khi AI_ENGINE_API_KEY được đặt).
 API_KEY_HEADER = "X-Api-Key"
@@ -52,6 +52,13 @@ async def reload_models(registry: ModelRegistry = Depends(_registry)) -> HealthR
     """Nạp lại mọi model DEPLOYED từ weather_db.ai_model_versions."""
     await run_in_threadpool(registry.reload)
     return health_body(registry)
+
+
+@router.get("/v1/events", response_model=list[WeatherEventInfo], tags=["inference"],
+            dependencies=[Depends(require_api_key)])
+def events(service: InferenceService = Depends(_inference)) -> list[WeatherEventInfo]:
+    """Các đợt thời tiết có thật có thể mô phỏng (event.id của /v1/simulate), mới nhất trước."""
+    return service.events()
 
 
 @router.post("/v1/simulate", response_model=PredictionResponse, tags=["inference"],

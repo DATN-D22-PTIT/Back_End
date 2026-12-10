@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     load_statuses: str = "DEPLOYED"
     # artifactPath tương đối được tính từ thư mục này.
     artifacts_root: Path = ENGINE_ROOT / "artifacts"
+    # Các đợt thời tiết có thật cho mô phỏng (ai-training/training/build_events.py).
+    events_dir: Path = ENGINE_ROOT / "artifacts" / "events"
     # Thiết bị suy luận cho model PyTorch: cpu | cuda | auto.
     device: str = "cpu"
 

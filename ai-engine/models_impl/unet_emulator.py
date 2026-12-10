@@ -37,6 +37,7 @@ from typing import Any, Optional, Sequence
 import numpy as np
 
 from app.errors import RequestInvalidError
+from app.events import EventState
 from app.models.base import ModelMeta, WeatherModel
 from app.schemas import (
     METRIC_KEYS,
@@ -220,9 +221,52 @@ class UNetEmulator(WeatherModel):
         traj = self.stepper.rollout(self.net, np.stack([prev, pert_prev]), np.stack([curr, pert_curr]), t0,
                                     self.step_hours, n_steps, after_step)
         sampled = sampler.sample(traj)  # (n + 1, 2, C, N)
+        effects = self._effects(self._metrics(sampled[:, 0]), self._metrics(sampled[:, 1]), leads)
+        return self._response(codes, times, series, effects)
+
+    def simulate_event(self, req: SimulateRequest, event: EventState) -> PredictionResponse:
+        """Trạng thái ban đầu = bản đồ ERA5 cả vùng lúc bắt đầu đợt. Bản kịch bản: độ lệch so với khí hậu của mọi biến trong
+        vùng khối khí (event.forcing_weights) nhân với strength; kết quả = baseline + (kịch bản - đối chứng), như simulate.
+        replay = bản đối chứng (model tự tái hiện đợt, không dùng baseline)."""
+        if event.variables != tuple(self.normalizer.variables) or not np.allclose(event.lat, self.grid_lat) \
+                or not np.allclose(event.lon, self.grid_lon):
+            raise RequestInvalidError(f"Đợt {event.info.id} không cùng lưới / biến với model")
+        regions = req.regions
+        codes = [r.regionCode for r in regions]
+        sampler, _, _ = self._sampler(codes, [r.lat for r in regions], [r.lon for r in regions])
+        series = [_Series(r.baseline) for r in regions]
+        times = output_times(req.start, req.hours, req.stepHours)
+        leads = np.array([(t - req.start).total_seconds() / 3600.0 for t in times])
+        extra = (req.event.strength - 1.0) * event.forcing_weights()
+
+        def members(state: np.ndarray, at: datetime) -> np.ndarray:
+            background = self._background(at)
+            state = self.normalizer.clamp_physical(state)
+            return np.stack([state, self.normalizer.clamp_physical(state + (state - background) * extra)])
+
+        step = timedelta(hours=self.step_hours)
+        n_steps = int(math.ceil(leads.max() / self.step_hours)) if leads.size else 0
+        traj = self.stepper.rollout(self.net, members(event.prev, req.start - step).astype(np.float32),
+                                    members(event.curr, req.start).astype(np.float32), req.start, self.step_hours, n_steps, None)
+        sampled = sampler.sample(traj)
         control = self._metrics(sampled[:, 0])
-        perturbed = self._metrics(sampled[:, 1])
+        response = self._response(codes, times, series, self._effects(control, self._metrics(sampled[:, 1]), leads))
         model_leads = np.arange(n_steps + 1, dtype=np.float64) * self.step_hours
+        # Hướng gió: bỏ bước nhảy 360 độ trước khi nội suy theo thời gian.
+        control["windDirection"] = np.unwrap(control["windDirection"], axis=0, period=360.0)
+        values = {m: _interp_leads(model_leads, control[m], leads) for m in (*METRIC_KEYS, "windDirection")}
+        replay = [RegionResult(regionCode=code, hours=[
+            HourMetrics(time=t, **{m: _finish(m, values[m][i, j]) for m in METRIC_KEYS},
+                        windDirection=round(float(values["windDirection"][i, j]) % 360.0, 1))
+            for i, t in enumerate(times)]) for j, code in enumerate(codes)]
+        return response.model_copy(update={"replay": replay})
+
+    # ------------------------------------------------------------------ nội bộ
+
+    def _effects(self, control: dict[str, np.ndarray], perturbed: dict[str, np.ndarray],
+                 leads: np.ndarray) -> dict[str, np.ndarray]:
+        """Tác động của kịch bản theo từng hạn (T, N): hiệu nhiễu - đối chứng, hoặc tỉ số với mưa / tốc độ gió."""
+        model_leads = np.arange(control["temp"].shape[0], dtype=np.float64) * self.step_hours
         effects: dict[str, np.ndarray] = {}
         for metric in METRIC_KEYS:
             if metric in _RATIO_EPS:
@@ -234,9 +278,7 @@ class UNetEmulator(WeatherModel):
         # Độ lệch góc gió (độ, [-180, 180]) để cộng vào hướng gió baseline.
         dir_diff = (perturbed["windDirection"] - control["windDirection"] + 180.0) % 360.0 - 180.0
         effects["windDirection"] = _interp_leads(model_leads, dir_diff, leads)
-        return self._response(codes, times, series, effects)
-
-    # ------------------------------------------------------------------ nội bộ
+        return effects
 
     def _sampler(self, codes: Sequence[str], lat: Sequence[float], lon: Sequence[float]):
         lat_arr = np.asarray(lat, dtype=np.float64)

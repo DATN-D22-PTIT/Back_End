@@ -94,6 +94,13 @@ Thiếu số liệu = `null` (không thay bằng 0).
   trọng số phủ (1 trong lõi vùng điều chỉnh, tắt dần ra ngoài như trường điều chỉnh) → điều chỉnh được duy trì trong vùng
   kịch bản; các chỉ số khác (10/12) và ngoài vùng do model tự tính (`EmulatorStepper.rollout(after_step=...)`). Chỉ vùng có tham số điều chỉnh khác 0 được trải ra lưới (cả trường điều chỉnh lẫn trọng số phủ);
   vùng gửi kèm với tham số 0 chỉ để dựng điều kiện ban đầu và đọc kết quả.
+- **Đợt thời tiết có thật** (10/12): `GET /v1/events` → `[{"id", "type": "COLD_SURGE", "start", "hours", "source"}]` (mới nhất trước),
+  đọc từ `artifacts/events/<id>/` (`event.json` + `state.npz`, tạo bằng `ai-training`: `training.build_events`, không commit).
+  `POST /v1/simulate` có thêm `"event": {"id": "...", "strength": 0..2}` (`start` phải đúng giờ bắt đầu đợt, `hours` ≤ số giờ của đợt,
+  sai → 400; khi đó bỏ qua `adjustments` / `mode`): điều kiện ban đầu là **bản đồ ERA5 đầy đủ** lúc `start − 6 h` và `start` thay cho
+  khí hậu + nội suy 34 tỉnh; bản kịch bản nhân độ lệch so với khí hậu của mọi biến ở phía bắc (trọng số 0 tại 24°N, đủ từ 26°N) với
+  `strength` (1 = như thật, 0 = không có khối khí, 1,5 = mạnh hơn 50%). `results` = baseline + (kịch bản − đối chứng); `replay` (cùng
+  dạng `results`) = bản đối chứng, tức model tự tái hiện đợt, không dùng baseline.
 - Lỗi (thân `{"code", "message"}`): **503 `model.unavailable`** (không có model nạp cho purpose / id, hoặc model không
   hỗ trợ thao tác), **422 `request.invalid`** (sai kiểu / thiếu trường; kèm `detail` chuẩn FastAPI), **400
   `request.invalid`** (vượt giới hạn, `regionCode` lặp, vùng ngoài lưới model...), **500 `model.failed`** (model chạy

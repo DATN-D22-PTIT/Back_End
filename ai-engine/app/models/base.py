@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from app.events import EventState
 from app.schemas import PredictionResponse, SimulateRequest
 
 
@@ -52,6 +53,10 @@ class WeatherModel(ABC):
     def simulate(self, req: SimulateRequest) -> PredictionResponse:
         """Mô phỏng kịch bản what-if: baseline của từng vùng + điều chỉnh -> chỉ số dự đoán theo giờ."""
         raise NotImplementedError(f"{type(self).__name__} không hỗ trợ mô phỏng")
+
+    def simulate_event(self, req: SimulateRequest, event: EventState) -> PredictionResponse:
+        """Mô phỏng trên một đợt thời tiết có thật (req.event.strength), kèm bản model tự tái hiện đợt đó (replay)."""
+        raise NotImplementedError(f"{type(self).__name__} không hỗ trợ mô phỏng theo đợt thời tiết")
 
     def close(self) -> None:
         """Giải phóng tài nguyên khi model bị gỡ (mặc định không làm gì)."""

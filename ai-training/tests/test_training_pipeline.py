@@ -158,3 +158,60 @@ def test_registered_emulator_is_served(artifact, mongo_db, make_settings, make_c
                "adjustments": {"global": {"temperature": 1}}}
     res = client.post("/v1/simulate", json=outside)
     assert res.status_code == 400 and res.json()["code"] == "request.invalid"
+
+
+def test_event_simulation(artifact, mongo_db, make_settings, make_client, tmp_path):
+    """Mô phỏng theo đợt thời tiết: đọc file đợt, strength 1 = baseline, strength khác 1 đổi kết quả, có bản tái hiện."""
+    import json
+
+    from training import register_model
+
+    with np.load(artifact / "static.npz") as z:
+        lat, lon = z["lat"], z["lon"]
+    with np.load(artifact / "climatology.npz") as z:
+        clim = z["clim"]
+    variables = json.loads((artifact / "model.json").read_text(encoding="utf-8"))["outputs"]
+    north = float(lat.max())
+    curr = clim[1, 0].astype(np.float32).copy()
+    curr[variables.index("t2m")] -= 6.0
+    folder = tmp_path / "events" / "surge"
+    folder.mkdir(parents=True)
+    np.savez(folder / "state.npz", lat=lat, lon=lon, variables=np.array(variables), prev=curr, curr=curr)
+    (folder / "event.json").write_text(json.dumps({
+        "id": "surge", "type": "COLD_SURGE", "start": "2020-02-10T00:00:00Z", "hours": 12,
+        "forcing": {"latZero": float(lat.min()) - 2.0, "latFull": north}}), encoding="utf-8")
+    broken = tmp_path / "events" / "broken"
+    broken.mkdir()
+    (broken / "event.json").write_text("{}", encoding="utf-8")
+
+    uri = f"{MONGO_URL}/{mongo_db.name}"
+    model_id = register_model.main(["--artifact", str(artifact), "--version", "0.0.2-test", "--purpose", "SIMULATION",
+                                    "--name", "smoke event", "--mongo-uri", uri, "--artifact-path", str(artifact)])
+    mongo_db.ai_model_versions.update_one({"_id": ObjectId(model_id)}, {"$set": {"status": "DEPLOYED"}})
+    client = make_client(make_settings(mongo_db.name, events_dir=tmp_path / "events"))
+    events = client.get("/v1/events").json()
+    assert [(e["id"], e["type"], e["start"], e["hours"]) for e in events] == [
+        ("surge", "COLD_SURGE", "2020-02-10T00:00:00Z", 12)]
+
+    def run(strength, **overrides):
+        return client.post("/v1/simulate", json={
+            "start": "2020-02-10T00:00:00Z", "hours": 12, "regions": [{**HANOI, "baseline": _baseline()}],
+            "event": {"id": "surge", "strength": strength}, **overrides})
+
+    def temps(response, key="results"):
+        assert response.status_code == 200, response.text
+        return [h["temp"] for h in response.json()[key][0]["hours"]]
+
+    base = [h["temp"] for h in _baseline()]
+    assert temps(run(1)) == pytest.approx(base, abs=0.01)
+    none, strong = temps(run(0)), temps(run(1.5))
+    assert none[0] > base[0] > strong[0]                       # bỏ khối lạnh -> ấm hơn, mạnh hơn -> lạnh hơn
+    replay = temps(run(1.5), "replay")
+    assert len(replay) == 12 and replay == temps(run(0), "replay")      # tái hiện không phụ thuộc độ mạnh
+    assert client.post("/v1/simulate", json={
+        "start": "2020-02-10T00:00:00Z", "hours": 12, "regions": [{**HANOI, "baseline": _baseline()}]}).json()["replay"] is None
+
+    for bad in (run(1, event={"id": "khong-co", "strength": 1}), run(1, event={"id": "../surge", "strength": 1}),
+                run(1, start="2020-02-10T06:00:00Z"), run(1, hours=24)):
+        assert bad.status_code == 400 and bad.json()["code"] == "request.invalid"
+    assert run(3).status_code == 422
