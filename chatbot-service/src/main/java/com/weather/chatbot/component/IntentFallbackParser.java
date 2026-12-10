@@ -35,6 +35,8 @@ public class IntentFallbackParser {
     private static final Pattern DOWN_WHATIF = Pattern.compile("\\b(?:giam|bot|tru|ha(?= (?:\\d|xuong))|xuong|tut|sut|"
             + "lanh (?:hon|them|di)|ret (?:hon|di)|(?:thap|it|nhe|yeu) hon|decrease[sd]?|drops?)\\b");
     private static final Pattern MULTIPLIER = Pattern.compile("\\bgap (doi|ba|bon|ruoi)\\b");
+    private static final Pattern AMOUNT_PATTERN = Pattern.compile(
+            "\\d|\\b(?:mot|hai|ba|bon|nam|sau|bay|tam|chin|muoi|ruoi) (?:do|phan tram|hpa)\\b");
     private static final Pattern HALF = Pattern.compile("\\bmot nua\\b");
     private static final List<String> WHAT_IF_MARKERS =
             List.of(" thu xem ", " gia dinh ", " gia su ", " neu ", " what if ", " mo phong ", " simulate ");
@@ -57,16 +59,9 @@ public class IntentFallbackParser {
         if (n.contains(" hom qua ") && containsAny(n, " so voi ", " khac ", " hon ", " kem ", " thay doi ", " chenh ")) {
             return Optional.of(IntentTypes.WEATHER_COMPARE_YESTERDAY);
         }
-        // "dự báo", "bao nhiêu", "cảnh báo" bỏ dấu đều thành "bao": gõ có dấu thì so đúng chữ "bão".
-        String stripped = n.replaceAll(" (du bao|canh bao|thong bao|bao nhieu|bao gio|bao lau|bao xa)(?= )", " ");
-        if (accented.contains(" bão ") || containsAny(n, " ap thap ", " con bao ", " sieu bao ", " storm ", " typhoon ")
-                || (!typedWithMarks && stripped.contains(" bao "))) {
-            return Optional.of(IntentTypes.STORMS);
-        }
-        if (containsAny(accented, " lũ ", " lụt ", " ngập ")
-                || containsAny(n, " lu lut ", " lu quet ", " muc nuoc ", " flood ", " floods ")
-                || (!typedWithMarks && containsAny(n, " lu ", " ngap "))) {
-            return Optional.of(IntentTypes.FLOODS);
+        Optional<String> hazard = namedHazard(message);
+        if (hazard.isPresent()) {
+            return hazard;
         }
         if (containsAny(n, " canh bao ", " thien tai ", " advisory ", " warning ", " warnings ", " alert ", " alerts ")) {
             return Optional.of(IntentTypes.ADVISORIES);
@@ -82,7 +77,54 @@ public class IntentFallbackParser {
         return weatherWords ? Optional.of(IntentTypes.WEATHER_FORECAST_HOURLY) : Optional.empty();
     }
 
-    /** Câu hỏi về mức thay đổi / chênh lệch ("gió và độ ẩm thay đổi như nào", "kết quả ra sao"). */
+    /** Thiên tai gọi đích danh trong câu: STORMS (bão, áp thấp) hoặc FLOODS (lũ, lụt, ngập); empty nếu không nhắc. */
+    public Optional<String> namedHazard(String message) {
+        String n = " " + TextUtils.words(message) + " ";
+        String accented = " " + TextUtils.accentedWords(message) + " ";
+        boolean typedWithMarks = TextUtils.hasDiacritics(message);
+        // "dự báo", "bao nhiêu", "cảnh báo" bỏ dấu đều thành "bao": gõ có dấu thì so đúng chữ "bão".
+        String stripped = n.replaceAll(" (du bao|canh bao|thong bao|bao nhieu|bao gio|bao lau|bao xa)(?= )", " ");
+        if (accented.contains(" bão ") || containsAny(n, " ap thap ", " con bao ", " sieu bao ", " storm ", " typhoon ")
+                || (!typedWithMarks && stripped.contains(" bao "))) {
+            return Optional.of(IntentTypes.STORMS);
+        }
+        if (containsAny(accented, " lũ ", " lụt ", " ngập ")
+                || containsAny(n, " lu lut ", " lu quet ", " muc nuoc ", " flood ", " floods ")
+                || (!typedWithMarks && containsAny(n, " lu ", " ngap "))) {
+            return Optional.of(IntentTypes.FLOODS);
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Sau khi vừa đề xuất / giải thích mô phỏng: câu hỏi về mức thay đổi / ảnh hưởng mà không nói ngày, không nói chủ đề khác
+     * (thời tiết, dự báo, cảnh báo, không khí, bão, lũ) là hỏi kết quả mô phỏng ("gió thay đổi thế nào", "Hải Phòng bị ảnh hưởng thế nào"), không phải dự báo.
+     */
+    public boolean asksSimulationEffect(String lastIntent, String message) {
+        boolean afterSimulation = IntentTypes.SIMULATION_PROPOSE.equals(lastIntent)
+                || IntentTypes.SIMULATION_EXPLAIN.equals(lastIntent);
+        return afterSimulation && asksAboutChange(message) && detectTimeScope(message).isEmpty()
+                && extractAdjustments(message).isEmpty() && namedHazard(message).isEmpty()
+                && !containsAny(" " + TextUtils.words(message) + " ", " thoi tiet ", " du bao ", " hom qua ", " canh bao ",
+                        " khong khi ", " aqi ", " weather ", " forecast ", " yesterday ", " air quality ");
+    }
+
+    /**
+     * Sau mô phỏng, câu không nêu mức thay đổi mới ("còn Nam Định thì sao", "độ ẩm thay đổi ra sao") là hỏi tiếp kết quả chứ
+     * không phải kịch bản mới: mức cũ trong hội thoại không được tự dùng lại.
+     */
+    public boolean continuesSimulationResult(String lastIntent, String message) {
+        return asksSimulationEffect(lastIntent, message)
+                || (IntentTypes.SIMULATION_EXPLAIN.equals(lastIntent) && !statesAmount(message)
+                        && !containsAny(" " + TextUtils.words(message) + " ", WHAT_IF_MARKERS.toArray(new String[0])));
+    }
+
+    /** Câu có nêu một mức cụ thể: chữ số, số viết bằng chữ kèm đơn vị, hoặc bội số ("gấp đôi", "một nửa"). */
+    private boolean statesAmount(String message) {
+        String words = TextUtils.words(message);
+        return AMOUNT_PATTERN.matcher(words).find() || MULTIPLIER.matcher(words).find() || HALF.matcher(words).find();
+    }
+
     /** Người dùng muốn thay đổi được duy trì suốt thời gian mô phỏng (chế độ SUSTAINED), không chỉ áp một lần lúc bắt đầu. */
     public boolean asksSustained(String message) {
         // "suốt" đứng một mình không đủ ("trong suốt 48 giờ" thường chỉ là thời lượng): chỉ nhận khi nói rõ cả quá trình.
@@ -90,6 +132,7 @@ public class IntentFallbackParser {
                 " suot thoi gian ", " suot qua trinh ", " suot ca ", " sustained ", " throughout the ");
     }
 
+    /** Câu hỏi về mức thay đổi / chênh lệch ("gió và độ ẩm thay đổi như nào", "kết quả ra sao"). */
     public boolean asksAboutChange(String message) {
         return containsAny(" " + TextUtils.words(message) + " ", " thay doi ", " chenh ", " khac ", " so voi ",
                 " ket qua ", " anh huong ", " tang bao nhieu ", " giam bao nhieu ");

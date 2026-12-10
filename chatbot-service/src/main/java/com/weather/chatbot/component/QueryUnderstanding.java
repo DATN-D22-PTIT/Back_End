@@ -74,7 +74,9 @@ public class QueryUnderstanding {
 
         // Chỉ gọi LLM khi còn thiếu chủ đề, hoặc câu có thể nhắc địa danh không phải tên tỉnh.
         Optional<LlmReading> llm = Optional.empty();
-        if (place.isEmpty() || (keyword.isEmpty() && !followUp)) {
+        // Bão / lũ không bắt buộc địa điểm, câu chào / cảm ơn không có chủ đề: không cần hỏi LLM.
+        boolean settled = parser.namedHazard(message).isPresent() || (keyword.isEmpty() && parser.isSmallTalk(message));
+        if (!settled && (place.isEmpty() || (keyword.isEmpty() && !followUp))) {
             llm = askModel(message);
         }
 
@@ -97,12 +99,8 @@ public class QueryUnderstanding {
             understoodBy = "KEYWORD";
         }
 
-        // Vừa đề xuất / giải thích mô phỏng mà hỏi "gió và độ ẩm thay đổi thế nào" (không nói nơi, không nói ngày):
-        // người dùng hỏi kết quả mô phỏng, không phải dự báo thời tiết.
-        boolean afterSimulation = IntentTypes.SIMULATION_PROPOSE.equals(context.intent())
-                || IntentTypes.SIMULATION_EXPLAIN.equals(context.intent());
-        if (afterSimulation && IntentTypes.WEATHER_FORECAST_HOURLY.equals(intent) && place.isEmpty() && time.isEmpty()
-                && parser.asksAboutChange(message)) {
+        if ((IntentTypes.WEATHER_FORECAST_HOURLY.equals(intent) || IntentTypes.GENERAL_HELP.equals(intent))
+                && parser.asksSimulationEffect(context.intent(), message)) {
             intent = IntentTypes.SIMULATION_EXPLAIN;
             understoodBy = "CONTEXT";
         }

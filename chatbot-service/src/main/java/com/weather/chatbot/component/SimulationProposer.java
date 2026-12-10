@@ -8,8 +8,13 @@ import com.weather.security.jwt.JwtUserPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+
+import static com.weather.chatbot.util.ValueUtils.stringOr;
 
 /**
  * Kiểm tra một kịch bản mô phỏng đề xuất (quyền, thông số, khoảng giá trị, giới hạn giờ theo simulation-service) rồi dựng
@@ -51,13 +56,16 @@ public class SimulationProposer {
         if (place == null || place.provinceCode() == null) {
             return new Proposal(null, null, true, null);
         }
+        Map<String, String> units = new LinkedHashMap<>();
         for (Map<String, Object> param : platformClient.getSimulationParams(bearerToken)) {
-            Double value = adjustments.get(String.valueOf(param.get("key")));
+            String key = String.valueOf(param.get("key"));
+            Double value = adjustments.get(key);
             if (value != null && param.get("min") instanceof Number min && param.get("max") instanceof Number max
                     && (value < min.doubleValue() || value > max.doubleValue())) {
-                return new Proposal(composer.text("chat.reply.sim.outOfRange", locale, param.get("key"), min, max,
+                return new Proposal(composer.text("chat.reply.sim.outOfRange", locale, paramName(key, locale), min, max,
                         param.get("unit")), null, false, null);
             }
+            units.put(key, stringOr(param.get("unit"), ""));
         }
         int hours = requestedHours == null ? DEFAULT_HOURS : requestedHours;
         Object maxHours = platformClient.getSimulationLimits(bearerToken).get("maxHours");
@@ -81,9 +89,21 @@ public class SimulationProposer {
                 .modifications(new LinkedHashMap<>(adjustments))
                 .mode(sustained ? SimulationModes.SUSTAINED : SimulationModes.SHOCK)
                 .build();
+        List<String> changes = new ArrayList<>();
+        adjustments.forEach((key, value) -> changes.add(
+                (paramName(key, locale) + " " + signed(value) + " " + units.getOrDefault(key, "")).trim()));
         String summary = composer.text("chat.reply.sim.summary", locale, regionName, place.provinceCode(), hours,
-                adjustments, composer.text(sustained ? "chat.reply.sim.mode.sustained" : "chat.reply.sim.mode.shock",
+                String.join(", ", changes), composer.text(sustained ? "chat.reply.sim.mode.sustained" : "chat.reply.sim.mode.shock",
                         locale));
         return new Proposal(summary, action, false, null);
+    }
+
+    private String paramName(String key, String locale) {
+        return composer.text("chat.sim.param." + key, locale);
+    }
+
+    /** "+2", "-30", "+1.5": luôn có dấu, bỏ phần thập phân bằng 0. */
+    private static String signed(double value) {
+        return (value > 0 ? "+" : "") + BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
     }
 }

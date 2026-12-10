@@ -522,6 +522,62 @@ class ChatApiTest {
     }
 
     @Test
+    void agent_cuc_bo_chon_canh_bao_chung_nhung_cau_hoi_dich_danh_bao_thi_tra_loi_ve_bao() throws Exception {
+        when(platformClient.getStorms(anyString())).thenReturn(Map.of("storms", List.of()));
+        when(ollamaClient.chatTools(anyString(), anyList(), anyList())).thenReturn(Optional.of(new LlmClient.Turn("",
+                List.of(new LlmClient.ToolCall("1", "get_hazards", "{\"kind\":\"advisories\"}")))));
+
+        send(userToken, createConversation(userToken), "hôm nay có bão không")
+                .andExpect(jsonPath("$.data.assistantMessage.metadata.understoodBy").value("LOCAL_AGENT"))
+                .andExpect(jsonPath("$.data.assistantMessage.intent").value("STORMS"));
+    }
+
+    @Test
+    void sau_mo_phong_hoi_tinh_khac_bi_anh_huong_the_nao_la_hoi_ket_qua_mo_phong() throws Exception {
+        when(platformClient.getSimulationParams(anyString())).thenReturn(List.of(
+                Map.of("key", "temperature", "min", -10.0, "max", 10.0, "unit", "°C")));
+        when(platformClient.getSimulationLimits(anyString())).thenReturn(Map.of("maxHours", 72));
+        when(platformClient.listRecentSessions(anyInt(), anyString())).thenReturn(List.of(
+                Map.of("id", "sess-1", "status", "COMPLETED", "regionCodes", List.of("01"))));
+        when(platformClient.getSessionRegionResults(eq("sess-1"), eq("31"), anyString())).thenReturn(Map.of(
+                "regionCode", "31", "regionName", "Hải Phòng", "hours", List.of(Map.of(
+                        "baseline", Map.of("temp", 20.0), "predicted", Map.of("temp", 20.4)))));
+        String conv = createConversation(researcherToken);
+        send(researcherToken, conv, "Mô phỏng Hà Nội nhiệt độ tăng 2 độ trong 24 giờ")
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("nhiệt độ +2 °C")));
+
+        when(ollamaClient.chatTools(anyString(), anyList(), anyList())).thenReturn(Optional.of(new LlmClient.Turn("",
+                List.of(new LlmClient.ToolCall("1", "get_weather", "{\"place\":\"Hải Phòng\",\"when\":\"today\"}")))));
+        send(researcherToken, conv, "Hải Phòng bị ảnh hưởng thế nào")
+                .andExpect(jsonPath("$.data.assistantMessage.intent").value("SIMULATION_EXPLAIN"))
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("Hải Phòng")))
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("+0.40°C")));
+
+        // Câu hỏi tiếp không nêu mức nào: model lấy lại "+2" từ hội thoại cũng không được tạo kịch bản mới.
+        when(ollamaClient.chatTools(anyString(), anyList(), anyList())).thenReturn(Optional.of(new LlmClient.Turn("",
+                List.of(new LlmClient.ToolCall("1", "propose_simulation", "{\"place\":\"Hải Phòng\",\"humidity\":2}")))));
+        send(researcherToken, conv, "còn Hải Phòng thì sao")
+                .andExpect(jsonPath("$.data.assistantMessage.intent").value("SIMULATION_EXPLAIN"))
+                .andExpect(jsonPath("$.data.assistantMessage.pendingAction").isEmpty());
+        // Nêu mức mới thì vẫn là kịch bản mới.
+        when(ollamaClient.chatTools(anyString(), anyList(), anyList())).thenReturn(Optional.of(new LlmClient.Turn("",
+                List.of(new LlmClient.ToolCall("1", "propose_simulation", "{\"place\":\"Hải Phòng\",\"temperature\":3}")))));
+        send(researcherToken, conv, "thế Hải Phòng tăng 3 độ")
+                .andExpect(jsonPath("$.data.assistantMessage.pendingAction.modifications.temperature").value(3.0));
+    }
+
+    @Test
+    void agent_cuc_bo_hoi_lai_dia_diem_da_noi_ro_thi_luong_luat_tra_loi() throws Exception {
+        when(platformClient.getHourlyForecast(eq("01"), anyInt(), anyString())).thenReturn(Map.of("items", List.of(
+                Map.of("temperature", 25.6, "isCurrent", true))));
+        when(ollamaClient.chatTools(anyString(), anyList(), anyList())).thenReturn(Optional.of(
+                new LlmClient.Turn("Bạn muốn xem ở tỉnh / thành phố nào?", List.of())));
+
+        send(userToken, createConversation(userToken), "thoi tiet ha noi hom nay")
+                .andExpect(jsonPath("$.data.assistantMessage.content").value(containsString("25.6")));
+    }
+
+    @Test
     void so_voi_hom_qua_dung_so_lieu_so_sanh_cua_service2() throws Exception {
         when(platformClient.getCompareYesterday(eq("01"), anyString())).thenReturn(Map.of(
                 "available", true, "yesterdayDate", "2026-11-29", "todayDate", "2026-11-30",

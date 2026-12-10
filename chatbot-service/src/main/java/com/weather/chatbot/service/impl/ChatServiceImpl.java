@@ -171,6 +171,10 @@ public class ChatServiceImpl implements ChatService {
 
         message.setPendingAction(action);
         ChatMessage saved = messageRepository.save(message);
+        // Kết quả vừa được trả trong hội thoại: câu hỏi tiếp theo hiểu là hỏi về kết quả này.
+        if (ChatRoles.ACTION_CONFIRMED.equals(action.getStatus())) {
+            conversation.setLastIntent(IntentTypes.SIMULATION_EXPLAIN);
+        }
         conversation.setUpdatedAt(Instant.now());
         conversationRepository.save(conversation);
         return mapper.toMessageResponse(saved);

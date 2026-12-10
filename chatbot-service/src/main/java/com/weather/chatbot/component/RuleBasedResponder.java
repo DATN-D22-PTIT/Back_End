@@ -53,7 +53,7 @@ public class RuleBasedResponder {
      */
     public Outcome respond(JwtUserPrincipal user, String bearerToken, ChatConversation conversation,
                            List<ChatMessage> history, String message, String locale) {
-        Optional<LocalAgent.Reading> local = localAgent.read(history, message, locale);
+        Optional<LocalAgent.Reading> local = localAgent.read(history, message, conversation.getLastIntent(), locale);
         if (local.isPresent() && local.get().replyKey() != null) {
             Map<String, Object> metadata = new LinkedHashMap<>();
             metadata.put("understoodBy", LocalAgent.UNDERSTOOD_BY);

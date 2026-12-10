@@ -33,8 +33,10 @@ public class LocalAgent {
 
     public static final String UNDERSTOOD_BY = "LOCAL_AGENT";
 
+    private static final String ASK_PLACE = "chat.reply.askPlace";
+
     /** Câu mẫu model được phép trả khi không gọi công cụ (khớp prepare_data.py ở ai-training/chatbot). */
-    public static final List<String> REPLY_KEYS = List.of("chat.reply.askPlace", "chat.reply.offTopic", "chat.reply.help",
+    public static final List<String> REPLY_KEYS = List.of(ASK_PLACE, "chat.reply.offTopic", "chat.reply.help",
             "chat.reply.askComparePlaces", "chat.reply.askTime", "chat.reply.noBasis");
 
     /** Kết quả: hoặc câu hỏi đã hiểu (parsed), hoặc khóa câu mẫu (replyKey). */
@@ -47,9 +49,10 @@ public class LocalAgent {
     private final AppProperties props;
     private final ObjectMapper objectMapper;
     private final IntentFallbackParser parser;
+    private final ProvinceGazetteer gazetteer;
 
     /** Empty nếu tắt, không phải tiếng Việt (model chỉ học tiếng Việt), Ollama / model chưa có, hoặc model trả gì khác. */
-    public Optional<Reading> read(List<ChatMessage> history, String question, String locale) {
+    public Optional<Reading> read(List<ChatMessage> history, String question, String lastIntent, String locale) {
         AppProperties.Agent cfg = props.getChat().getAgent();
         if (!cfg.isLocalEnabled() || !"vi".equalsIgnoreCase(locale)) {
             return Optional.empty();
@@ -72,10 +75,14 @@ public class LocalAgent {
             return Optional.empty();
         }
         if (turn.get().toolCalls().isEmpty()) {
-            return replyKey(turn.get().content()).map(key -> new Reading(null, key));
+            // Model hỏi lại địa điểm trong khi câu đã nói rõ tỉnh / thành: đọc sai câu, để luồng luật xử lý.
+            return replyKey(turn.get().content())
+                    .filter(key -> !ASK_PLACE.equals(key) || gazetteer.find(question).isEmpty())
+                    .map(key -> new Reading(null, key));
         }
         LlmClient.ToolCall call = turn.get().toolCalls().get(0);
-        return parse(call.name(), arguments(call.arguments()), context.toString(), question).map(p -> new Reading(p, null));
+        return parse(call.name(), arguments(call.arguments()), context.toString(), question, lastIntent)
+                .map(p -> new Reading(p, null));
     }
 
     /** Khóa câu mẫu nếu văn bản của model đúng là một câu mẫu (so theo chữ, bỏ dấu câu / khoảng trắng). */
@@ -90,7 +97,8 @@ public class LocalAgent {
         return Optional.empty();
     }
 
-    private Optional<QueryUnderstanding.ParsedQuery> parse(String tool, JsonNode args, String context, String question) {
+    private Optional<QueryUnderstanding.ParsedQuery> parse(String tool, JsonNode args, String context, String question,
+                                                           String lastIntent) {
         String place = text(args, "place");
         if (!place.isEmpty() && !appearsIn(place, context)) {
             log.debug("Agent cục bộ đưa địa danh '{}' không có trong hội thoại, bỏ", place);
@@ -103,6 +111,11 @@ public class LocalAgent {
         IntentFallbackParser.TimeScope scope = null;
         String sessionId = null;
         String intent;
+        if (parser.asksSimulationEffect(lastIntent, question)) {
+            // Đang nói về kết quả mô phỏng: câu hỏi ảnh hưởng / thay đổi đọc kết quả phiên, dù model chọn công cụ nào.
+            return Optional.of(new QueryUnderstanding.ParsedQuery(IntentTypes.SIMULATION_EXPLAIN, null, null, placeText, null,
+                    null, adjustments, UNDERSTOOD_BY, false));
+        }
         switch (tool) {
             case AgentTools.GET_WEATHER -> {
                 String when = text(args, "when");
@@ -119,9 +132,14 @@ public class LocalAgent {
             case AgentTools.GET_HAZARDS -> intent = switch (text(args, "kind")) {
                 case "storms" -> IntentTypes.STORMS;
                 case "floods" -> IntentTypes.FLOODS;
-                default -> IntentTypes.ADVISORIES;
+                // Model chọn cảnh báo chung nhưng câu hỏi đích danh bão / lũ thì trả đúng loại đó.
+                default -> parser.namedHazard(question).orElse(IntentTypes.ADVISORIES);
             };
             case AgentTools.PROPOSE_SIMULATION -> {
+                if (parser.continuesSimulationResult(lastIntent, question)) {
+                    intent = IntentTypes.SIMULATION_EXPLAIN;
+                    break;
+                }
                 intent = IntentTypes.SIMULATION_PROPOSE;
                 // Khoảng giá trị / giới hạn giờ / quyền do SimulationProposer kiểm; người dùng còn phải bấm xác nhận thẻ.
                 for (String key : AgentTools.SIMULATION_PARAMS.keySet()) {

@@ -95,6 +95,9 @@ luồng luật (câu mẫu của code), nên không bao giờ chết hẳn. Bư�
    [`ai-training/chatbot`](../ai-training/chatbot/README.md)): cùng prompt + công cụ với agent chính nhưng **chỉ** được chọn
    một công cụ + tham số, hoặc trả đúng một câu mẫu (`LocalAgent.REPLY_KEYS`). Văn bản tự do bị bỏ; địa danh không có trong câu
    hỏi / hội thoại bị bỏ; số liệu và câu trả lời vẫn do luồng luật lấy / viết. Chỉ dùng cho tiếng Việt.
+   Code chặn thêm các lỗi chọn sai của model: câu gọi đích danh bão / lũ không bị trả thành cảnh báo chung; sau khi có kết quả
+   mô phỏng, câu hỏi ảnh hưởng / thay đổi hoặc câu hỏi tiếp không nêu mức mới đọc kết quả phiên (không tự tạo kịch bản mới); câu
+   đã có tỉnh mà model vẫn hỏi lại địa điểm thì để luồng luật trả lời.
 2. Không dùng được (tắt `CHAT_LOCAL_AGENT_ENABLED`, chưa có model, model trả gì khác) thì từ khóa + Ollama `qwen2.5:3b`.
 
 `metadata.understoodBy` = `AGENT` khi agent chính trả lời (`metadata.tools` là danh sách công cụ đã gọi), `LOCAL_AGENT` khi agent
