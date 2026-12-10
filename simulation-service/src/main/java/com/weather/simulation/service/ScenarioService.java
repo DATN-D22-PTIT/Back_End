@@ -22,7 +22,8 @@ public interface ScenarioService {
 
     ScenarioResponse get(JwtUserPrincipal user, String id);
 
-    /** Thay toàn bộ nội dung kịch bản (cùng quy tắc kiểm tra như tạo mới). */
+    /** Thay toàn bộ nội dung kịch bản (cùng quy tắc kiểm tra như tạo mới). Kịch bản theo đợt thời tiết không
+     * sửa được -> 400 simulation.event.notEditable. */
     ScenarioResponse update(JwtUserPrincipal user, String id, ScenarioRequest request);
 
     /** Xóa kịch bản cùng mọi phiên, kết quả, đánh giá của nó. */

@@ -90,6 +90,9 @@ public class ScenarioServiceImpl implements ScenarioService {
     @Override
     public ScenarioResponse update(JwtUserPrincipal user, String id, ScenarioRequest request) {
         SimulationScenario scenario = load(user, id);
+        if (scenario.getEvent() != null) {
+            throw AppException.badRequest(MessageKeys.EVENT_NOT_EDITABLE);
+        }
         apply(scenario, request, Instant.now());
         return mapper.toResponse(scenarioRepository.save(scenario));
     }

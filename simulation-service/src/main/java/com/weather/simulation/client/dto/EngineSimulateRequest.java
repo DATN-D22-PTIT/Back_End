@@ -10,7 +10,11 @@ import java.util.Map;
  * tỉnh (areas, ghi đè global cho các tỉnh đó). mode: SHOCK | SUSTAINED (cách áp điều chỉnh).
  */
 public record EngineSimulateRequest(String sessionId, String modelVersionId, Instant start, int hours, int stepHours,
-                                    List<Region> regions, Adjustments adjustments, String mode) {
+                                    List<Region> regions, Adjustments adjustments, String mode, Event event) {
+
+    /** Mô phỏng một đợt thời tiết có thật (null = kịch bản tự đặt thông số, dùng adjustments / mode). */
+    public record Event(String id, double strength) {
+    }
 
     public record Region(String regionCode, Double lat, Double lon, Double areaKm2, List<EngineHourValues> baseline) {
     }

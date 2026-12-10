@@ -55,12 +55,15 @@ Mọi response bọc trong `ApiResponse` (`{success, code, message, data}`), th�
 | GET | `/scenarios?page&size&all` | Kịch bản của mình (`all=true`: ADMIN) |
 | GET / PUT / DELETE | `/scenarios/{id}` | Xem / sửa (cùng body) / xóa (xóa cả phiên, kết quả, đánh giá) |
 | POST | `/scenarios/{id}/runs` | Chạy: 202 + phiên `QUEUED`; 409 `simulation.model.unavailable`; 503 `simulation.engine.unavailable` / `simulation.queue.full` |
+| GET | `/events` | Đợt thời tiết có thật: `{strength: {min, max}, items: [{id, type: COLD_SURGE, start, end, hours}]}`; 503 `simulation.engine.unavailable` |
+| POST | `/events/{id}/runs` | `{strength, name?, modelVersionId?, note?}` → 202 + phiên `QUEUED`; 404 `simulation.event.notFound`; 400 `simulation.event.strength.outOfRange`; 409 / 503 như trên |
 | GET | `/sessions?scenarioId&status&page&size&all` | Phiên đã lưu |
 | GET / DELETE | `/sessions/{id}` | Chi tiết (tiến độ `progress` 0–100) / xóa |
 | PUT | `/sessions/{id}/note` | `{note}` |
 | GET | `/sessions/{id}/timeline` | `[time…]` các giờ có kết quả |
 | GET | `/sessions/{id}/results?time=<iso>` | `[{regionCode, regionName, baseline: {…}, predicted: {…}, baselineSource}]` |
 | GET | `/sessions/{id}/results/{regionCode}` | `{regionCode, regionName, hours: [{time, baseline, predicted, baselineSource}]}` |
+| GET | `/sessions/{id}/severe-cold` | Rét hại theo ngày (trung bình ngày < 13 °C, QĐ 18/2021), chỉ ngày giờ Việt Nam đủ 24 giờ: `{thresholdCelsius, days: [{date, baselineCount, predictedCount, regions: [{regionCode, regionName, baselineMean, predictedMean, baselineSevere, predictedSevere}]}]}` |
 | POST | `/sessions/{id}/evaluation` | So với quan trắc: `{evaluatedAt, coverage, metrics: [{metricType, mae, rmse, bias, n, baselineMae, baselineRmse, baselineBias, baselineN}], byRegion}`; 409 `simulation.evaluation.no_observations` |
 | GET | `/sessions/{id}/evaluation` | Tóm tắt đã lưu (404 `simulation.evaluation.notFound`) |
 
@@ -80,6 +83,16 @@ Body kịch bản:
 - CUSTOM: polygon được chuẩn hóa (tự khép vòng), `affectedRegionCodes` = các tỉnh có ranh giới giao polygon (`$geoIntersects` trên
   `administrative_boundaries`, cấp PROVINCE); không giao tỉnh nào → 400 `simulation.area.empty`. Phản hồi có `regionCodes` = các
   tỉnh kịch bản bao phủ.
+
+**Đợt thời tiết có thật** (10/12): người dùng chọn một đợt không khí lạnh đã xảy ra và độ mạnh của khối không khí phía Bắc
+(`strength`: 1 = như thật, 0 = không có, tối đa 1,5). Chạy một đợt tạo kịch bản có `event: {eventId, type, strength}` (không có vùng /
+thông số; dùng lại kịch bản cũ nếu cùng đợt, cùng độ mạnh, cùng người; không sửa được → 400 `simulation.event.notEditable`; chưa chạy
+được thì không để lại kịch bản). Khác kịch bản tự đặt:
+- `baseline` = **diễn biến thực tế** (chỉ `observed_weather_history`), không phải dự báo;
+- `predicted` = thực tế + ảnh hưởng của việc đổi độ mạnh. Riêng `strength = 1` không đổi gì nên `predicted` = bản model tự tái hiện đợt;
+- mỗi giờ có thêm `replay` = bản model tự tái hiện (`null` ở phiên khác); đánh giá (`/evaluation`) chấm `replay` với thực tế vì kịch bản
+  cố ý khác thực tế. Bản đồ ERA5 lúc bắt đầu đã lệch sẵn so với Open-Meteo ở vài tỉnh (Khánh Hòa +5,2…+5,9 °C, Tuyên Quang
+  +1,6…+4,4 °C ở giờ đầu của 3 đợt), nên sai số `replay` không hoàn toàn do model.
 
 **Baseline** (từng giờ, từng tỉnh, chỉ đọc weather_db): lượt phát hành mới nhất trong `hourly_forecasts` (`EXTERNAL_API` /
 `OPEN_METEO`) → `forecast_archive` (bản mới nhất phủ giờ đó) → `observed_weather_history` (HOURLY). Không có → `source` và mọi chỉ
@@ -173,6 +186,7 @@ lạ bị bỏ qua). Lỗi engine: 503 `model.unavailable` → phiên FAILED `si
 | Khóa | Mặc định | Ý nghĩa |
 |---|---|---|
 | `app.simulation.params` | 6 tham số (xem `application.yml`) | Khóa, đơn vị, DELTA/PERCENT, khoảng, bước, mặc định |
+| `app.simulation.event-strength.min` / `max` | 0 / 1.5 | Độ mạnh khối khí cho phép khi mô phỏng đợt thời tiết có thật |
 | `app.simulation.limits.*` | 72 giờ, 7 ngày lùi, 7 ngày tới, 34 tỉnh | Giới hạn kịch bản |
 | `app.simulation.default-hours` | 24 | Số giờ mặc định của `/baseline` |
 | `app.simulation.max-custom-areas` | 10 | Số vùng tự vẽ tối đa |

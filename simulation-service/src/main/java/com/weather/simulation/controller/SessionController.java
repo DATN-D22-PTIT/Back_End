@@ -1,5 +1,6 @@
 package com.weather.simulation.controller;
 
+import com.weather.simulation.dto.response.SevereColdResponse;
 import com.weather.commons.dto.ApiResponse;
 import com.weather.security.jwt.JwtUserPrincipal;
 import com.weather.simulation.constant.ApiPaths;
@@ -80,6 +81,13 @@ public class SessionController {
     public ApiResponse<RegionSeriesResponse> regionSeries(@AuthenticationPrincipal JwtUserPrincipal user,
                                                           @PathVariable String id, @PathVariable String regionCode) {
         return ApiResponse.ok(sessionService.regionSeries(user, id, regionCode));
+    }
+
+    /** Các tỉnh rét hại theo ngày ở số liệu nền và ở kịch bản. */
+    @GetMapping("/{id}/severe-cold")
+    public ApiResponse<SevereColdResponse> severeCold(@AuthenticationPrincipal JwtUserPrincipal user,
+                                                      @PathVariable String id) {
+        return ApiResponse.ok(sessionService.severeCold(user, id));
     }
 
     @PostMapping("/{id}/evaluation")

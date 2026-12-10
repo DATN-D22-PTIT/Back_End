@@ -550,6 +550,11 @@ define('observed_weather_history', null, [
 // simulation-service (/api/v1/simulation/**) là nơi ghi duy nhất của bốn collection dưới đây; index do MongoIndexInitializer
 // của simulation-service tạo cùng tên. Tham chiếu (scenarioId, sessionId, modelVersionId) lưu dạng chuỗi hex.
 
+const EVENT_FORCING_N = {
+  bsonType: ['object', 'null'],
+  properties: { eventId: STR, type: STR, strength: { bsonType: NUM_N, minimum: 0 } }
+};
+
 // Kịch bản (UC3.1, UC3.6). areaType PROVINCE (targetRegionCode) | ZONE (targetZoneCode) | CUSTOM (customAreas: polygon tự vẽ,
 // affectedRegionCodes = tỉnh giao polygon theo $geoIntersects trên administrative_boundaries). regionCodes = các tỉnh kịch
 // bản bao phủ. period = [start, end), hours = số giờ (start làm tròn đầu giờ). adjustedParams: khóa tham số
@@ -569,6 +574,8 @@ define('simulation_scenarios', schema(['name', 'createdBy', 'status'], {
   adjustedParams: OBJ_N,
   // Cách áp điều chỉnh: SHOCK = một lần vào trạng thái ban đầu; SUSTAINED = duy trì suốt khoảng mô phỏng (null = SHOCK).
   mode: enumOf(['SHOCK', 'SUSTAINED'], true),
+  // Kịch bản trên một đợt thời tiết có thật (areaType null): strength = độ mạnh khối khí phía Bắc, 1 = như thật.
+  event: EVENT_FORCING_N,
   baseline: OBJ_N,
   // Vùng người dùng tự vẽ, nhúng trong kịch bản (luôn đọc/ghi cùng kịch bản).
   customAreas: {
@@ -612,6 +619,7 @@ define('simulation_sessions', schema(['scenarioId', 'runBy', 'status'], {
   periodEnd: DATE_N,
   adjustedParams: OBJ_N,
   mode: enumOf(['SHOCK', 'SUSTAINED'], true),
+  event: EVENT_FORCING_N,
   areaAdjustments: {
     bsonType: 'array',
     items: { bsonType: 'object', properties: { name: STR_N, regionCodes: STR_ARR, params: OBJ_N } }
@@ -638,6 +646,8 @@ define('simulation_results', schema(['sessionId', 'regionCode', 'forecastHour', 
   forecastHour: DATE,
   predictedMetrics: METRICS,
   baselineMetrics: { ...METRICS, bsonType: ['object', 'null'] },
+  // Model tự tái hiện đợt thời tiết có thật (chỉ phiên theo đợt thời tiết).
+  replayMetrics: { ...METRICS, bsonType: ['object', 'null'] },
   baselineSource: enumOf(['FORECAST', 'FORECAST_ARCHIVE', 'OBSERVED'], true),
   createdAt: DATE_N
 }), [

@@ -8,6 +8,7 @@ public final class ApiPaths {
 
     public static final String SCENARIOS = SIMULATION + "/scenarios";
     public static final String SESSIONS = SIMULATION + "/sessions";
+    public static final String EVENTS = SIMULATION + "/events";
 
     public static final String INGESTIONS = DATA + "/ingestions";
     public static final String OBSERVATIONS = DATA + "/observations";

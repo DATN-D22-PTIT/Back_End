@@ -13,5 +13,5 @@ public record SessionResponse(String id, String scenarioId, String scenarioName,
                               Instant createdAt, Instant startedAt, Instant finishedAt, String errorCode,
                               String errorMessage, boolean hasEvaluation, String runBy, Instant periodStart,
                               Instant periodEnd, List<String> regionCodes, Map<String, Double> adjustedParams,
-                              String mode) {
+                              String mode, EventForcingResponse event) {
 }

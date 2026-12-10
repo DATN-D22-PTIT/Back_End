@@ -1,5 +1,6 @@
 package com.weather.simulation.service;
 
+import com.weather.simulation.dto.response.SevereColdResponse;
 import com.weather.security.jwt.JwtUserPrincipal;
 import com.weather.simulation.dto.response.PageResponse;
 import com.weather.simulation.dto.response.RegionResultResponse;
@@ -35,6 +36,12 @@ public interface SessionService {
 
     /** Chuỗi kết quả theo giờ của một tỉnh; tỉnh không thuộc phiên -> 404 simulation.result.notFound. */
     RegionSeriesResponse regionSeries(JwtUserPrincipal user, String id, String regionCode);
+
+    /**
+     * Các tỉnh rét hại theo ngày (trung bình ngày dưới 13 °C, QĐ 18/2021) ở số liệu nền và ở kịch bản; chỉ các ngày giờ Việt
+     * Nam có đủ 24 giờ kết quả.
+     */
+    SevereColdResponse severeCold(JwtUserPrincipal user, String id);
 
     /** Phiên QUEUED / RUNNING quá app.simulation.stale-after -> FAILED (scheduler). Trả số phiên đã đổi. */
     long failStaleSessions();

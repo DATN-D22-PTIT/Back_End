@@ -35,6 +35,8 @@ public class AppProperties {
                 new Param("pressure", "hPa", "DELTA", -20, 20, 0.5, 0),
                 new Param("cloudCover", "%", "DELTA", -50, 50, 1, 0)));
         private Limits limits = new Limits();
+        /** Độ mạnh khối khí cho phép khi mô phỏng một đợt thời tiết có thật (1 = như thật). */
+        private EventStrength eventStrength = new EventStrength();
         /** Số giờ mặc định của GET /simulation/baseline khi không truyền hours. */
         private int defaultHours = 24;
         /** Số vùng tự vẽ (CUSTOM) tối đa trong một kịch bản. */
@@ -61,6 +63,12 @@ public class AppProperties {
         private double max;
         private double step;
         private double defaultValue;
+    }
+
+    @Data
+    public static class EventStrength {
+        private double min = 0;
+        private double max = 1.5;
     }
 
     @Data

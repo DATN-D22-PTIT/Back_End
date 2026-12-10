@@ -60,6 +60,9 @@ public class SimulationScenario {
     /** SHOCK | SUSTAINED (SimulationStatuses.MODE_*); null ở kịch bản cũ = SHOCK. */
     private String mode;
 
+    /** Đợt thời tiết có thật của kịch bản; null = kịch bản tự đặt thông số. */
+    private EventForcing event;
+
     /** READY (DRAFT / ARCHIVED giữ chỗ theo validator). */
     private String status;
 

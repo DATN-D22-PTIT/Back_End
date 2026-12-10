@@ -94,7 +94,8 @@ public class EvaluationServiceImpl implements EvaluationService {
                 continue;
             }
             MetricValues observed = actual.get(key(observedCode.get(r.getRegionCode()), r.getForecastHour()));
-            MetricValues predicted = r.getPredictedMetrics();
+            // Đợt thời tiết có thật: kết quả kịch bản cố ý khác thực tế -> chấm bản model tự tái hiện đợt đó.
+            MetricValues predicted = session.getEvent() != null ? r.getReplayMetrics() : r.getPredictedMetrics();
             if (observed == null || predicted == null) {
                 continue;
             }

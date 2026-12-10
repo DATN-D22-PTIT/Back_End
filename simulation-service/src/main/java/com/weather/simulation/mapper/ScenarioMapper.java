@@ -1,5 +1,7 @@
 package com.weather.simulation.mapper;
 
+import com.weather.simulation.model.EventForcing;
+import com.weather.simulation.dto.response.EventForcingResponse;
 import com.weather.simulation.constant.SimulationStatuses;
 import com.weather.simulation.dto.response.ScenarioResponse;
 import com.weather.simulation.model.SimulationScenario;
@@ -25,7 +27,11 @@ public class ScenarioMapper {
         return new ScenarioResponse(s.getId(), s.getName(), s.getDescription(), area, period,
                 s.getAdjustedParams() == null ? Map.of() : s.getAdjustedParams(), mode(s.getMode()),
                 s.getRegionCodes() == null ? List.of() : s.getRegionCodes(),
-                s.getStatus(), s.getCreatedBy(), s.getCreatedAt(), s.getUpdatedAt());
+                s.getStatus(), event(s.getEvent()), s.getCreatedBy(), s.getCreatedAt(), s.getUpdatedAt());
+    }
+
+    public static EventForcingResponse event(EventForcing e) {
+        return e == null ? null : new EventForcingResponse(e.getEventId(), e.getType(), e.getStrength());
     }
 
     /** Kịch bản / phiên tạo trước khi có trường mode = SHOCK. */

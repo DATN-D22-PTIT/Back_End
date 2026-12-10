@@ -23,6 +23,9 @@ public final class MessageKeys {
     public static final String AREA_EMPTY = "simulation.area.empty";
     public static final String AREA_POLYGON_INVALID = "simulation.area.polygon.invalid";
     public static final String AREA_TOO_MANY = "simulation.area.tooMany";
+    public static final String EVENT_NOT_FOUND = "simulation.event.notFound";
+    public static final String EVENT_STRENGTH_OUT_OF_RANGE = "simulation.event.strength.outOfRange";
+    public static final String EVENT_NOT_EDITABLE = "simulation.event.notEditable";
     public static final String SCENARIO_NOT_FOUND = "simulation.scenario.notFound";
     public static final String SESSION_NOT_FOUND = "simulation.session.notFound";
     public static final String SESSION_STATUS_INVALID = "simulation.session.status.invalid";

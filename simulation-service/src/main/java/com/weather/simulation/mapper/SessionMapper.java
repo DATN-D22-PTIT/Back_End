@@ -1,5 +1,6 @@
 package com.weather.simulation.mapper;
 
+import com.weather.simulation.dto.response.MetricsResponse;
 import com.weather.simulation.dto.response.EvaluationResponse;
 import com.weather.simulation.dto.response.RegionResultResponse;
 import com.weather.simulation.dto.response.RegionSeriesResponse;
@@ -30,19 +31,24 @@ public class SessionMapper {
                 s.getForecastHours(), s.getNote(), s.getCreatedAt(), s.getStartedAt(), s.getFinishedAt(), s.getErrorCode(),
                 errorMessage, s.getEvaluation() != null, s.getRunBy(), s.getPeriodStart(), s.getPeriodEnd(),
                 s.getRegionCodes() == null ? List.of() : s.getRegionCodes(),
-                s.getAdjustedParams() == null ? Map.of() : s.getAdjustedParams(), ScenarioMapper.mode(s.getMode()));
+                s.getAdjustedParams() == null ? Map.of() : s.getAdjustedParams(), ScenarioMapper.mode(s.getMode()),
+                ScenarioMapper.event(s.getEvent()));
     }
 
     public RegionResultResponse toRegionResult(SimulationResult r, String regionName) {
         return new RegionResultResponse(r.getRegionCode(), regionName, metricsMapper.toResponse(r.getBaselineMetrics()),
-                metricsMapper.toResponse(r.getPredictedMetrics()), r.getBaselineSource());
+                metricsMapper.toResponse(r.getPredictedMetrics()), r.getBaselineSource(), replay(r));
+    }
+
+    private MetricsResponse replay(SimulationResult r) {
+        return r.getReplayMetrics() == null ? null : metricsMapper.toResponse(r.getReplayMetrics());
     }
 
     public RegionSeriesResponse toRegionSeries(String regionCode, String regionName, List<SimulationResult> results) {
         List<RegionSeriesResponse.Hour> hours = results.stream()
                 .map(r -> new RegionSeriesResponse.Hour(r.getForecastHour(),
                         metricsMapper.toResponse(r.getBaselineMetrics()), metricsMapper.toResponse(r.getPredictedMetrics()),
-                        r.getBaselineSource()))
+                        r.getBaselineSource(), replay(r)))
                 .toList();
         return new RegionSeriesResponse(regionCode, regionName, hours);
     }

@@ -1,5 +1,11 @@
 package com.weather.simulation.service.impl;
 
+import java.util.ArrayList;
+import java.util.TreeMap;
+import java.time.LocalDate;
+import com.weather.simulation.model.MetricValues;
+import com.weather.simulation.constant.MeteoStandards;
+import com.weather.simulation.dto.response.SevereColdResponse;
 import com.weather.commons.exception.AppException;
 import com.weather.commons.i18n.Messages;
 import com.weather.security.jwt.JwtUserPrincipal;
@@ -38,6 +44,8 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class SessionServiceImpl implements SessionService {
+
+    private static final int HOURS_PER_DAY = 24;
 
     private final AppProperties props;
     private final SimulationSessionRepository sessionRepository;
@@ -130,6 +138,43 @@ public class SessionServiceImpl implements SessionService {
         }
         String name = regions.names(List.of(regionCode)).get(regionCode);
         return mapper.toRegionSeries(regionCode, name, results);
+    }
+
+    @Override
+    public SevereColdResponse severeCold(JwtUserPrincipal user, String id) {
+        SimulationSession s = load(user, id);
+        Map<LocalDate, Map<String, List<SimulationResult>>> byDay = resultRepository
+                .findBySessionIdOrderByRegionCodeAscForecastHourAsc(s.getId()).stream()
+                .filter(r -> temp(r.getBaselineMetrics()) != null && temp(r.getPredictedMetrics()) != null)
+                .collect(Collectors.groupingBy(r -> LocalDate.ofInstant(r.getForecastHour(), MeteoStandards.ZONE),
+                        TreeMap::new,
+                        Collectors.groupingBy(SimulationResult::getRegionCode, TreeMap::new, Collectors.toList())));
+        Map<String, String> names = regions.names(regions.provinces().keySet());
+        List<SevereColdResponse.Day> days = new ArrayList<>();
+        byDay.forEach((date, byRegion) -> {
+            List<SevereColdResponse.Region> rows = byRegion.entrySet().stream()
+                    .filter(e -> e.getValue().size() == HOURS_PER_DAY)
+                    .map(e -> severeColdRegion(e.getKey(), names.get(e.getKey()), e.getValue()))
+                    .toList();
+            if (!rows.isEmpty()) {
+                days.add(new SevereColdResponse.Day(date,
+                        (int) rows.stream().filter(SevereColdResponse.Region::baselineSevere).count(),
+                        (int) rows.stream().filter(SevereColdResponse.Region::predictedSevere).count(),
+                        rows.stream().filter(r -> r.baselineSevere() || r.predictedSevere()).toList()));
+            }
+        });
+        return new SevereColdResponse(MeteoStandards.SEVERE_COLD_DAILY_MEAN, days);
+    }
+
+    private static SevereColdResponse.Region severeColdRegion(String code, String name, List<SimulationResult> hours) {
+        double base = hours.stream().mapToDouble(r -> temp(r.getBaselineMetrics())).average().orElseThrow();
+        double predicted = hours.stream().mapToDouble(r -> temp(r.getPredictedMetrics())).average().orElseThrow();
+        return new SevereColdResponse.Region(code, name, base, predicted, base < MeteoStandards.SEVERE_COLD_DAILY_MEAN,
+                predicted < MeteoStandards.SEVERE_COLD_DAILY_MEAN);
+    }
+
+    private static Double temp(MetricValues m) {
+        return m == null ? null : m.temp();
     }
 
     @Override

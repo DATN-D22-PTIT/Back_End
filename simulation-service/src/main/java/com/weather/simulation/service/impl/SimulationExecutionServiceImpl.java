@@ -43,6 +43,8 @@ import java.util.Set;
 public class SimulationExecutionServiceImpl implements SimulationExecutionService {
 
     /** Độ dài tối đa của chi tiết lỗi lưu trong phiên. */
+    /** Độ mạnh khối khí đúng như thực tế. */
+    private static final double AS_REAL = 1.0;
     private static final int MAX_ERROR_LENGTH = 500;
 
     private final SimulationSessionRepository sessionRepository;
@@ -81,7 +83,9 @@ public class SimulationExecutionServiceImpl implements SimulationExecutionServic
         int hours = session.getForecastHours();
         List<String> codes = resultRegionCodes(session);
 
-        Map<String, List<BaselinePoint>> baseline = baselineService.loadBaseline(codes, start, hours);
+        // Đợt thời tiết có thật: nền là diễn biến thực tế, không phải dự báo.
+        Map<String, List<BaselinePoint>> baseline = session.getEvent() == null
+                ? baselineService.loadBaseline(codes, start, hours) : baselineService.loadObserved(codes, start, hours);
         if (!sessionRepository.updateProgress(sessionId, SimulationStatuses.PROGRESS_BASELINE)) {
             return;
         }
@@ -142,7 +146,8 @@ public class SimulationExecutionServiceImpl implements SimulationExecutionServic
         return new EngineSimulateRequest(session.getId(), session.getModelVersionId(), session.getPeriodStart(),
                 session.getForecastHours(), SimulationStatuses.STEP_HOURS, regionList,
                 new EngineSimulateRequest.Adjustments(rules.withDefaults(Map.of()), areas),
-                ScenarioMapper.mode(session.getMode()));
+                ScenarioMapper.mode(session.getMode()), session.getEvent() == null ? null
+                : new EngineSimulateRequest.Event(session.getEvent().getEventId(), session.getEvent().getStrength()));
     }
 
     /** Mỗi (tỉnh đã gửi, giờ trong khoảng mô phỏng) mà engine trả về một bản kết quả kèm baseline đã gửi. */
@@ -154,6 +159,13 @@ public class SimulationExecutionServiceImpl implements SimulationExecutionServic
         Instant to = session.getPeriodEnd() != null ? session.getPeriodEnd()
                 : from.plus(Duration.ofHours(session.getForecastHours()));
         Instant now = Instant.now();
+        // Đợt thời tiết chạy "như thật": không có gì thay đổi so với thực tế, kết quả là bản model tự tái hiện đợt đó.
+        boolean asReal = session.getEvent() != null && session.getEvent().getStrength() == AS_REAL;
+        Map<String, EngineHourValues> replay = new HashMap<>();
+        if (response.replay() != null) {
+            response.replay().forEach(r -> r.hours()
+                    .forEach(h -> replay.put(r.regionCode() + '|' + TimeUtils.hourFloor(h.time()), h)));
+        }
         List<SimulationResult> out = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (EngineSimulateResponse.RegionResult region : response.results()) {
@@ -171,13 +183,15 @@ public class SimulationExecutionServiceImpl implements SimulationExecutionServic
                     continue;
                 }
                 BaselinePoint b = base.get(t);
+                EngineHourValues reproduced = replay.get(region.regionCode() + '|' + t);
                 out.add(SimulationResult.builder()
                         .sessionId(session.getId())
                         .regionCode(region.regionCode())
                         .forecastHour(t)
-                        .predictedMetrics(metricsMapper.fromEngine(h))
+                        .predictedMetrics(metricsMapper.fromEngine(asReal && reproduced != null ? reproduced : h))
                         .baselineMetrics(b == null ? MetricValues.EMPTY : b.metrics())
                         .baselineSource(b == null ? null : b.source())
+                        .replayMetrics(reproduced == null ? null : metricsMapper.fromEngine(reproduced))
                         .createdAt(now)
                         .build());
             }

@@ -107,19 +107,39 @@ public class BaselineServiceImpl implements BaselineService {
 
         // 3. Quan trắc theo giờ.
         if (isMissing(found, times)) {
-            for (ObservedWeatherHistory o : observedRepository.findHourly(codes, from, to)) {
-                if (o.getMeta() == null || o.getObservedAt() == null) {
-                    continue;
-                }
-                Map<Instant, BaselinePoint> byTime = found.get(o.getMeta().getRegionCode());
-                if (byTime != null) {
-                    Instant t = TimeUtils.hourFloor(o.getObservedAt());
-                    byTime.putIfAbsent(t, new BaselinePoint(t, SimulationStatuses.SOURCE_OBSERVED,
-                            o.getMetrics() == null ? MetricValues.EMPTY : o.getMetrics()));
-                }
+            addObserved(found, codes, from, to);
+        }
+        return toSeries(found, codes, times);
+    }
+
+    @Override
+    public Map<String, List<BaselinePoint>> loadObserved(Collection<String> regionCodes, Instant start, int hours) {
+        Instant from = TimeUtils.hourFloor(start);
+        Set<String> codes = new LinkedHashSet<>(regionCodes);
+        Map<String, Map<Instant, BaselinePoint>> found = new HashMap<>();
+        codes.forEach(c -> found.put(c, new HashMap<>()));
+        addObserved(found, codes, from, TimeUtils.plusHours(from, hours));
+        return toSeries(found, codes, TimeUtils.hourly(from, hours));
+    }
+
+    /** Thêm quan trắc HOURLY trong [from, to) cho các mốc giờ chưa có. */
+    private void addObserved(Map<String, Map<Instant, BaselinePoint>> found, Set<String> codes, Instant from, Instant to) {
+        for (ObservedWeatherHistory o : observedRepository.findHourly(codes, from, to)) {
+            if (o.getMeta() == null || o.getObservedAt() == null) {
+                continue;
+            }
+            Map<Instant, BaselinePoint> byTime = found.get(o.getMeta().getRegionCode());
+            if (byTime != null) {
+                Instant t = TimeUtils.hourFloor(o.getObservedAt());
+                byTime.putIfAbsent(t, new BaselinePoint(t, SimulationStatuses.SOURCE_OBSERVED,
+                        o.getMetrics() == null ? MetricValues.EMPTY : o.getMetrics()));
             }
         }
+    }
 
+    /** Đủ mọi mốc giờ cho từng tỉnh; mốc không có số liệu là điểm rỗng. */
+    private Map<String, List<BaselinePoint>> toSeries(Map<String, Map<Instant, BaselinePoint>> found, Set<String> codes,
+                                                      List<Instant> times) {
         Map<String, List<BaselinePoint>> out = new LinkedHashMap<>();
         for (String code : codes) {
             Map<Instant, BaselinePoint> byTime = found.get(code);

@@ -1,5 +1,6 @@
 package com.weather.simulation.client;
 
+import com.weather.simulation.client.dto.EngineEvent;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -74,6 +75,18 @@ public class AiEngineClient {
                     "ai-engine reload trả " + e.getStatusCode().value(), e);
         } catch (RestClientException | JsonProcessingException | IllegalArgumentException e) {
             throw new AiEngineException(AiEngineException.Kind.UNREACHABLE, "ai-engine reload lỗi: " + e.getMessage(), e);
+        }
+    }
+
+    /** GET /v1/events: các đợt thời tiết có thật engine mô phỏng được. */
+    public List<EngineEvent> events() {
+        try {
+            String body = http.get().uri(AiEngineContract.EVENTS_PATH).retrieve().body(String.class);
+            return List.of(mapper.readValue(body == null ? "[]" : body, EngineEvent[].class));
+        } catch (RestClientResponseException e) {
+            throw fromResponse(e);
+        } catch (RestClientException | JsonProcessingException e) {
+            throw new AiEngineException(AiEngineException.Kind.UNREACHABLE, "ai-engine events lỗi: " + e.getMessage(), e);
         }
     }
 

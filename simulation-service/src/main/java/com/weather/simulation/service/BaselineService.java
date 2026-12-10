@@ -26,4 +26,7 @@ public interface BaselineService {
      * mô phỏng). Khóa = mã tỉnh, giá trị = danh sách theo giờ tăng dần.
      */
     Map<String, List<BaselinePoint>> loadBaseline(Collection<String> regionCodes, Instant start, int hours);
+
+    /** Như {@link #loadBaseline} nhưng chỉ lấy quan trắc (mô phỏng đợt thời tiết có thật: nền là diễn biến thực tế). */
+    Map<String, List<BaselinePoint>> loadObserved(Collection<String> regionCodes, Instant start, int hours);
 }

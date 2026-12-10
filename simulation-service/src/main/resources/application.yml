@@ -62,6 +62,10 @@ app:
       max-past-days: 7
       max-future-days: 7
       max-regions: 34
+    # Độ mạnh khối không khí phía Bắc khi mô phỏng một đợt thời tiết có thật (GET /api/v1/simulation/events); 1 = như thật.
+    event-strength:
+      min: 0
+      max: 1.5
     default-hours: 24
     max-custom-areas: 10
     region-cache-ttl: 10m

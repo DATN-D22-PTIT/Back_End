@@ -65,6 +65,9 @@ public class SimulationSession {
     /** SHOCK | SUSTAINED (chép từ kịch bản lúc chạy); null ở phiên cũ = SHOCK. */
     private String mode;
 
+    /** Đợt thời tiết có thật của kịch bản; null = kịch bản tự đặt thông số. */
+    private EventForcing event;
+
     private List<AreaAdjustment> areaAdjustments;
 
     /** Khóa i18n của lỗi (FAILED). */

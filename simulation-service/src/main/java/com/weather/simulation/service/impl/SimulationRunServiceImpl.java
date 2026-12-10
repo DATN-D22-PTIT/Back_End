@@ -98,6 +98,7 @@ public class SimulationRunServiceImpl implements SimulationRunService {
                 .adjustedParams(scenario.getAdjustedParams())
                 .mode(ScenarioMapper.mode(scenario.getMode()))
                 .areaAdjustments(areaAdjustments(scenario))
+                .event(scenario.getEvent())
                 .createdAt(Instant.now())
                 .build();
         session = sessionRepository.insert(session);

@@ -36,6 +36,9 @@ public class SimulationResult {
 
     private MetricValues baselineMetrics;
 
+    /** Model tự tái hiện đợt thời tiết (chỉ phiên theo đợt thời tiết, dùng để so với thực tế). */
+    private MetricValues replayMetrics;
+
     /** FORECAST | FORECAST_ARCHIVE | OBSERVED | null (không có baseline). */
     private String baselineSource;
 
