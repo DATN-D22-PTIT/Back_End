@@ -182,6 +182,9 @@ dự báo, luồng mô phỏng, thuật toán, đánh giá; mục 4: các bướ
    do model tính – trước đó mọi biến bề mặt bị giữ nên độ ẩm, mây, gió... ở vùng kịch bản luôn trùng dự báo gốc (phiên chạy trước
    10/12 vẫn là số cũ, muốn số mới thì chạy lại). FE trang kết quả: mở sẵn chỉ số đã chỉnh + chế độ chênh lệch, tỉnh kịch bản và
    tỉnh đổi nhiều lên đầu, ghi "Không đổi", thang màu theo chênh lệch thật.
+   **10/12 – đã đo "nhập số đo hiện tại để U-Net tính lại"** (`training.nudge_eval`, bảng ở ai-training README bước 6b): không thắng
+   công thức độ lệch nhạt dần không dùng AI → không làm tính năng này; trang Mô phỏng giữ như hiện tại, chỉ gọi là công cụ thử giả
+   định, không nói là giúp dự báo chính xác hơn.
 6. Sau đó (khi được yêu cầu): ablation trên model thắng (bỏ t−6 h, bỏ tầng cao, bỏ giai đoạn 2). Dữ liệu lịch sử dài cho
    tỉnh (đánh giá): `training.data.backfill_openmeteo_archive` (tốn hạn mức Open-Meteo – hỏi trước).
 
