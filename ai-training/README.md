@@ -281,6 +281,26 @@ lần chạy, một thời điểm bắt đầu – không phải thống kê), 
   gió +0,20 / +0,26 / +0,30 / +0,27 m/s, áp suất −0,22 / −0,14 / −0,02 / +0,21 hPa. `SHOCK` không đổi.
 Báo cáo: `runs/simulation_checks_unet_{shock,sustained}/` (không commit).
 
+**Thí nghiệm: cập nhật dự báo theo số đo hiện tại** (`training/nudge_eval.py`, 10/12) – câu hỏi: khi số đo tại một tỉnh lệch dự
+báo, cho U-Net tính lại (`SHOCK`, nhiệt độ = đo − dự báo) thì 24 giờ tới có sát thực tế hơn không. Dự báo gốc = `forecast_archive`
+(20/10–9/12/2026), thực tế = `observed_weather_history` (**Open-Meteo Archive, không phải trạm đo**, có thể gần dự báo gốc hơn
+ngoài đời). Cách so và chỉ số chính (dự báo mới phát hành, hạn 1–6 h và 7–24 h) chốt trước khi chạy. MAE nhiệt độ tại tỉnh có số đo
+(°C), trong ngoặc là hiệu so với dự báo gốc và khoảng tin cậy 95% (bootstrap theo ngày phát hành):
+
+| Tuổi dự báo, hạn | Mẫu / đợt / ngày | Dự báo gốc | U-Net | Giữ nguyên độ lệch | Độ lệch nhạt dần exp(−t/τ) |
+|---|---|---|---|---|---|
+| **1 h, 1–6 h** | 814 / 24 / 13 | 0,495 | 0,447 (−0,047 [−0,097; +0,006]) | 0,498 (+0,003 [−0,054; +0,069]) | **0,422** (−0,073 [−0,111; −0,035]) |
+| **1 h, 7–24 h** | 814 / 24 / 13 | 0,536 | 0,547 (+0,011 [−0,007; +0,032]) | 0,663 (+0,126 [+0,082; +0,175]) | 0,534 (−0,003 [−0,012; +0,008]) |
+| 12 h, 1–6 h | 712 / 21 / 13 | 0,598 | 0,506 (−0,091 [−0,119; −0,067]) | 0,547 (−0,050 [−0,082; −0,023]) | **0,496** (−0,102 [−0,129; −0,079]) |
+| 12 h, 7–24 h | 678 / – / – | 0,640 | 0,629 (−0,011 [−0,036; +0,008]) | 0,744 (+0,104 [+0,051; +0,155]) | **0,622** (−0,018 [−0,032; −0,006]) |
+| 24 h, 1–6 h | 644 / 19 / 11 | 0,660 | 0,554 (−0,106 [−0,141; −0,068]) | 0,608 (−0,052 [−0,090; −0,010]) | **0,530** (−0,130 [−0,156; −0,109]) |
+| 24 h, 7–24 h | 644 / 19 / 11 | 0,692 | 0,684 (−0,008 [−0,038; +0,024]) | 0,821 (+0,129 [+0,078; +0,182]) | **0,667** (−0,025 [−0,045; −0,008]) |
+
+τ chọn bỏ-một-ngày. Kết luận: U-Net giảm sai số 10–16% ở 1–6 h (với dự báo mới thì khoảng tin cậy còn chứa 0) nhưng **không thắng
+công thức nhạt dần không dùng AI** ở mọi dòng; tại 4 tỉnh lân cận không có số đo, không khác dự báo gốc một cách rõ rệt. Vì vậy
+trang Mô phỏng chỉ là công cụ thử giả định (what-if), **không** được giới thiệu là giúp dự báo chính xác hơn. Các mẫu cùng đợt /
+cùng ngày không độc lập, chỉ có 11–13 ngày trong ba tháng cuối năm. Dữ liệu thô: `runs/nudge_eval/nudge.json` (không commit).
+
 **Bước 7 – đưa lên server**: tải thư mục artifact về, chép vào `ai-engine/artifacts/weathertwin-1.0.0` trên máy chạy
 ai-engine; cài torch (CPU là đủ: một bước mô phỏng chỉ vài chục mili giây).
 **Bước 8 – đăng ký** (DRAFT, không tự triển khai), trên máy chạy ai-engine:
