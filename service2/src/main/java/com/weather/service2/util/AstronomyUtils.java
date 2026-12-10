@@ -84,7 +84,7 @@ public final class AstronomyUtils {
         double dist = 385_000.56
                 - 20_905.355 * cos(mp)
                 - 3_699.111 * cos(2 * d - mp)
-                - 2_954.968 * cos(2 * d)
+                - 2_955.968 * cos(2 * d)
                 - 569.925 * cos(2 * mp);
         return new double[]{normalize(lon), lat, dist};
     }
