@@ -1,6 +1,6 @@
 # WeatherTwin AI – Bàn giao cho AI agent
 
-> Cập nhật: **2026-12-09**. Mọi AI (Claude Code, Codex, Cursor...) **đọc hết file này trước khi làm bất cứ việc gì**. File này là
+> Cập nhật: **2026-12-10**. Mọi AI (Claude Code, Codex, Cursor...) **đọc hết file này trước khi làm bất cứ việc gì**. File này là
 > nguồn sự thật về: bối cảnh, quy tắc bắt buộc, trạng thái, việc tiếp theo. Chi tiết kỹ thuật từng phần nằm trong các README
 > (mục 8). Khi hoàn thành việc lớn, **cập nhật mục 4–6 của file này**.
 
@@ -126,7 +126,7 @@ Module dùng chung: `commons` (ApiResponse, AppException, i18n), `security-commo
 | M6 Tài khoản | ✅ | Hồ sơ, đổi mật khẩu, vai trò (admin), tùy chọn lưu theo tài khoản, thông báo, lịch sử hoạt động (của mình + toàn hệ thống cho admin) |
 | SSO Google | ✅ | Web: chuyển hướng OAuth2. Mobile: `POST /api/v1/auth/oauth2/google/token {idToken}` (authen-service/README.md) |
 
-Kiểm thử (9/12): backend **418 test** (gateway 13, authen 35, hazelcast 10, service1 178, service2 108, simulation 25, chatbot 49, trong đó 3 test đo / xuất dữ liệu cần bật riêng), pytest
+Kiểm thử (9/12): backend **421 test** (gateway 13, authen 35, hazelcast 10, service1 181, service2 108, simulation 25, chatbot 49, trong đó 3 test đo / xuất dữ liệu cần bật riêng), pytest
 ai-engine 38 + ai-training 28 (chạy `..\ai-engine\.venv\Scripts\python -m pytest` trong `ai-training/`), FE build OK (FE không
 có unit test). Chatbot đã push 2/12 (agent, chuẩn khí tượng có nguồn, tách `ChatServiceImpl` thành `RuleBasedResponder` / `SimulationActionRunner` / `PlatformData`).
 
@@ -197,6 +197,8 @@ các bước Firebase: README gốc mục **"App mobile"**. Chưa gửi được
   AdministrativeBoundary, UserPreference, utils) – người dùng quyết định **chưa** gom vào commons.
 - Hai chức năng tìm kiếm / định vị song song (service1 `/geo`, service2 `/locations`).
 - Ngưỡng lũ còn thiếu 14/23 trạm (có thể đề xuất tăng tốc job – hỏi trước vì tốn hạn mức).
+- (Đã làm 10/12) Open-Meteo mất kết nối: job tỉnh / lưới của service1 chạy lại trong cùng lượt (`app.weather.job-retries` 2,
+  `job-retry-delay` 3m); trang Dự báo tự tải lại mỗi 30 giây, tối đa 5 lần (`FORECAST_RETRY`).
 - GDACS (bão) đôi khi timeout do máy chủ gdacs.org – job tự thử lại mỗi 30 phút.
 
 **E. Người dùng đã hoãn – KHÔNG tự khởi động:** hướng Digital Twin (đồng bộ, hiệu chỉnh độ trung thực, what-if từ trạng thái
