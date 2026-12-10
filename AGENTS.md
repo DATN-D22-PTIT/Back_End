@@ -1,6 +1,6 @@
 # WeatherTwin AI – Bàn giao cho AI agent
 
-> Cập nhật: **2026-12-10**. Mọi AI (Claude Code, Codex, Cursor...) **đọc hết file này trước khi làm bất cứ việc gì**. File này là
+> Cập nhật: **2026-12-10 (tối)**. Mọi AI (Claude Code, Codex, Cursor...) **đọc hết file này trước khi làm bất cứ việc gì**. File này là
 > nguồn sự thật về: bối cảnh, quy tắc bắt buộc, trạng thái, việc tiếp theo. Chi tiết kỹ thuật từng phần nằm trong các README
 > (mục 8). Khi hoàn thành việc lớn, **cập nhật mục 4–6 của file này**.
 
@@ -121,13 +121,14 @@ Module dùng chung: `commons` (ApiResponse, AppException, i18n), `security-commo
 | M1 Bản đồ | ✅ | 12 lớp, heatmap lưới, timeline 24h, cảnh báo KTTV, không khí, biển, bão (GDACS), lũ (GloFAS), địa điểm yêu thích |
 | M2 Dự báo | ✅ | Giờ / 7–10 ngày / đối chiếu hôm qua. FE: giao diện **của datlt**, dữ liệu thật, bấm thẻ giờ / dòng ngày / nút AQI để xem chi tiết. Không dùng AI (đã bỏ thẻ "Đánh giá từ AI Twin") |
 | M3 Mô phỏng | ✅ (8/12: "Nền" đổi thành "Dự báo gốc"; bảng "So sánh với thực tế" có thêm MAE / RMSE / sai lệch của dự báo gốc – chỉ giờ có nguồn FORECAST / FORECAST_ARCHIVE – để so với mô phỏng; "thực tế" là Open-Meteo Archive, không phải số đo trạm. Ý tưởng "chỉnh theo thực đo trạm rồi mô phỏng" chưa làm được vì không có dữ liệu trạm – để hướng phát triển. 8/12 tối: kịch bản có `mode` SHOCK (áp một lần, mặc định) / SUSTAINED (duy trì suốt H giờ, ai-engine kéo bản kịch bản về đối chứng + điều chỉnh sau mỗi bước 6 h); phiên gửi engine và lưu kết quả cho **đủ 34 tỉnh** (chỉ tỉnh của kịch bản bị điều chỉnh, đánh giá chỉ tính tỉnh của kịch bản)) | Kịch bản (tỉnh / vùng khí hậu / vùng vẽ), phiên, bản đồ kết quả, so sánh thực đo, xuất Excel. **Nút Chạy trả 409 `simulation.model.unavailable` cho tới khi có model SIMULATION được DEPLOYED** (người dùng quyết định: không có model giả) |
+| M3 – đợt thời tiết có thật (10/12, **phần chính của đề tài**) | ✅ | Thẻ đầu trang Mô phỏng: chọn 1 trong 3 đợt không khí lạnh tháng 11/2026, chọn độ mạnh khối khí phía Bắc (không có / yếu hơn 50% / như thật / mạnh hơn 50%) → bản đồ, so với thực tế, số tỉnh rét hại theo ngày. API `/simulation/events`, `/events/{id}/runs`, `/sessions/{id}/severe-cold`. Số đo, giới hạn: ai-training README mục 4 "Mô phỏng trên đợt thời tiết có thật" |
 | M4 Chatbot | ✅ mô phỏng chưa thử đầu-cuối | `chatbot-service` (8086) + khung chat FE; lịch sử giữ 7 ngày; API cho mobile ở `chatbot-service/README.md` |
 | M5 Dữ liệu & AI | ✅ | Dữ liệu đầu vào, tra cứu thực đo, xuất Excel, phiên bản model (đăng ký / triển khai / gỡ), nguồn dữ liệu (bật / tắt, đồng bộ ngay) |
 | M6 Tài khoản | ✅ | Hồ sơ, đổi mật khẩu, vai trò (admin), tùy chọn lưu theo tài khoản, thông báo, lịch sử hoạt động (của mình + toàn hệ thống cho admin) |
 | SSO Google | ✅ | Web: chuyển hướng OAuth2. Mobile: `POST /api/v1/auth/oauth2/google/token {idToken}` (authen-service/README.md) |
 
-Kiểm thử (9/12): backend **421 test** (gateway 13, authen 35, hazelcast 10, service1 181, service2 108, simulation 25, chatbot 49, trong đó 3 test đo / xuất dữ liệu cần bật riêng), pytest
-ai-engine 38 + ai-training 28 (chạy `..\ai-engine\.venv\Scripts\python -m pytest` trong `ai-training/`), FE build OK (FE không
+Kiểm thử (10/12): backend **426 test** (gateway 13, authen 35, hazelcast 10, service1 181, service2 108, simulation 30, chatbot 49, trong đó 3 test đo / xuất dữ liệu cần bật riêng), pytest
+ai-engine 38 + ai-training 29 (chạy `..\ai-engine\.venv\Scripts\python -m pytest` trong `ai-training/`), FE build OK (FE không
 có unit test). Chatbot đã push 2/12 (agent, chuẩn khí tượng có nguồn, tách `ChatServiceImpl` thành `RuleBasedResponder` / `SimulationActionRunner` / `PlatformData`).
 
 Dữ liệu trên máy chủ dự án: 1 tài khoản (đã có ADMIN từ 27/11); `ai_model_versions` (8/12): **U-Net 1.0.0 DEPLOYED** (từ 8/12, người dùng yêu cầu; ConvLSTM 1.0.0 → RETIRED), U-Net + attention (seed3), Swin U-Net ở DRAFT; artifact ở `ai-engine/artifacts/weathertwin-*-1.0.0` (không commit), cả 4 đã thử nạp + mô phỏng được. Cả 4 dùng cùng kho ERA5 (bắt đầu 2018 → train thực tế 2018–2021, val 2022, test 2023–2024). **Benchmark đủ 4 model (8/12)**: `ai-engine/artifacts/benchmark_all/report/results.md` (+ `results.json`, hình) – tỉ số RMSE / persistence (val, 24–72 h, lãnh thổ VN): **U-Net 0.545 (thắng)**, Swin U-Net 0.561, U-Net attention 0.570 ± 0.007 (3 seed), ConvLSTM 0.617 ± 0.002 (2 seed, kém nhất mọi chỉ số). U-Net / Swin chỉ 1 seed 42, không qua sweep → ghi rõ trong báo cáo. Đã chuyển DEPLOYED sang U-Net (`weathertwin-unet-1.0.0`) theo yêu cầu người dùng 8/12; 7 vùng khí hậu;
@@ -185,6 +186,9 @@ dự báo, luồng mô phỏng, thuật toán, đánh giá; mục 4: các bướ
    **10/12 – đã đo "nhập số đo hiện tại để U-Net tính lại"** (`training.nudge_eval`, bảng ở ai-training README bước 6b): không thắng
    công thức độ lệch nhạt dần không dùng AI → không làm tính năng này; trang Mô phỏng giữ như hiện tại, chỉ gọi là công cụ thử giả
    định, không nói là giúp dự báo chính xác hơn.
+   **10/12 – mô phỏng trên đợt thời tiết có thật**: dữ liệu đợt ở `ai-engine/artifacts/events/` (không commit; máy khác chạy
+   `python -m training.build_events --artifact <thư mục artifact U-Net>`). Thêm đợt mới: thêm vào `ai-training/configs/events.yaml` rồi chạy lại (ERA5 chậm ~1 tuần); FE cần
+   tên loại ở `simulation.event.types` nếu không phải `COLD_SURGE`.
 6. Sau đó (khi được yêu cầu): ablation trên model thắng (bỏ t−6 h, bỏ tầng cao, bỏ giai đoạn 2). Dữ liệu lịch sử dài cho
    tỉnh (đánh giá): `training.data.backfill_openmeteo_archive` (tốn hạn mức Open-Meteo – hỏi trước).
 
@@ -292,8 +296,11 @@ mô phỏng đã train xong và DEPLOYED (mục B). Phương án đã chốt:
 - Trang Dự báo dùng **giao diện của datlt**, chỉ thêm chi tiết khi bấm (9/12, người dùng yêu cầu: thanh thẻ nền kính dễ đọc,
   biểu đồ diễn biến 9 chỉ số tương tác được – gió có mũi tên hướng từng giờ + gió giật, nhiệt độ có cảm giác như –, thẻ Mặt
   trời & Mặt trăng có giờ trăng mọc / lặn (bỏ "giờ vàng": chưa có nguồn), thẻ Biển & sóng, Nông nghiệp; lưới ô "Chi tiết" đã
-  thử rồi bỏ theo ý người dùng); tooltip tỉnh / xã trang Bản đồ kèm chỉ số đi kèm (`extra` của `/map/weather`); trang Mô phỏng (2 thẻ) và Dữ liệu & AI (5 thẻ) giữ giao
+  thử rồi bỏ theo ý người dùng); tooltip tỉnh / xã trang Bản đồ kèm chỉ số đi kèm (`extra` của `/map/weather`); trang Mô phỏng (3 thẻ từ 10/12) và Dữ liệu & AI (5 thẻ) giữ giao
   diện hiện tại.
+- **Mô phỏng trên đợt thời tiết có thật là hướng chính của đề tài (10/12, người dùng duyệt)**: kịch bản = đổi độ mạnh khối không khí lạnh
+  của một đợt đã xảy ra, nền = diễn biến thực tế; chế độ tự đặt thông số (+2 °C một tỉnh) giữ làm phần phụ. Luôn nói rõ: giả định của
+  model, không phải dự báo; chỉ 3 đợt; model tự chạy thì hụt rét hại (0 tỉnh so với thực tế 0–2).
 - Không có model giả / baseline: chưa có model thì không chạy mô phỏng.
 - **Phân vai (2026-11-05)**: trang chủ (Bản đồ) + trang Dự báo = dự báo thời tiết chính từ Open-Meteo, **không dùng AI**;
   model AI **chỉ** cho trang Mô phỏng (digital twin what-if). Đã gỡ `/v1/forecast`, purpose model chỉ còn `SIMULATION`
