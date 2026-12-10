@@ -292,6 +292,8 @@ public class IntentFallbackParser {
             sb.append("Giải thích kết quả mô phỏng \"").append(scenarioName).append("\" tại ").append(regionName).append(":\n");
         }
 
+        // Phiên theo đợt thời tiết có thật lấy diễn biến thực tế làm nền.
+        String baseLabel = session.get("event") == null ? "gốc" : "thực tế";
         for (int idx : checkpoints) {
             Map<String, Object> h = hours.get(idx);
             Map<String, Object> base = asMap(h.get("baseline"));
@@ -303,7 +305,7 @@ public class IntentFallbackParser {
             double windDelta = delta(pred.get("windSpeed"), base.get("windSpeed"));
 
             sb.append(String.format(Locale.US,
-                    "- +%dh: nhiệt độ %+.2f°C (gốc %.1f → mô phỏng %.1f°C), độ ẩm %+.1f%%, mưa %+.2f mm/h, gió %+.2f m/s%n",
+                    "- +%dh: nhiệt độ %+.2f°C (" + baseLabel + " %.1f → mô phỏng %.1f°C), độ ẩm %+.1f%%, mưa %+.2f mm/h, gió %+.2f m/s%n",
                     idx + 1,
                     tempDelta,
                     num(base.get("temp")),

@@ -145,6 +145,8 @@ public class FactSheetBuilder {
     /** Kết quả một phiên mô phỏng của một khu vực: thông số người dùng đặt + chênh lệch theo mốc giờ. */
     public Map<String, Object> simulation(Map<String, Object> session, Map<String, Object> series) {
         List<Map<String, Object>> hours = composer.list(series.get("hours"));
+        // Phiên theo đợt thời tiết có thật lấy diễn biến thực tế làm nền.
+        String base = session.get("event") == null ? "dự báo gốc" : "thực tế";
         Map<String, Object> facts = new LinkedHashMap<>();
         put(facts, "kịch bản", session.get("scenarioName"));
         put(facts, "khu vực", series.get("regionName"));
@@ -153,6 +155,13 @@ public class FactSheetBuilder {
         }
         facts.put("cách áp điều chỉnh", "SUSTAINED".equals(session.get("mode"))
                 ? "duy trì suốt thời gian mô phỏng" : "áp một lần lúc bắt đầu");
+        if (composer.map(session.get("event")).get("strength") instanceof Number strength) {
+            facts.put("mô phỏng trên đợt thời tiết có thật, độ mạnh khối không khí phía Bắc so với thực tế (%)",
+                    Math.round(strength.doubleValue() * 100));
+            if (strength.doubleValue() == 1) {
+                facts.put("cách đọc chênh lệch", "Model tự tái hiện đợt như thật nên chênh lệch là sai số của model.");
+            }
+        }
         Map<String, Object> changes = new LinkedHashMap<>();
         for (Map.Entry<String, Object> e : composer.map(session.get("adjustedParams")).entrySet()) {
             if (e.getValue() instanceof Number n && n.doubleValue() != 0) {
@@ -179,14 +188,14 @@ public class FactSheetBuilder {
                 Map<String, Object> h = hours.get(idx);
                 Map<String, Object> point = new LinkedHashMap<>();
                 point.put("sau mấy giờ", idx + 1);
-                values(point, h, "nhiệt độ", "temp", "°C");
-                values(point, h, "độ ẩm", "humidity", "%");
-                values(point, h, "lượng mưa", "precipitation", "mm/h");
-                values(point, h, "tốc độ gió", "windSpeed", "m/s");
+                values(point, h, base, "nhiệt độ", "temp", "°C");
+                values(point, h, base, "độ ẩm", "humidity", "%");
+                values(point, h, base, "lượng mưa", "precipitation", "mm/h");
+                values(point, h, base, "tốc độ gió", "windSpeed", "m/s");
                 points.add(point);
             }
         }
-        facts.put("so sánh mô phỏng với dự báo gốc tại các mốc", points);
+        facts.put("so sánh mô phỏng với " + base + " tại các mốc", points);
         if (bestAbs >= 0) {
             Map<String, Object> peak = new LinkedHashMap<>();
             peak.put("sau mấy giờ", bestHour);
@@ -196,12 +205,13 @@ public class FactSheetBuilder {
         return facts;
     }
 
-    private void values(Map<String, Object> point, Map<String, Object> hour, String label, String key, String unit) {
+    private void values(Map<String, Object> point, Map<String, Object> hour, String baseLabel, String label, String key,
+                        String unit) {
         Map<String, Object> base = composer.map(hour.get("baseline"));
         Map<String, Object> pred = composer.map(hour.get("predicted"));
         if (base.get(key) instanceof Number b && pred.get(key) instanceof Number p) {
             Map<String, Object> v = new LinkedHashMap<>();
-            v.put("dự báo gốc " + unit, round(b.doubleValue(), 2));
+            v.put(baseLabel + " " + unit, round(b.doubleValue(), 2));
             v.put("mô phỏng " + unit, round(p.doubleValue(), 2));
             v.put("chênh " + unit, round(p.doubleValue() - b.doubleValue(), 2));
             point.put(label, v);
