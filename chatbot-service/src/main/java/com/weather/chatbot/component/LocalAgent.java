@@ -33,7 +33,7 @@ public class LocalAgent {
 
     public static final String UNDERSTOOD_BY = "LOCAL_AGENT";
 
-    private static final String ASK_PLACE = "chat.reply.askPlace";
+    public static final String ASK_PLACE = "chat.reply.askPlace";
 
     /** Câu mẫu model được phép trả khi không gọi công cụ (khớp prepare_data.py ở ai-training/chatbot). */
     public static final List<String> REPLY_KEYS = List.of(ASK_PLACE, "chat.reply.offTopic", "chat.reply.help",
@@ -119,13 +119,15 @@ public class LocalAgent {
         switch (tool) {
             case AgentTools.GET_WEATHER -> {
                 String when = text(args, "when");
-                scope = switch (when) {
+                // Câu nói rõ mốc thời gian ("3 ngày tới", "ngày kia") thì theo câu, không theo model.
+                scope = parser.detectTimeScope(question).orElse(switch (when) {
                     case "tomorrow" -> IntentFallbackParser.TimeScope.TOMORROW;
                     case "day_after_tomorrow" -> IntentFallbackParser.TimeScope.DAY_AFTER_TOMORROW;
                     case "week" -> IntentFallbackParser.TimeScope.MULTI_DAY;
                     default -> IntentFallbackParser.TimeScope.TODAY;
-                };
-                intent = "week".equals(when) ? IntentTypes.WEATHER_FORECAST_DAILY : IntentTypes.WEATHER_FORECAST_HOURLY;
+                });
+                intent = scope == IntentFallbackParser.TimeScope.MULTI_DAY
+                        ? IntentTypes.WEATHER_FORECAST_DAILY : IntentTypes.WEATHER_FORECAST_HOURLY;
             }
             case AgentTools.COMPARE_YESTERDAY -> intent = IntentTypes.WEATHER_COMPARE_YESTERDAY;
             case AgentTools.GET_AIR_QUALITY -> intent = IntentTypes.AIR_QUALITY;

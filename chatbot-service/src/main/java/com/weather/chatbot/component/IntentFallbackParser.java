@@ -6,10 +6,12 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -40,6 +42,18 @@ public class IntentFallbackParser {
     private static final Pattern HALF = Pattern.compile("\\bmot nua\\b");
     private static final List<String> WHAT_IF_MARKERS =
             List.of(" thu xem ", " gia dinh ", " gia su ", " neu ", " what if ", " mo phong ", " simulate ");
+    /**
+     * Đơn vị khác đơn vị của thông số mô phỏng (GET /simulation/params): gió và mưa chỉnh theo % so với dự báo gốc, nhiệt độ
+     * theo °C, áp suất theo hPa. Câu "gió tăng 2 km/h" không được hiểu thành +2 %.
+     */
+    private static final Map<String, Pattern> FOREIGN_UNITS = Map.of(
+            "windSpeed", Pattern.compile("\\d\\s*(?:km\\s*/\\s*(?:h|gio)\\b|kmh\\b|m\\s*/\\s*s\\b|mps\\b|met\\s*/\\s*giay\\b|"
+                    + "knots?\\b|hai ly\\b)"),
+            "precipitation", Pattern.compile("\\d\\s*(?:mm|milimet)\\b"),
+            "temperature", Pattern.compile("\\d\\s*(?:%|phan tram\\b|°\\s*f\\b|do f\\b)"),
+            "pressure", Pattern.compile("\\d\\s*(?:%|phan tram\\b)"));
+    private static final List<String> ADD_ON_MARKERS =
+            List.of(" them ", " nua ", " kem ", " ngoai ra ", " bo sung ", " also ", " as well ");
 
     /** Ý định nhận ra chắc chắn từ từ khóa; empty nếu câu không nói rõ chủ đề. */
     public Optional<String> detectIntent(String message) {
@@ -146,6 +160,25 @@ public class IntentFallbackParser {
                 " huong dan ", " help ");
     }
 
+    /** "Cảm ơn" / "thanks". */
+    public boolean isThanks(String message) {
+        return containsAny(" " + TextUtils.words(message) + " ", " cam on ", " thanks ", " thank you ", " thank ");
+    }
+
+    /** Tên vùng / miền ("miền Bắc", "Tây Nguyên", "cả nước"): chatbot chỉ tra / mô phỏng theo tỉnh. */
+    public boolean isRegionName(String text) {
+        String n = " " + TextUtils.words(text) + " ";
+        return containsAny(n, " mien bac ", " mien trung ", " mien nam ", " mien tay ", " bac bo ", " trung bo ", " nam bo ",
+                " tay bac ", " dong bac ", " tay nguyen ", " dong bang song hong ", " dong bang song cuu long ",
+                " duyen hai ", " ca nuoc ", " viet nam ", " bien dong ");
+    }
+
+    /** Số ngày được hỏi ("3 ngày tới" -> 3); empty nếu câu không nói. */
+    public Optional<Integer> extractDays(String message) {
+        Matcher days = DAYS_PATTERN.matcher(" " + TextUtils.words(message) + " ");
+        return days.find() ? Optional.of(Integer.parseInt(days.group(1))) : Optional.empty();
+    }
+
     /** Mốc thời gian được nhắc tới; empty nếu câu không nói (để kế thừa ngữ cảnh). */
     public Optional<TimeScope> detectTimeScope(String message) {
         String n = " " + TextUtils.words(message) + " ";
@@ -218,6 +251,140 @@ public class IntentFallbackParser {
             }
         }
         return out;
+    }
+
+    /**
+     * Thông số mô phỏng mà câu nói kèm đơn vị khác đơn vị của simulation-service (vd. "tăng tốc độ gió 2 km/h" trong khi gió
+     * chỉnh theo %); empty nếu không có. Khi đó chatbot hỏi lại thay vì tự hiểu con số theo đơn vị khác.
+     */
+    public Optional<String> foreignUnit(String message) {
+        String n = DAYS_PATTERN.matcher(HOURS_PATTERN.matcher(TextUtils.normalize(message)).replaceAll(" ")).replaceAll(" ");
+        boolean cloudWord = cloudWordAllowed(message);
+        for (String clause : CLAUSE_SPLIT.split(n)) {
+            Matcher value = VALUE_PATTERN.matcher(clause);
+            String key = parameterOf(clause, value.find() ? value.group(2) : "", cloudWord);
+            Pattern unit = key == null ? null : FOREIGN_UNITS.get(key);
+            if (unit != null && unit.matcher(clause).find()) {
+                return Optional.of(key);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** Câu hỏi về lạnh / rét (kể cả áo ấm): đối chiếu với tiêu chí rét hại của QĐ 18/2021 (MeteoStandards.notMet). */
+    public boolean asksCold(String message) {
+        return containsAny(" " + TextUtils.accentedWords(message) + " ", " lạnh ", " rét ", " áo ấm ", " áo khoác ")
+                || containsAny(" " + TextUtils.words(message) + " ", " ret hai ", " ao am ", " ao khoac ");
+    }
+
+    /** Câu hỏi về nóng: đối chiếu với tiêu chí nắng nóng của QĐ 18/2021 (MeteoStandards.notMet). */
+    public boolean asksHeat(String message) {
+        return (" " + TextUtils.accentedWords(message) + " ").contains(" nóng ")
+                || (" " + TextUtils.words(message) + " ").contains(" nang nong ");
+    }
+
+    /** Câu so sánh / tìm cực trị ("hơn", "nhất", "so với"): là câu hỏi về chênh lệch số, không cần tiêu chuẩn để trả lời. */
+    public boolean isComparative(String message) {
+        return containsAny(" " + TextUtils.words(message) + " ", " hon ", " nhat ", " so voi ", " so sanh ", " than ", " compared ",
+                " compare ");
+    }
+
+    /**
+     * So sánh giữa các ngày dự báo: "mai có lạnh hơn nay không" (ngày mai với hôm nay), "ngày kia có mưa nhiều hơn mai không",
+     * "tuần này ngày nào lạnh nhất" (cực trị trong các ngày). days: các ngày được nhắc (0 = hôm nay, 1 = mai, 2 = ngày kia), theo
+     * thứ tự cần so; rỗng khi tìm cực trị. Câu nhắc "hôm qua" để luồng so với hôm qua (service2) xử lý.
+     */
+    public Optional<DayComparison> dayComparison(String message) {
+        String w = " " + TextUtils.words(message) + " ";
+        String a = " " + TextUtils.accentedWords(message) + " ";
+        if (w.contains(" hom qua ") || w.contains(" yesterday ")) {
+            return Optional.empty();
+        }
+        CompareMetric metric = compareMetric(message, w, a);
+        if (metric == null) {
+            return Optional.empty();
+        }
+        if (w.contains(" nhat ") && containsAny(w, " ngay nao ", " hom nao ", " which day ")) {
+            return Optional.of(new DayComparison(metric, List.of()));
+        }
+        if (!containsAny(w, " hon ", " so voi ", " than ", " compared ")) {
+            return Optional.empty();
+        }
+        // Ngày được nhắc theo thứ tự xuất hiện trong câu ("mai ... hơn nay" -> mai, hôm nay).
+        Map<Integer, Integer> at = new TreeMap<>();
+        mark(at, w, 0, " hom nay ", " nay ", " today ");
+        mark(at, w, 2, " ngay kia ", " ngay mot ", " day after tomorrow ");
+        mark(at, w.replace(" ngay kia ", "          ").replace(" day after tomorrow ", "                      "), 1,
+                " ngay mai ", " mai ", " tomorrow ");
+        List<Integer> days = new ArrayList<>(new LinkedHashSet<>(at.values()));
+        if (days.size() == 1 && days.get(0) != 0) {
+            days.add(0);   // "mai có lạnh hơn không": so với hôm nay
+        }
+        return days.size() >= 2 ? Optional.of(new DayComparison(metric, List.of(days.get(0), days.get(1))))
+                : Optional.empty();
+    }
+
+    /**
+     * So sánh giữa hai nơi: "Hà Nội có lạnh hơn Đà Nẵng không", "so sánh thời tiết Huế và Đà Nẵng ngày mai". Trả về các đại
+     * lượng cần so; câu "so sánh thời tiết" không nói đại lượng thì so cả nhiệt độ, mưa, gió. Rỗng nếu câu không phải câu so
+     * sánh, hoặc nhắc "hôm qua" (luồng so với hôm qua xử lý). Câu có nhắc hai nơi hay không do nơi gọi kiểm tra.
+     */
+    public List<CompareMetric> placeComparison(String message) {
+        String w = " " + TextUtils.words(message) + " ";
+        String a = " " + TextUtils.accentedWords(message) + " ";
+        if (w.contains(" hom qua ") || w.contains(" yesterday ")) {
+            return List.of();
+        }
+        boolean asksCompare = containsAny(w, " so sanh ", " compare ");
+        if (!asksCompare && !containsAny(w, " hon ", " so voi ", " than ", " compared ")) {
+            return List.of();
+        }
+        CompareMetric metric = compareMetric(message, w, a);
+        if (metric != null) {
+            return List.of(metric);
+        }
+        return asksCompare ? List.of(CompareMetric.values()) : List.of();
+    }
+
+    /** Đại lượng được hỏi trong câu so sánh ("lạnh / nóng" là nhiệt độ, "mưa", "gió"); null nếu không nói. */
+    private CompareMetric compareMetric(String message, String w, String a) {
+        return containsAny(a, " lạnh ", " rét ", " nóng ", " ấm ", " mát ")
+                || containsAny(w, " nhiet do ", " nhiet ", " temperature ", " colder ", " warmer ", " hotter ")
+                || (!TextUtils.hasDiacritics(message) && containsAny(w, " lanh ", " ret ", " nong "))
+                ? CompareMetric.TEMPERATURE
+                : containsAny(w, " mua ", " rain ", " rainier ") ? CompareMetric.RAIN
+                : a.contains(" gió ") || containsAny(w, " toc do gio ", " wind ", " windier ") ? CompareMetric.WIND
+                : null;
+    }
+
+    /** Ghi vị trí xuất hiện đầu tiên của ngày offset (nếu có) vào at (vị trí -> ngày). */
+    private static void mark(Map<Integer, Integer> at, String text, int offset, String... phrases) {
+        int first = -1;
+        for (String p : phrases) {
+            int i = text.indexOf(p);
+            if (i >= 0 && (first < 0 || i < first)) {
+                first = i;
+            }
+        }
+        if (first >= 0) {
+            at.put(first, offset);
+        }
+    }
+
+    /** Đại lượng được so giữa các ngày. */
+    public enum CompareMetric {
+        TEMPERATURE,
+        RAIN,
+        WIND
+    }
+
+    /** days: 2 ngày cần so (0 = hôm nay, 1 = mai, 2 = ngày kia); rỗng = tìm ngày cao / thấp nhất trong các ngày dự báo. */
+    public record DayComparison(CompareMetric metric, List<Integer> days) {
+    }
+
+    /** Câu bổ sung vào kịch bản đang chờ xác nhận: "thêm tăng gió 20%", "tăng mưa 10% nữa", "kèm giảm áp suất 2 hPa". */
+    public boolean addsToScenario(String message) {
+        return containsAny(" " + TextUtils.words(message) + " ", ADD_ON_MARKERS.toArray(new String[0]));
     }
 
     /** Mức thay đổi theo phần trăm của cách nói bội số: gấp đôi = +100, gấp ba = +200, một nửa = -50; null nếu không có. */

@@ -99,9 +99,10 @@ public class ChatServiceImpl implements ChatService {
                 .build());
 
         RuleBasedResponder.Outcome outcome = answer(user, bearerToken, conversation, userMessage, rawMessage, locale);
-        // Thời lượng vừa bị từ chối, hoặc kịch bản đã được đề xuất xong, thì không nhớ cho lượt sau
+        // Thời lượng / đơn vị vừa bị từ chối, hoặc kịch bản đã được đề xuất xong, thì không nhớ cho lượt sau
         // (chỉ kế thừa thông số khi chatbot vừa hỏi lại thông số còn thiếu).
-        if (outcome.metadata().containsKey(RuleBasedResponder.REJECTED_HOURS) || outcome.pendingAction() != null) {
+        if (outcome.metadata().containsKey(RuleBasedResponder.REJECTED_HOURS)
+                || outcome.metadata().containsKey(RuleBasedResponder.REJECTED_UNIT) || outcome.pendingAction() != null) {
             conversation.setLastHours(null);
             conversation.setLastAdjustments(null);
             conversation.setLastSustained(null);

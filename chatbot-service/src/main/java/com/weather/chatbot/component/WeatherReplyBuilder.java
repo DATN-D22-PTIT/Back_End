@@ -5,6 +5,7 @@ import com.weather.chatbot.util.ValueUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -13,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 
 import static com.weather.chatbot.util.ValueUtils.add;
 import static com.weather.chatbot.util.ValueUtils.append;
@@ -42,6 +44,7 @@ public class WeatherReplyBuilder {
 
     private final ReplyComposer composer;
     private final MeteoStandards standards;
+    private final IntentFallbackParser parser;
 
     // ---------- câu mẫu (không dùng LLM) ----------
 
@@ -92,7 +95,7 @@ public class WeatherReplyBuilder {
             add(parts, part("chat.weather.rainChance", locale, percent(d)));
             Double rain = number(d, "precipitationSum");
             if (rain != null) {
-                parts.add(composer.text("chat.weather.rainSum", locale, d.get("precipitationSum")));
+                parts.add(composer.text("chat.weather.rainSum", locale, round1(rain)));
             }
             append(sb, "- " + shortDate(d.get("date")) + ": " + String.join(", ", parts));
             for (MeteoStandards.Finding f : standards.thresholds(number(d, "tempMax"), number(d, "tempMean"), rain)) {
@@ -103,11 +106,202 @@ public class WeatherReplyBuilder {
         return sb.toString();
     }
 
+    // ---------- so sánh giữa các ngày (chỉ nêu chênh lệch số, không kết luận "lạnh / nóng") ----------
+
+    /** Đại lượng của từng loại so sánh: khóa trong dự báo ngày, khóa tên i18n, đơn vị. */
+    private static final Map<IntentFallbackParser.CompareMetric, List<String[]>> COMPARE_ROWS = Map.of(
+            IntentFallbackParser.CompareMetric.TEMPERATURE, List.of(
+                    new String[]{"tempMean", "chat.cmp.temp.mean", "°C"},
+                    new String[]{"tempMin", "chat.cmp.temp.min", "°C"},
+                    new String[]{"tempMax", "chat.cmp.temp.max", "°C"}),
+            IntentFallbackParser.CompareMetric.RAIN, List.of(
+                    new String[]{"precipitationSum", "chat.cmp.rain.sum", " mm"},
+                    new String[]{"precipitationProbability", "chat.cmp.rain.chance", "%"}),
+            IntentFallbackParser.CompareMetric.WIND, List.of(
+                    new String[]{"windSpeedMax", "chat.cmp.wind.max", " m/s"},
+                    new String[]{"windSpeedAvg", "chat.cmp.wind.avg", " m/s"}));
+
+    /** "Mai có lạnh hơn nay không": số liệu hai ngày, chênh lệch và một câu so sánh theo đại lượng đầu tiên. */
+    public String compareDays(String place, IntentFallbackParser.CompareMetric metric, String labelA, Map<String, Object> a,
+                              String labelB, Map<String, Object> b, String locale) {
+        StringBuilder sb = new StringBuilder(composer.text("chat.cmp.header", locale, place, labelA, shortDate(a.get("date")),
+                labelB, shortDate(b.get("date"))));
+        for (String[] row : COMPARE_ROWS.get(metric)) {
+            Double va = compareValue(a, row[0]);
+            Double vb = compareValue(b, row[0]);
+            if (va != null && vb != null) {
+                append(sb, composer.text("chat.cmp.row", locale, composer.text(row[1], locale), fmt(va) + row[2],
+                        fmt(vb) + row[2], signedFmt(va - vb) + row[2]));
+            }
+        }
+        String[] main = COMPARE_ROWS.get(metric).get(0);
+        Double va = compareValue(a, main[0]);
+        Double vb = compareValue(b, main[0]);
+        if (va != null && vb != null) {
+            double diff = Math.round((va - vb) * 10) / 10.0;
+            String name = lowerFirst(composer.text(main[1], locale));
+            String first = Character.toUpperCase(labelA.charAt(0)) + labelA.substring(1);
+            append(sb, diff == 0
+                    ? composer.text("chat.cmp.same", locale, name, first, labelB)
+                    : composer.text("chat.cmp." + (diff > 0 ? "more" : "less"), locale, name, first, labelB,
+                            fmt(Math.abs(diff)) + main[2]));
+        }
+        return sb.toString();
+    }
+
+    /** "Tuần này ngày nào lạnh nhất": ngày có giá trị thấp nhất / cao nhất của từng đại lượng trong các ngày dự báo. */
+    public String extremeDays(String place, IntentFallbackParser.CompareMetric metric, List<Map<String, Object>> days,
+                              String locale) {
+        StringBuilder sb = new StringBuilder(composer.text("chat.cmp.extreme.header", locale, place, days.size()));
+        for (String[] row : COMPARE_ROWS.get(metric)) {
+            Map<String, Object> low = null;
+            Map<String, Object> high = null;
+            for (Map<String, Object> d : days) {
+                Double v = compareValue(d, row[0]);
+                if (v == null) {
+                    continue;
+                }
+                if (low == null || v < compareValue(low, row[0])) {
+                    low = d;
+                }
+                if (high == null || v > compareValue(high, row[0])) {
+                    high = d;
+                }
+            }
+            if (low != null) {
+                append(sb, composer.text("chat.cmp.extreme.row", locale, composer.text(row[1], locale),
+                        shortDate(low.get("date")), fmt(compareValue(low, row[0])) + row[2],
+                        shortDate(high.get("date")), fmt(compareValue(high, row[0])) + row[2]));
+            }
+        }
+        return sb.toString();
+    }
+
+    /**
+     * "Hà Nội có lạnh hơn Đà Nẵng không": số liệu một ngày của hai nơi, chênh lệch và một câu so sánh theo đại lượng đầu tiên
+     * của từng loại. dayLabel: "hôm nay" / "ngày mai" / "ngày kia".
+     */
+    public String comparePlaces(String placeA, Map<String, Object> a, String placeB, Map<String, Object> b, String dayLabel,
+                                List<IntentFallbackParser.CompareMetric> metrics, String locale) {
+        StringBuilder sb = new StringBuilder(composer.text("chat.cmp.places.header", locale, dayLabel,
+                shortDate(a.get("date")), placeA, placeB));
+        for (IntentFallbackParser.CompareMetric metric : metrics) {
+            for (String[] row : COMPARE_ROWS.get(metric)) {
+                Double va = compareValue(a, row[0]);
+                Double vb = compareValue(b, row[0]);
+                if (va != null && vb != null) {
+                    append(sb, composer.text("chat.cmp.row", locale, composer.text(row[1], locale), fmt(va) + row[2],
+                            fmt(vb) + row[2], signedFmt(va - vb) + row[2]));
+                }
+            }
+        }
+        for (IntentFallbackParser.CompareMetric metric : metrics) {
+            String[] main = COMPARE_ROWS.get(metric).get(0);
+            Double va = compareValue(a, main[0]);
+            Double vb = compareValue(b, main[0]);
+            if (va != null && vb != null) {
+                double diff = Math.round((va - vb) * 10) / 10.0;
+                String name = lowerFirst(composer.text(main[1], locale));
+                append(sb, diff == 0
+                        ? composer.text("chat.cmp.same", locale, name, placeA, placeB)
+                        : composer.text("chat.cmp." + (diff > 0 ? "more" : "less"), locale, name, placeA, placeB,
+                                fmt(Math.abs(diff)) + main[2]));
+            }
+        }
+        return sb.toString();
+    }
+
+    /** "Tuần này Hà Nội có lạnh hơn Đà Nẵng không": từng ngày, đại lượng đầu tiên của từng loại ở hai nơi và chênh lệch. */
+    public String comparePlacesDays(String placeA, List<Map<String, Object>> a, String placeB, List<Map<String, Object>> b,
+                                    List<IntentFallbackParser.CompareMetric> metrics, String locale) {
+        StringBuilder sb = new StringBuilder(composer.text("chat.cmp.places.days.header", locale, placeA, placeB));
+        for (int i = 0; i < Math.min(a.size(), b.size()); i++) {
+            List<String> parts = new ArrayList<>();
+            for (IntentFallbackParser.CompareMetric metric : metrics) {
+                String[] main = COMPARE_ROWS.get(metric).get(0);
+                Double va = compareValue(a.get(i), main[0]);
+                Double vb = compareValue(b.get(i), main[0]);
+                if (va != null && vb != null) {
+                    parts.add(composer.text("chat.cmp.places.days.part", locale, lowerFirst(composer.text(main[1], locale)),
+                            fmt(va) + main[2], fmt(vb) + main[2], signedFmt(va - vb) + main[2]));
+                }
+            }
+            if (!parts.isEmpty()) {
+                append(sb, "• " + shortDate(a.get(i).get("date")) + ": " + String.join("; ", parts));
+            }
+        }
+        return sb.toString();
+    }
+
+    /** Bảng số liệu của phần so sánh hai nơi (cho LLM viết lại câu trả lời): từng ngày, giá trị ở từng nơi. */
+    public Map<String, Object> comparePlacesFacts(String placeA, List<Map<String, Object>> a, String placeB,
+                                                  List<Map<String, Object>> b, List<IntentFallbackParser.CompareMetric> metrics) {
+        Map<String, Object> facts = new LinkedHashMap<>();
+        facts.put("so sánh", placeA + " với " + placeB);
+        facts.put("lưu ý dữ liệu", DATA_NOTE);
+        facts.put("lưu ý", "chỉ so sánh số liệu; không có tiêu chuẩn chính thức để kết luận lạnh / nóng");
+        for (int i = 0; i < Math.min(a.size(), b.size()); i++) {
+            Map<String, Object> values = new LinkedHashMap<>();
+            for (IntentFallbackParser.CompareMetric metric : metrics) {
+                for (String[] row : COMPARE_ROWS.get(metric)) {
+                    String name = composer.text(row[1], "vi") + " (" + row[2].trim() + ")";
+                    put(values, name + " tại " + placeA, compareValue(a.get(i), row[0]));
+                    put(values, name + " tại " + placeB, compareValue(b.get(i), row[0]));
+                }
+            }
+            facts.put("ngày " + shortDate(a.get(i).get("date")), values);
+        }
+        return facts;
+    }
+
+    /** Bảng số liệu của phần so sánh (cho LLM viết lại câu trả lời). */
+    public Map<String, Object> compareFacts(String place, IntentFallbackParser.CompareMetric metric,
+                                            List<String> labels, List<Map<String, Object>> days) {
+        Map<String, Object> facts = new LinkedHashMap<>();
+        facts.put("nơi", place);
+        facts.put("lưu ý dữ liệu", DATA_NOTE);
+        facts.put("lưu ý", "chỉ so sánh số liệu; không có tiêu chuẩn chính thức để kết luận lạnh / nóng");
+        for (int i = 0; i < days.size(); i++) {
+            Map<String, Object> d = days.get(i);
+            Map<String, Object> values = new LinkedHashMap<>();
+            for (String[] row : COMPARE_ROWS.get(metric)) {
+                put(values, composer.text(row[1], "vi") + " (" + row[2].trim() + ")", compareValue(d, row[0]));
+            }
+            facts.put((labels.isEmpty() ? "ngày" : labels.get(i)) + " " + shortDate(d.get("date")), values);
+        }
+        return facts;
+    }
+
+    /** Giá trị để so; xác suất mưa đổi về % (API có thể trả 0..1). */
+    private static Double compareValue(Map<String, Object> day, String key) {
+        if ("precipitationProbability".equals(key)) {
+            Long p = percent(day);
+            return p == null ? null : p.doubleValue();
+        }
+        return number(day, key);
+    }
+
+    private static String lowerFirst(String s) {
+        return s.isEmpty() ? s : Character.toLowerCase(s.charAt(0)) + s.substring(1);
+    }
+
+    private static String fmt(double v) {
+        return BigDecimal.valueOf(Math.round(v * 100) / 100.0).stripTrailingZeros().toPlainString();
+    }
+
+    private static String signedFmt(double v) {
+        double r = Math.round(v * 100) / 100.0;
+        return (r > 0 ? "+" : "") + fmt(r);
+    }
+
     /** "Cuối tuần" thì chỉ giữ thứ Bảy / Chủ nhật gần nhất; câu khác giữ nguyên. */
     public List<Map<String, Object>> daysAsked(String message, List<Map<String, Object>> days) {
         String n = " " + TextUtils.words(message) + " ";
         if (!n.contains(" cuoi tuan ") && !n.contains(" weekend ")) {
-            return days;
+            // "3 ngày tới": chỉ giữ 3 ngày đầu.
+            Optional<Integer> wanted = parser.extractDays(message);
+            return wanted.isPresent() && wanted.get() >= 2 && wanted.get() < days.size()
+                    ? days.subList(0, wanted.get()) : days;
         }
         List<Map<String, Object>> weekend = days.stream()
                 .filter(d -> {
@@ -135,7 +329,7 @@ public class WeatherReplyBuilder {
         add(parts, part("chat.weather.rainChance", locale, percent(day)));
         Double sum = number(day, "precipitationSum");
         if (sum != null && sum > 0) {
-            parts.add(composer.text("chat.weather.rainSum", locale, day.get("precipitationSum")));
+            parts.add(composer.text("chat.weather.rainSum", locale, round1(sum)));
         }
         return parts;
     }

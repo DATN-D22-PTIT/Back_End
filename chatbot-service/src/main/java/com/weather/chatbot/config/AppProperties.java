@@ -102,5 +102,10 @@ public class AppProperties {
          * số liệu. Xem UnsupportedTerms.
          */
         private List<String> unsupportedTerms = new ArrayList<>();
+        /**
+         * Cụm có trong văn bản (QĐ 18/2021: nắng nóng, rét hại) hoặc là tên hiện tượng (không khí lạnh): chứa từ của
+         * unsupportedTerms nhưng không phải nhận xét chủ quan, nên không bị nói là "chưa có tiêu chí". Xem UnsupportedTerms.
+         */
+        private List<String> standardPhrases = new ArrayList<>();
     }
 }

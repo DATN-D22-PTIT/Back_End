@@ -55,6 +55,23 @@ public class MeteoStandards {
         return out;
     }
 
+    /**
+     * Người dùng hỏi "lạnh / rét" hoặc "nóng" mà ngày đó chưa đạt tiêu chí rét hại / nắng nóng của QĐ 18/2021: nói rõ là chưa
+     * đạt (đạt rồi thì {@link #thresholds} đã có dòng riêng). cold = câu hỏi về lạnh / rét, heat = về nóng.
+     */
+    public List<Finding> notMet(boolean cold, boolean heat, Double tempMax, Double tempMean) {
+        List<Finding> out = new ArrayList<>();
+        if (cold && tempMean != null && tempMean >= 13) {
+            out.add(new Finding("chat.std.coldSpell.notMet", new Object[]{tempMean}, notMetFact("rét hại",
+                    "nhiệt độ không khí trung bình ngày xuống dưới 13°C", QD18 + ", Điều 5 khoản 18", "nhiệt độ trung bình ngày dự báo", tempMean)));
+        }
+        if (heat && tempMax != null && tempMax <= 35) {
+            out.add(new Finding("chat.std.heat.notMet", new Object[]{tempMax}, notMetFact("nắng nóng",
+                    "nhiệt độ không khí cao nhất trong ngày vượt quá 35°C", QD18 + ", Điều 5 khoản 21", "nhiệt độ cao nhất dự báo", tempMax)));
+        }
+        return out;
+    }
+
     /** Chỉ số UV (WHO) và cấp gió Beaufort; luôn có khi có số liệu. windMaxMs tính bằng m/s. */
     public List<Finding> indices(Double uvMax, Double windMaxMs) {
         List<Finding> out = new ArrayList<>();
@@ -100,6 +117,15 @@ public class MeteoStandards {
     private Map<String, Object> rainFact(String name, String criterion, double rainSum) {
         Map<String, Object> fact = fact(name, criterion, QD18 + ", Điều 5 khoản 17", "tổng lượng mưa dự báo trong ngày mm", rainSum);
         fact.put("lưu ý", "văn bản tính theo 24 giờ; số liệu là tổng lượng mưa dự báo trong ngày dương lịch");
+        return fact;
+    }
+
+    private Map<String, Object> notMetFact(String name, String criterion, String source, String valueLabel, double value) {
+        Map<String, Object> fact = new LinkedHashMap<>();
+        fact.put("chưa đạt tiêu chí", name);
+        fact.put("tiêu chí", criterion);
+        fact.put(valueLabel, value);
+        fact.put("nguồn", source);
         return fact;
     }
 

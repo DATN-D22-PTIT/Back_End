@@ -27,6 +27,12 @@ public class UnsupportedTerms {
         String accented = " " + TextUtils.accentedWords(message) + " ";
         boolean plain = !TextUtils.hasDiacritics(message);
         String words = " " + TextUtils.words(message) + " ";
+        // Cụm đã có văn bản / là tên hiện tượng ("nắng nóng", "rét hại", "không khí lạnh") chứa từ trong danh sách nhưng không
+        // phải nhận xét chủ quan: bỏ trước khi so.
+        for (String phrase : props.getChat().getStandardPhrases()) {
+            accented = accented.replace(" " + TextUtils.accentedWords(phrase) + " ", "  ");
+            words = words.replace(" " + TextUtils.words(phrase) + " ", "  ");
+        }
         for (String term : props.getChat().getUnsupportedTerms()) {
             String t = TextUtils.accentedWords(term);
             if (t.isEmpty()) {
